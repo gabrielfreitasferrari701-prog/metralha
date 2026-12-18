@@ -1,0 +1,364 @@
+import './img-fix.js';
+import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
+import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
+import { renderDashboard, renderAgenda } from './views-inicio.js';
+import { renderLojinha } from './views-lojinha.js';
+import { renderEventos } from './views-eventos.js';
+import { renderMaquininha } from './views-pdv.js';
+import { renderViagens } from './views-viagens.js';
+import { renderTurmas, renderPerfil, applyAppearance } from './views-gestao.js';
+import { renderMembros } from './views-membros.js';
+import { renderFinanceiro } from './views-financeiro.js';
+import { allowedRoutes } from './members-core.js';
+import { renderEsportes } from './views-esportes.js';
+import { openSearch } from './search.js';
+import { renderSite, renderHistorico } from './views-site.js';
+import { auditCheck, auditBaseline } from './audit.js';
+import { openProofModal } from './ui.js';
+
+const state = loadState();
+let currentRoute = 'dashboard';
+let currentSubtab = null;
+/* A página atual fica no endereço (#/modulo/aba): recarregar volta para o mesmo lugar e o "voltar" do celular funciona. */
+function readHash() {
+  const [route, tab] = location.hash.replace(/^#\/?/, '').split('/');
+  if (route === 'planilha') return { r: 'financeiro', s: 'extrato' };
+  try {
+    return { r: decodeURIComponent(route), s: tab ? decodeURIComponent(tab) : null };
+  } catch {
+    return { r: 'dashboard', s: null };
+  }
+}
+{ const h = readHash(); if (h.r) { currentRoute = h.r; currentSubtab = h.s; } }
+const routeHash = () => `#/${encodeURIComponent(currentRoute)}${currentSubtab ? '/' + encodeURIComponent(currentSubtab) : ''}`;
+function syncHash(push) { const h = routeHash(); if (location.hash === h) return; const url = location.pathname + location.search + h; push ? history.pushState(null, '', url) : history.replaceState(null, '', url); }
+window.addEventListener('popstate', () => { const h = readHash(); currentRoute = h.r || 'dashboard'; currentSubtab = h.s; render(); });
+let authUser = null;
+let syncState = 'local'; // local | syncing | synced | saving | error
+
+if (state.storeConfig?.primaryColor) {
+  document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
+}
+
+const ICONS = {
+  dashboard: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  agenda: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+  lojinha: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  eventos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>',
+  maquininha: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="18" y2="15"/></svg>',
+  viagens: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>',
+  membros: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  financeiro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+  site: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg>',
+  historico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  esportes: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M6.7 6.7l10.6 10.6"/><path d="M17.3 6.7L6.7 17.3"/></svg>',
+  turmas: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  perfil: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+};
+
+const NAV_GROUPS = [
+  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }] },
+  { label: 'Gestão', items: [{ id: 'membros', label: 'Membros & Sócios' }, { id: 'financeiro', label: 'Gestão Financeira' }, { id: 'esportes', label: 'Esportes' }] },
+  { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }] },
+  { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
+];
+
+function persist() {
+  try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
+  if (!saveState(state)) return;
+  if (authUser) {
+    scheduleCloudSave(state, authUser, (status) => {
+      syncState = status;
+      renderAuthBanner();
+    });
+  }
+}
+
+function toast(msg) {
+  const root = document.getElementById('toastRoot');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function closeModal() {
+  const root = document.getElementById('modalRoot');
+  root.classList.add('hidden');
+  root.innerHTML = '';
+}
+
+function openModal(title, bodyHtml, onBind, wide = false) {
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = `<div class="modal-box ${wide ? 'wide' : ''}"><div class="modal-header"><strong style="font-family:var(--font-display);font-size:17px;">${title}</strong><button class="icon-btn" data-close-modal aria-label="Fechar">✕</button></div><div>${bodyHtml}</div></div>`;
+  root.classList.remove('hidden');
+  root.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeModal));
+  root.onclick = (e) => { if (e.target === root) closeModal(); };
+  if (onBind) onBind(root);
+}
+
+/* Interceptor global: qualquer link <a href="data:..."> abre no visualizador seguro de comprovantes (nunca em aba em branco). */
+document.addEventListener('click', (e) => {
+  const a = e.target?.closest?.('a[href^="data:"]');
+  if (!a || a.hasAttribute('download')) return;
+  e.preventDefault();
+  openProofModal(openModal, a.getAttribute('href'), { title: a.getAttribute('title') || 'Comprovante anexado' });
+});
+
+/* ==================== SUPABASE AUTH MODAL ==================== */
+function openAuthModal(initialMode = 'login') {
+  let mode = initialMode;
+  const drawAuth = () => {
+    openModal(mode === 'login' ? 'Entrar na Conta Metralha' : 'Criar Conta da Diretoria', `
+      <div style="display:flex;gap:8px;margin-bottom:16px;">
+        <button type="button" class="btn btn-sm ${mode === 'login' ? 'btn-primary' : 'btn-secondary'}" id="authTabLogin">Entrar</button>
+        <button type="button" class="btn btn-sm ${mode === 'signup' ? 'btn-primary' : 'btn-secondary'}" id="authTabSignup">Criar Conta</button>
+      </div>
+      <p class="text-muted" style="font-size:12.5px;margin-bottom:14px;">
+        ${mode === 'login' ? 'Entre com seu e-mail e senha para sincronizar os dados da Atlética Metralha na nuvem (Supabase).' : 'Crie sua conta de acesso da Diretoria A.A.A.P.H.K. para salvar alterações no banco de dados.'}
+      </p>
+      <form id="authForm">
+        ${mode === 'signup' ? `<div class="form-group"><label class="form-label">Nome completo</label><input class="input" name="name" required placeholder="Ex: Gabriel Ferrari" /></div>` : ''}
+        <div class="form-group"><label class="form-label">E-mail</label><input class="input" type="email" name="email" required placeholder="voce@atleticametralha.com.br" /></div>
+        <div class="form-group"><label class="form-label">Senha</label><input class="input" type="password" name="password" minlength="6" required placeholder="Mínimo 6 caracteres" /></div>
+        <div id="authErr" class="text-danger" style="font-size:12.5px;margin-bottom:10px;"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="authSubmitBtn">${mode === 'login' ? 'Entrar' : 'Criar Conta'}</button>
+        </div>
+      </form>
+    `, (mRoot) => {
+      mRoot.querySelector('#authTabLogin').addEventListener('click', () => { mode = 'login'; drawAuth(); });
+      mRoot.querySelector('#authTabSignup').addEventListener('click', () => { mode = 'signup'; drawAuth(); });
+      mRoot.querySelector('#authForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const email = String(fd.get('email')).trim();
+        const password = String(fd.get('password'));
+        const name = String(fd.get('name') || '').trim();
+        const errEl = mRoot.querySelector('#authErr');
+        const btn = mRoot.querySelector('#authSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Aguarde...';
+        errEl.textContent = '';
+
+        try {
+          if (mode === 'login') {
+            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            closeModal();
+            toast('Login realizado! Sincronizando com o Supabase...');
+          } else {
+            const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name || email.split('@')[0] } } });
+            if (error) throw error;
+            closeModal();
+            if (data.session) toast('Conta criada e conectada à nuvem!');
+            else toast('Conta criada! Verifique seu e-mail para confirmar o login.');
+          }
+        } catch (err) {
+          errEl.textContent = err.message || 'Erro ao autenticar.';
+          btn.disabled = false;
+          btn.textContent = mode === 'login' ? 'Entrar' : 'Criar Conta';
+        }
+      });
+    });
+  };
+  drawAuth();
+}
+
+function renderAuthBanner() {
+  const footer = document.querySelector('.sidebar-footer');
+  if (!footer) return;
+  let box = document.getElementById('cloudAuthBox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'cloudAuthBox';
+    box.style.marginBottom = '10px';
+    footer.prepend(box);
+  }
+  if (authUser) {
+    const label = syncState === 'saving' ? 'Salvando na nuvem...' : syncState === 'error' ? 'Erro ao sincronizar' : 'Nuvem Supabase ativa';
+    const dot = syncState === 'error' ? '#ef4444' : '#10b981';
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--bg-elevated);border-radius:8px;border:1px solid var(--border-subtle);font-size:11.5px;">
+        <span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:${dot};display:inline-block;"></span>${label}</span>
+        <button class="text-accent" id="btnLogoutCloud" style="font-weight:600;font-size:11.5px;">Sair</button>
+      </div>
+    `;
+    box.querySelector('#btnLogoutCloud')?.addEventListener('click', async () => {
+      await supabase.auth.signOut();
+      toast('Sessão encerrada.');
+    });
+  } else {
+    box.innerHTML = `
+      <div class="text-muted" style="font-size:12px;margin-bottom:6px">Demonstração · Dados neste aparelho</div>
+      <button class="btn btn-primary btn-sm" id="btnOpenLogin" style="width:100%;">Entrar / Sincronizar Nuvem</button>
+    `;
+    box.querySelector('#btnOpenLogin')?.addEventListener('click', () => openAuthModal('login'));
+  }
+}
+
+/* ==================== LOJA PÚBLICA COMPLETA (6 ABAS DO VÍDEO) ==================== */
+/* Abre o site público de verdade (o mesmo que os alunos veem), na aba certa. */
+function openPublicStore(initialTab = 'products') {
+  const map = { products: 'loja', event: 'eventos', esportes: 'modalidades', socios: 'associado', parceiros: 'parceiros', links: 'links', compras: 'loja' };
+  window.open(`/?aba=${map[initialTab] || 'inicio'}`, '_blank', 'noopener');
+}
+
+function renderSidebar() {
+  const org = state.orgs.find(o => o.id === state.activeOrgId) || state.orgs[0];
+  document.getElementById('sidebarOrgName').textContent = org.name;
+  document.getElementById('sidebarOrgSub').textContent = org.subtitle;
+  document.getElementById('sidebarUserName').textContent = state.user.name;
+  document.getElementById('sidebarUserRole').textContent = authUser ? authUser.email : state.user.role;
+  const nav = document.getElementById('sidebarNav');
+  const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
+  nav.innerHTML = NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id)) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}">${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
+  nav.querySelectorAll('[data-route]').forEach(btn => btn.addEventListener('click', () => { navigate(btn.dataset.route); closeMobileMenu(); }));
+  renderAuthBanner();
+}
+
+function navigate(route, subtab = null) { const changed = route !== currentRoute || subtab !== currentSubtab; currentRoute = route; currentSubtab = subtab; render(); syncHash(changed); }
+
+async function syncIncomingProofs(silent = true) {
+  const { data: proofs } = await fetchPendingPaymentProofs();
+  const n = hydrateIncomingProofs(state, proofs);
+  if (n > 0) {
+    saveState(state);
+    if (authUser) persist();
+    render();
+    if (!silent) toast(`${n} novo(s) comprovante(s) recebido(s) pelos links!`);
+  } else if (!silent) {
+    toast('Nenhum comprovante novo aguardando sincronização.');
+  }
+  return n;
+}
+
+function render() {
+  applyAppearance(state);
+  renderSidebar();
+  const main = document.getElementById('mainContent');
+  const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
+  const map = { dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const viewAs = sessionStorage.getItem('metralha_view_as') || '';
+  const allowed = allowedRoutes(state, viewAs);
+  let view;
+  if (!Object.hasOwn(map, currentRoute)) {
+    view = {
+      html: '<div class="card"><h2>Página não encontrada</h2><button class="btn btn-primary" id="goHome">Voltar ao início</button></div>',
+      bind: root => root.querySelector('#goHome').addEventListener('click', () => navigate('dashboard'))
+    };
+  } else if (!allowed.has(currentRoute)) {
+    const first = ['dashboard', 'agenda', 'lojinha', 'eventos', 'viagens', 'membros', 'financeiro', 'esportes', 'perfil'].find(r => allowed.has(r));
+    view = { html: `<div class="card" style="max-width:560px;margin:40px auto;text-align:center;padding:32px;"><div style="font-size:34px;">🔒</div><h2>Sem acesso a este módulo</h2><p class="text-muted">O seu cargo não libera esta área. Fale com a Presidência para ajustar as permissões.</p>${first ? `<button class="btn btn-primary" data-route-go="${first}">Ir para o que você pode acessar</button>` : ''}</div>`, bind: (r) => r.querySelector('[data-route-go]')?.addEventListener('click', (e) => navigate(e.target.dataset.routeGo)) };
+  } else view = (map[currentRoute] || renderDashboard)(ctx);
+  main.innerHTML = (viewAs ? `<div class="card" style="margin-bottom:14px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-color:rgba(245,208,24,.4);background:rgba(245,208,24,.08);"><span>👁️ Vendo o painel como <strong>${esc(viewAs)}</strong></span><button class="btn btn-secondary btn-xs" id="exitViewAs">Voltar ao meu acesso</button></div>` : '') + view.html;
+  main.querySelector('#exitViewAs')?.addEventListener('click', () => { sessionStorage.removeItem('metralha_view_as'); render(); });
+  if (view.bind) view.bind(main);
+  /* Abas que não cabem: mostra a ativa e um degradê indicando que dá para arrastar. */
+  main.querySelectorAll('.subtabs').forEach(bar => {
+    const act = bar.querySelector('.subtab-btn.active');
+    if (act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, act.offsetLeft - bar.clientWidth / 2 + act.offsetWidth / 2);
+    const upd = () => { bar.classList.toggle('more-right', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4); bar.classList.toggle('more-left', bar.scrollLeft > 4); };
+    upd(); bar.addEventListener('scroll', upd, { passive: true });
+  });
+}
+
+function closeMobileMenu() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebarOverlay').classList.remove('open'); }
+document.getElementById('mobileMenuBtn').addEventListener('click', () => { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('sidebarOverlay').classList.toggle('open'); });
+document.getElementById('sidebarOverlay').addEventListener('click', closeMobileMenu);
+document.getElementById('brandHomeBtn').addEventListener('click', () => navigate('dashboard'));
+document.getElementById('sidebarProfileBtn').addEventListener('click', () => { navigate('perfil', 'carteirinha'); closeMobileMenu(); });
+document.getElementById('mobilePublicBtn')?.addEventListener('click', () => window.open('/', '_blank'));
+
+/* ==================== DIRECTOR GATE (ADMIN.HTML) ==================== */
+function initDirectorGate() {
+  const gate = document.getElementById('directorGate');
+  if (!gate) return;
+  const unlock = () => gate.classList.add('hidden');
+  if (authUser || sessionStorage.getItem('metralha_director_ok') === '1') { unlock(); return; }
+  gate.classList.remove('hidden');
+  document.getElementById('gateDemoBtn')?.addEventListener('click', () => {
+    sessionStorage.setItem('metralha_director_ok', '1');
+    unlock();
+    toast('Modo Diretoria ativado! Para salvar na nuvem, faça login no rodapé.');
+  });
+  document.getElementById('directorGateForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const errEl = document.getElementById('gateErr');
+    const btn = document.getElementById('gateSubmitBtn');
+    btn.disabled = true; btn.textContent = 'Entrando...'; errEl.textContent = '';
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: String(fd.get('email')).trim(), password: String(fd.get('password')) });
+      if (error) throw error;
+      sessionStorage.setItem('metralha_director_ok', '1');
+      unlock();
+      toast('Bem-vindo ao Painel da Diretoria!');
+    } catch (err) {
+      errEl.textContent = err.message || 'E-mail ou senha inválidos.';
+      btn.disabled = false; btn.textContent = 'Entrar no Painel';
+    }
+  });
+}
+
+/* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
+async function initCloud() {
+  const { data: cloudData } = await fetchCloudWorkspace('org-metralha');
+  if (cloudData && typeof cloudData === 'object') {
+    Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
+    saveState(state); auditBaseline(state);
+    if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
+    render();
+  }
+  await syncIncomingProofs(true);
+
+  const { data: sessData } = await supabase.auth.getSession();
+  if (sessData?.session?.user) {
+    authUser = sessData.session.user;
+    syncState = 'synced';
+    sessionStorage.setItem('metralha_director_ok', '1');
+    document.getElementById('directorGate')?.classList.add('hidden');
+    state.user.email = authUser.email || state.user.email;
+    if (authUser.user_metadata?.full_name) state.user.name = authUser.user_metadata.full_name;
+    render();
+  }
+
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    authUser = session?.user || null;
+    if (authUser) {
+      syncState = 'synced';
+      state.user.email = authUser.email || state.user.email;
+      if (authUser.user_metadata?.full_name) state.user.name = authUser.user_metadata.full_name;
+      // Push initial seed to cloud if cloud was empty
+      const { data: existing } = await fetchCloudWorkspace('org-metralha');
+      if (!existing) persist();
+    } else {
+      syncState = 'local';
+    }
+    render();
+  });
+}
+
+/* Busca global: Ctrl+K / ⌘K, "/" fora de campos, ou o botão da barra lateral. */
+const searchCtx = () => ({ state, navigate, persist, openModal, closeModal, toast, openPublicStore, rerender: render, get subtab() { return currentSubtab || undefined; } });
+function mountSearchButtons() {
+  const head = document.querySelector('.sidebar-header');
+  if (head && !document.getElementById('gsOpen')) { const b = document.createElement('button'); b.id = 'gsOpen'; b.className = 'gs-trigger'; b.innerHTML = '<span>🔎 Buscar…</span><kbd>' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K') + '</kbd>'; b.addEventListener('click', () => { closeMobileMenu(); openSearch(searchCtx()); }); head.appendChild(b); }
+  const bar = document.querySelector('.mobile-topbar');
+  if (bar && !document.getElementById('gsOpenM')) { const b = document.createElement('button'); b.id = 'gsOpenM'; b.className = 'icon-btn'; b.setAttribute('aria-label', 'Buscar'); b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'; b.addEventListener('click', () => openSearch(searchCtx())); const last = bar.lastElementChild; bar.insertBefore(b, last); }
+}
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !document.querySelector('#modalRoot:not(.hidden)'))) {
+    if (document.getElementById('directorGate') && !document.getElementById('directorGate').classList.contains('hidden')) return;
+    e.preventDefault(); openSearch(searchCtx());
+  }
+});
+mountSearchButtons();
+
+auditBaseline(state);
+render();
+initDirectorGate();
+initCloud();
