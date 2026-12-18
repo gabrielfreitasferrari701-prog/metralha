@@ -1,0 +1,12 @@
+{
+  "name": "Metralha • Diretoria",
+  "short_name": "Diretoria",
+  "description": "Painel da Diretoria da Atlética Metralha",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "lang": "pt-BR",
+  "icons": [{ "src": "https://www.atleticametralha.com.br/wp-content/uploads/2025/01/cropped-favicon-duas-estrelas-180x180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }]
+}

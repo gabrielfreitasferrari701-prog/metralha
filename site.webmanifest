@@ -1,0 +1,19 @@
+{
+  "name": "Atlética Metralha",
+  "short_name": "Metralha",
+  "description": "Loja, associação, eventos e viagens da Atlética Metralha (Medicina UFMT)",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#150c3d",
+  "theme_color": "#150c3d",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "https://www.atleticametralha.com.br/wp-content/uploads/2025/01/cropped-favicon-duas-estrelas-180x180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

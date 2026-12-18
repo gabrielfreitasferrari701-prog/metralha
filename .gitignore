@@ -1,0 +1,6 @@
+.vercel
+.env*
+.versions/
+.DS_Store
+node_modules/
+public/

@@ -1,0 +1,21 @@
+{
+  "buildCommand": "node build.cjs",
+  "outputDirectory": "public",
+  "images": {
+    "sizes": [640, 1080, 1920],
+    "remotePatterns": [
+      {"protocol":"https","hostname":"www.atleticametralha.com.br","pathname":"/wp-content/uploads/**"},
+      {"protocol":"https","hostname":"atleticametralha.com.br","pathname":"/wp-content/uploads/**"}
+    ],
+    "minimumCacheTTL": 2678400,
+    "formats": ["image/webp"]
+  },
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/admin/(.*)", "destination": "/admin.html" },
+    { "source": "/diretoria", "destination": "/admin.html" },
+    { "source": "/diretoria/(.*)", "destination": "/admin.html" },
+    { "source": "/loja", "destination": "/index.html" },
+    { "source": "/loja/(.*)", "destination": "/index.html" }
+  ]
+}

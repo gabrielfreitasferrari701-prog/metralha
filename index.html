@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlética Metralha — Loja Oficial &amp; Associação | Medicina UFMT</title>
+  <link rel="icon" href="https://www.atleticametralha.com.br/wp-content/uploads/2025/01/cropped-favicon-duas-estrelas-180x180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#150c3d" />
+  <link rel="apple-touch-icon" href="https://www.atleticametralha.com.br/wp-content/uploads/2025/01/cropped-favicon-duas-estrelas-180x180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Metralha" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="description" content="Loja virtual oficial da Atlética Metralha (A.A.A. Paulo Henrique Kohatsu — Medicina UFMT Cuiabá). Moda Metralha 2026, planos de associação, eventos, bateria e modalidades esportivas." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/storefront.css" />
+</head>
+<body>
+  <!-- Announcement Bar -->
+  <div class="top-strip">
+    <span>🦁 <strong>A.A.A. Paulo Henrique Kohatsu</strong> — Medicina UFMT Cuiabá • Associados têm desconto exclusivo em toda a loja!</span>
+    <button class="strip-btn" id="stripSocioToggle">Sou Associado (Ativar Desconto)</button>
+  </div>
+
+  <!-- Main Header -->
+  <header class="sf-header">
+    <div class="sf-container sf-header-inner">
+      <button class="sf-mobile-btn" id="sfMobileMenuBtn" aria-label="Menu">☰</button>
+      <a href="#inicio" class="sf-logo" id="sfLogoHome">
+        <img src="https://www.atleticametralha.com.br/wp-content/uploads/2025/03/logo-atletica-metralha-otimizado.svg" alt="Atlética Metralha" />
+      </a>
+      <nav class="sf-nav" id="sfNav">
+        <button class="sf-nav-link active" data-sf-tab="inicio">Início</button>
+        <button class="sf-nav-link" data-sf-tab="loja">Loja</button>
+        <button class="sf-nav-link" data-sf-tab="associado">Seja Associado</button>
+        <button class="sf-nav-link" data-sf-tab="eventos">Eventos</button>
+        <button class="sf-nav-link" data-sf-tab="viagens">Minhas Viagens</button>
+        <button class="sf-nav-link" data-sf-tab="modalidades">Modalidades</button>
+        <button class="sf-nav-link" data-sf-tab="atletica">Atlética</button>
+      </nav>
+      <div class="sf-utils">
+        <button class="sf-util-btn" id="sfSearchBtn" title="Buscar na loja">🔍</button>
+        <button class="sf-util-btn" id="sfAccountBtn" title="Área do Associado">👤 <span class="sf-util-label" id="sfAccountLabel">Associado</span></button>
+        <button class="sf-cart-btn" id="sfCartBtn" title="Carrinho">
+          🛒 <span class="sf-cart-count" id="sfCartCount">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Storefront Content -->
+  <main id="sfMain"></main>
+
+  <!-- Official Footer -->
+  <footer class="sf-footer">
+    <div class="sf-container sf-footer-grid">
+      <div>
+        <img src="https://www.atleticametralha.com.br/wp-content/uploads/2025/03/logo-atletica-metralha-otimizado.svg" alt="Atlética Metralha" class="sf-footer-logo" />
+        <p class="sf-footer-desc">Associação Atlética Acadêmica Paulo Henrique Kohatsu (A.A.A.P.H.K.) — Medicina UFMT Cuiabá. Fundada em 2005.</p>
+        <p class="sf-footer-meta">CNPJ: 31.736.574/0001-56<br/>Rua Singapura, nº 427, Casa 12, Jardim Shangri-La<br/>CEP 78070-215 • Cuiabá-MT</p>
+      </div>
+      <div>
+        <h4>Dúvidas</h4>
+        <ul>
+          <li><button data-sf-info="entrega">Entrega e Retirada</button></li>
+          <li><button data-sf-info="pagamento">Formas de Pagamento</button></li>
+          <li><button data-sf-info="trocas">Trocas &amp; Devoluções</button></li>
+          <li><button data-sf-info="reembolso">Reembolso de sócios</button></li>
+          <li><button data-sf-info="privacidade">Política de Privacidade</button></li>
+          <li><button data-sf-info="termos">Termos e Condições</button></li>
+          <li><button data-sf-tab="atletica">Quem Somos &amp; Competições</button></li>
+          <li><button data-sf-tab="links">Todos os links</button></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Loja &amp; Associado</h4>
+        <ul>
+          <li><button data-sf-tab="loja">Todos os Produtos (27)</button></li>
+          <li><button data-sf-tab="associado">Planos de Associação 2026</button></li>
+          <li><button data-sf-tab="eventos">Eventos &amp; Ingressos</button></li>
+          <li><button data-sf-tab="viagens">Minhas Viagens (Intermed)</button></li>
+          <li><button id="sfFooterOrdersBtn">Meus Pedidos &amp; Carteirinha</button></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contato &amp; Redes</h4>
+        <p class="sf-footer-meta">WhatsApp: <a href="https://wa.me/556599646528" target="_blank" rel="noopener">(65) 9964-6528</a><br/>Atendimento: (65) 99806-8880<br/>contato@atleticametralha.com.br</p>
+        <div class="sf-socials">
+          <a href="https://www.instagram.com/atleticametralha/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.instagram.com/bateriametralha/" target="_blank" rel="noopener">Bateria</a>
+          <a href="https://www.tiktok.com/@atleticametralha" target="_blank" rel="noopener">TikTok</a>
+          <a href="https://www.youtube.com/channel/UC0XohoRCMhGqWdoNMshHK8Q" target="_blank" rel="noopener">YouTube</a>
+        </div>
+        <img src="https://www.atleticametralha.com.br/wp-content/uploads/2026/01/logo-formas-de-pagamento-pix-pagbank-paypal.svg" alt="Pix, PagBank, PayPal" class="sf-pay-badges" />
+      </div>
+    </div>
+    <div class="sf-footer-bottom">
+      <div class="sf-container sf-footer-bottom-inner">
+        <span>©2026 Atlética Metralha. Todos os direitos reservados.</span>
+        <a href="/admin" class="sf-director-link">Área da Diretoria (Painel Restrito) →</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Floating WhatsApp Button -->
+  <a href="https://wa.me/556599646528" target="_blank" rel="noopener" class="sf-whatsapp-float" title="Fale com a Metralha no WhatsApp">
+    💬 WhatsApp
+  </a>
+
+  <!-- Slide-over Cart Drawer -->
+  <div id="sfCartBackdrop" class="sf-drawer-backdrop hidden">
+    <aside class="sf-drawer" id="sfCartDrawer"></aside>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="sfModalRoot" class="sf-modal-backdrop hidden"></div>
+
+  <!-- Toast Root -->
+  <div id="sfToastRoot" class="sf-toast-container"></div>
+
+  <script type="module" src="/js/storefront.js"></script>
+</body>
+</html>
