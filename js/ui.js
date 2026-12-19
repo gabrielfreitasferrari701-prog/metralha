@@ -11,14 +11,16 @@ export const WEEKDAYS_LONG = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta'
 
 export function parseDate(v) {
   if (!v) return null;
-  if (v instanceof Date) return v;
-  const s = String(v);
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return new Date(s.length === 10 ? s + 'T12:00:00' : s);
-  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
-  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 12), +(m[5] || 0));
+  if (v instanceof Date) return isNaN(v.getTime())?null:v;
+  const s = String(v).trim();
+  const br=s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:,?\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  const local=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if(br||local){const y=Number(br?br[3]:local[1]),m=Number((br||local)[2]),day=Number(br?br[1]:local[3]),h=Number((br||local)[4]??12),min=Number((br||local)[5]??0),sec=Number((br||local)[6]??0);const d=new Date(y,m-1,day,h,min,sec);return d.getFullYear()===y&&d.getMonth()===m-1&&d.getDate()===day&&d.getHours()===h&&d.getMinutes()===min&&d.getSeconds()===sec?d:null;}
+  const prefix=s.match(/^(\d{4})-(\d{2})-(\d{2})T/);if(prefix){const [,y,m,day]=prefix;const base=new Date(Number(y),Number(m)-1,Number(day),12);if(base.getFullYear()!==Number(y)||base.getMonth()!==Number(m)-1||base.getDate()!==Number(day))return null;}
   const d = new Date(s);
-  return isNaN(d) ? null : d;
+  return isNaN(d.getTime()) ? null : d;
 }
+
 export function fmtDate(v, withTime = false) {
   const d = parseDate(v);
   if (!d) return esc(v || '—');

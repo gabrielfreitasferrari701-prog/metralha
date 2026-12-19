@@ -76,6 +76,7 @@ export function findMemberByCard(state, code) {
 /* Ativa (ou renova) a associação: valida até o fim do plano, gera carteirinha. */
 export function membershipPlanIssue(state,m,plan){
   if(!plan) return 'Selecione um plano.';
+  if(plan.validityMode==='fixed'&&plan.fixedEnd&&plan.fixedEnd<todayIso())return 'O período de validade deste plano terminou.';
   const same=m?.planId===plan.id && memberStatus(m)==='Ativo';
   if(plan.active===false && !same) return 'Plano inativo.';
   const cap=Number(plan.maxMembers||0);
@@ -228,8 +229,11 @@ export const accOfTx = (state, t) => accById(state, t.accountId) || (state.accou
 
 /* Lança uma transação e mexe no saldo da(s) conta(s). amount: + entrada / - saída. */
 export function postTx(state, { date = todayIso(), desc, category = 'Outros', accountId, toAccountId = '', amount = 0, kind = '', notes = '', attachment = '', origin = '' }) {
-  const acc = accById(state, accountId) || state.accounts[0];
+  const acc = accById(state, accountId) || (!accountId ? state.accounts[0] : null);
   const k = kind || (toAccountId ? 'transfer' : amount >= 0 ? 'in' : 'out');
+  if(!['in','out','transfer'].includes(k)||!Number.isFinite(Number(amount))||!acc)throw Error('Valor ou conta inválida.');
+  if(k==='transfer'&&(!accountId||!toAccountId||accountId===toAccountId||!accById(state,toAccountId)||Number(amount)===0))throw Error('Informe duas contas diferentes e um valor válido.');
+  amount=round2(Number(amount));
   const signed = k === 'transfer' ? -Math.abs(amount) : k === 'out' ? -Math.abs(amount) : Math.abs(amount);
   if (acc) acc.balance = round2(Number(acc.balance || 0) + signed);
   let to = null;

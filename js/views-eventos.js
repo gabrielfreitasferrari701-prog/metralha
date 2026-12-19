@@ -5,7 +5,7 @@ import {duplicateEvent,validateEventReservation,doorEligibility,doorHistory,tran
    portaria por ingresso, PDV em 3 passos, promoters, financeiro do evento e configurações com prévia. */
 import { visibleEvents, eventScope } from './members-core.js';
 import { fmtBRL, esc, renderQrSvg } from './store.js';
-import { uid, todayIso, fmtDate, kpi, badge, statusBadge, toggleRow, emptyState, filterChips, waLink, downloadCsvRows, printDocument, pct, compressImage, confirmDialog, openDrawer, closeDrawer, discountInput, bindSegs, readDiscount, discountLabel, applyDiscount, barChart, hbars, donutChart, copyText, toInputDateTime, parseDate, bindDragSort, sum, money, photoManagerHtml, bindPhotoManager, openProofModal } from './ui.js';
+import { uid, todayIso, fmtDate, kpi, badge, statusBadge, toggleRow, emptyState, filterChips, waLink, downloadCsvRows, printDocument, pct, compressImage, readFileAsDataUrl, confirmDialog, openDrawer, closeDrawer, discountInput, bindSegs, readDiscount, discountLabel, applyDiscount, barChart, hbars, donutChart, copyText, toInputDateTime, parseDate, bindDragSort, sum, money, photoManagerHtml, bindPhotoManager, openProofModal } from './ui.js';
 import { attachProof, makePlan, creditAccount, recordSalePayment, buildPixBrCode, resolveReceivingPixAccount, proofBoxHtml, bindProof, needsProof, ticketKitHtml, bindTicketKit, installmentsHtml, bindInstallments, paidSoFar, installmentLink, MAX_INSTALLMENTS } from './sales-extras.js';
 import { eventStatus, eventDateLabel, currentLot, lotState, lotPrice, eventStats, promoterStats, buildOrder, commitOrder, EVENT_FIN_CATEGORIES, newEvent, comboAvailable, ticketUrl, ticketSig, parseTicketScan, ticketState, orderFinance, orderPayBadgesHtml } from './events-core.js';
 import { viewPdvEventos } from './views-pdv.js';
@@ -147,7 +147,7 @@ function viewTickets(ctx, ev) {
       root.querySelector('#cbNew')?.addEventListener('click', () => comboModal(null));
       root.querySelectorAll('[data-edit-cb]').forEach(b => b.addEventListener('click', () => comboModal(ev.combos.find(c => c.id === b.dataset.editCb))));
       root.querySelectorAll('[data-del-cb]').forEach(b => b.addEventListener('click', () => { ev.combos = ev.combos.filter(c => c.id !== b.dataset.delCb); persist(); rerender(); }));
-      root.querySelector('#tkCourtesy')?.addEventListener('click', () => openModal('Emitir cortesia', `<form id="ctForm"><div class="grid-2"><div class="form-group"><label class="form-label">Nome do convidado *</label><input class="input" name="buyer" required/></div><div class="form-group"><label class="form-label">CPF</label><input class="input" name="cpf"/></div></div><div class="grid-2"><div class="form-group"><label class="form-label">Tipo</label><select class="select" name="typeId">${ev.ticketTypes.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Quantidade</label><input class="input" type="number" min="1" max="10" name="qty" value="1"/></div></div><div class="form-group"><label class="form-label">WhatsApp (para enviar o ingresso)</label><input class="input" name="phone"/></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Emitir</button></div></form>`, (m) => m.querySelector('#ctForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); try { const o = buildOrder(ev, { items: [{ kind: 'lot', typeId: fd.get('typeId'), qty: +fd.get('qty') }], buyer: fd.get('buyer'), cpf: fd.get('cpf'), phone: fd.get('phone'), channel: 'PDV', courtesy: true, sellerName: state.user.name }); ev.orders.unshift(o); commitOrder(ev, o); persist(); closeModal(); toast('Cortesia emitida!'); rerender(); } catch (err) { toast(err.message); } })));
+      root.querySelector('#tkCourtesy')?.addEventListener('click', () => openModal('Emitir cortesia', `<form id="ctForm"><div class="grid-2"><div class="form-group"><label class="form-label">Nome do convidado *</label><input class="input" name="buyer" required/></div><div class="form-group"><label class="form-label">CPF</label><input class="input" name="cpf"/></div></div><div class="grid-2"><div class="form-group"><label class="form-label">Tipo</label><select class="select" name="typeId">${ev.ticketTypes.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Quantidade</label><input class="input" type="number" min="1" max="10" name="qty" value="1"/></div></div><div class="form-group"><label class="form-label">WhatsApp (para enviar o ingresso)</label><input class="input" name="phone"/></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Emitir</button></div></form>`, (m) => m.querySelector('#ctForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); try { const o = buildOrder(ev, { items: [{ kind: 'lot', typeId: fd.get('typeId'), qty: +fd.get('qty') }], buyer: fd.get('buyer'), cpf: fd.get('cpf'), phone: fd.get('phone'), channel: 'PDV', courtesy: true, sellerName: state.user.name }); commitOrder(ev, o); ev.orders.unshift(o); persist(); closeModal(); toast('Cortesia emitida!'); rerender(); } catch (err) { toast(err.message); } })));
     }
   };
 }
@@ -213,8 +213,9 @@ export function openOrderDrawer(ctx, ev, o) {
     root.querySelector('#odViewProofBtn')?.addEventListener('click', showMainProof);
     root.querySelectorAll('[data-tk]').forEach(b => b.addEventListener('click', () => ticketModal(ctx, ev, o.tickets.find(t => t.id === b.dataset.tk), o)));
     root.querySelector('#odSaveHolders').addEventListener('click', () => { o.tickets.forEach(t => { if(t.checkedInAt||o.status!=='Aprovado')return;const name=root.querySelector(`[data-holder="${t.id}"]`).value.trim()||t.holder;const cpf=root.querySelector(`[data-holder-cpf="${t.id}"]`).value;if(name!==t.holder||cpf!==(t.cpf||''))transferTicket(ev,o,t,name,cpf,state.user.name); }); persist();toast('Titulares salvos; ingressos alterados receberam novo QR.');openOrderDrawer(ctx,ev,o); });
-    root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; const rel = attachProof(state, o, await compressImage(f, 1200), { ev }); persist(); toast(rel ? 'Comprovante anexado: entrada lançada no caixa e ingresso liberado!' : 'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
+    root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; const proof=f.type.startsWith('image/')?await compressImage(f,1200):await readFileAsDataUrl(f); if(!attachProof(state,o,proof,{ev})){toast('Pedido cancelado ou indisponível.');return;} persist(); toast(o.status==='Pendente'?'Comprovante anexado. Use Aprovar pagamento após conferir.':'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
     root.querySelector('#odApprove')?.addEventListener('click', () => {
+      if(ev.cancelled||o.status!=='Pendente'){toast('Pedido indisponível para aprovação.');return;}
       if(!o.reserved){try{validateEventReservation(ev,o);commitOrder(ev,o);o.reserved=true;}catch(e){toast(e.message);return;}}o.status='Aprovado';o.reason='';
       if (o.installments?.length) {
         const i0 = o.installments[0];
@@ -468,7 +469,7 @@ function viewPdv(ctx, ev) {
         try {
           const o = buildOrder(ev, { items: cartItems.map(i => i.kind === 'combo' ? { kind: 'combo', comboId: i.comboId, qty: i.qty } : { kind: 'lot', typeId: i.typeId, qty: i.qty }), buyer: pdvBuyer.buyer, cpf: pdvBuyer.cpf, phone: pdvBuyer.phone, isSocio: pdvBuyer.isSocio, holders: pdvBuyer.holders.filter(h => h.name), channel: 'PDV', payment: pay, sellerName: me });
           if (pay === 'Pix parcelado') o.installments = makePlan(o.total, +root.querySelector('#instN').value);
-          ev.orders.unshift(o); commitOrder(ev, o);
+          commitOrder(ev, o); ev.orders.unshift(o);
           recordSalePayment(state, { pay, amount: paidSoFar(o), desc: o.installments ? `Parcela 1/${o.installments.length} (PDV) — ${ev.name} #${o.code} (${o.buyer})` : `PDV — ${ev.name} #${o.code} (${o.buyer})`, category: 'Eventos', origin: o.installments ? `ev:${ev.id}:${o.id}:p1` : `ev:${ev.id}:${o.id}` });
           pdvCart = {}; pdvStep = 1; pdvBuyer = null; pdvDone = o.id; persist(); toast(`Venda confirmada (${fmtBRL(paidSoFar(o))} em caixa${o.installments ? `, restam ${o.installments.length - 1} parcela(s)` : ''})`); rerender();
         } catch (err) { toast(err.message); }
@@ -483,15 +484,16 @@ function doneHtml(ev, o, again) {
   const parc = o.installments?.length;
   return `<div class="se-done"><div class="se-ok">✅</div><h3 style="margin:0;">${o.status === 'Pendente' ? 'Ingresso gerado' : 'Venda realizada'} — ${fmtBRL(o.total)}</h3>
     <div class="text-dim" style="font-size:13px;margin:2px 0 12px;">${esc(o.buyer)} • ${esc(o.payment)}${parc ? ` • entrada ${fmtBRL(o.installments[0].amount)} paga, restam ${parc - 1} parcela(s)` : ''} • pedido #${esc(o.code)}</div>
-    ${o.status === 'Pendente' ? '<div class="se-proof warn" style="margin-bottom:10px;"><strong>⏳ Ingresso gerado, aguardando pagamento</strong><div class="text-dim" style="font-size:12.5px;">O link e o QR Code já funcionam, mas na portaria aparece “pagamento não confirmado” até o comprovante ser anexado.</div></div>' : ''}${needsProof(o.payment) ? proofBoxHtml(o) : '<div class="text-dim" style="font-size:12.5px;margin-bottom:10px;">Pagamento em dinheiro: não precisa de comprovante.</div>'}
+    ${o.status === 'Pendente' ? '<div class="se-proof warn" style="margin-bottom:10px;"><strong>⏳ Ingresso gerado, aguardando pagamento</strong><div class="text-dim" style="font-size:12.5px;">O link e o QR Code já funcionam, mas na portaria aparece “pagamento não confirmado” até a diretoria confirmar o pagamento.</div></div>' : ''}${needsProof(o.payment) ? proofBoxHtml(o) : '<div class="text-dim" style="font-size:12.5px;margin-bottom:10px;">Pagamento em dinheiro: não precisa de comprovante.</div>'}
     ${ticketKitHtml(ev, o)}
     ${parc ? `<div style="margin-top:12px;">${installmentsHtml(ev, o)}</div>` : ''}
-    <div class="pdv-bar" style="margin-top:14px;"><button class="btn btn-success" data-se-again>＋ ${again}</button></div></div>`;
+    <div class="pdv-bar" style="margin-top:14px;">${o.status==='Pendente'?'<button class="btn btn-secondary" data-se-review>Conferir pedido</button>':''}<button class="btn btn-success" data-se-again>＋ ${again}</button></div></div>`;
 }
 function bindDone(root, ctx, ev, o, again) {
   bindProof(root, o, { persist: ctx.persist, toast: ctx.toast, rerender: ctx.rerender, state: ctx.state, ev, openModal: ctx.openModal });
   bindTicketKit(root, ev, o, ctx.toast);
   if (o.installments?.length) bindInstallments(root, ctx, ev, o, () => ctx.rerender());
+  root.querySelector('[data-se-review]')?.addEventListener('click',()=>openOrderDrawer(ctx,ev,o));
   root.querySelector('[data-se-again]')?.addEventListener('click', again);
 }
 
@@ -513,7 +515,7 @@ function viewExternal(ctx, ev) {
       <label class="form-label">Como foi pago?</label><div class="pay-opts">${[['Pix', '⚡ Pix'], ['Pix parcelado', '🗓️ Pix parcelado'], ['Cartão', '💳 Cartão (por fora)']].map(([p, l]) => `<label class="pay-opt"><input type="radio" name="pay" value="${p}" ${(d.pay || 'Pix') === p ? 'checked' : ''}/><span>${l}</span></label>`).join('')}</div>
       <div class="form-group ${(d.pay || 'Pix') === 'Pix parcelado' ? '' : 'hidden'}" id="extInst" style="margin-top:8px;"><label class="form-label">Parcelas (a 1ª já foi paga)</label><select class="select" name="instN">${Array.from({ length: MAX_INSTALLMENTS - 1 }, (_, i) => `<option value="${i + 2}" ${Number(d.instN) === i + 2 ? 'selected' : ''}>${i + 2}x de ${fmtBRL(total / (i + 2))}</option>`).join('')}</select></div>
       <div class="card" style="background:var(--bg-elevated);margin:12px 0;"><div style="display:flex;justify-content:space-between;font-weight:800;font-size:18px;"><span>Valor da venda</span><span class="tabular">${fmtBRL(total)}</span></div><div class="text-dim" style="font-size:12px;">O valor vem do lote escolhido: é assim que a diretoria sabe exatamente quanto entrou.</div></div>
-      <div class="form-group"><label class="form-label">Comprovante do pagamento (opcional agora) ${extProof ? '📎 anexado' : ''}</label><input class="input" type="file" accept="image/*,application/pdf" id="extProofIn"/>${extProof && /^data:image/.test(extProof) ? `<img src="${extProof}" alt="" style="max-height:120px;margin-top:8px;border-radius:10px;background:#fff;"/>` : ''}<div class="text-dim" style="font-size:12px;margin-top:4px;">Pode gerar o ingresso agora e anexar depois. Sem comprovante a venda fica “aguardando pagamento” e o ingresso só vale na portaria depois que o comprovante for anexado.</div></div>
+      <div class="form-group"><label class="form-label">Comprovante do pagamento (opcional agora) ${extProof ? '📎 anexado' : ''}</label><input class="input" type="file" accept="image/*,application/pdf" id="extProofIn"/>${extProof && /^data:image/.test(extProof) ? `<img src="${extProof}" alt="" style="max-height:120px;margin-top:8px;border-radius:10px;background:#fff;"/>` : ''}<div class="text-dim" style="font-size:12px;margin-top:4px;">Pode gerar o ingresso agora e anexar depois. Sem comprovante a venda fica “aguardando pagamento” e o ingresso só vale na portaria depois que o pagamento for conferido e aprovado.</div></div>
       <button class="btn btn-primary" id="extGo">${extProof ? 'Registrar venda e gerar ingresso' : 'Gerar ingresso (aguardando comprovante)'}</button></form>`;
   return {
     html: `<div class="grid-2" style="grid-template-columns:1.6fr 1fr;align-items:start;"><div class="card"><div class="card-header"><div><div class="card-title">Venda externa</div><div class="card-subtitle">Para quem não compra pelo site (WhatsApp, pessoa de fora). Os dados e o comprovante ficam na venda e o ingresso sai com QR Code e número.</div></div></div>${doneO ? doneHtml(ev, doneO, 'Nova venda externa') : form}</div>
@@ -529,18 +531,12 @@ function viewExternal(ctx, ev) {
         e.preventDefault(); read();
         try {
           const o = buildOrder(ev, { items: [{ kind: 'lot', typeId: extDraft.typeId || t0.t.id, qty }], buyer: extDraft.buyer, cpf: extDraft.cpf, phone: extDraft.phone, channel: 'Externa', payment: extDraft.pay || 'Pix', promoterId: extDraft.promoterId || '', sellerName: me });
-          o.reserved = true; o.proof = extProof || '';
-          if (o.payment === 'Pix parcelado') o.installments = makePlan(o.total, +extDraft.instN || 2, extProof, Boolean(extProof));
-          if (extProof) {
-            ev.orders.unshift(o); commitOrder(ev, o);
-            const paidNow = o.installments ? paidSoFar(o) : o.total;
-            recordSalePayment(state, { pay: o.payment === 'Cartão' ? 'Cartão' : 'Pix', amount: paidNow, desc: o.installments ? `Parcela 1/${o.installments.length} (Externa) — ${ev.name} #${o.code} (${o.buyer})` : `Venda externa — ${ev.name} #${o.code} (${o.buyer})`, category: 'Eventos', origin: o.installments ? `ev:${ev.id}:${o.id}:p1` : `ev:${ev.id}:${o.id}`, proof: extProof });
-          } else {
-            o.status = 'Pendente'; o.reason = 'Aguardando comprovante';
-            if (!o.installments) o.awaitingCredit = true;
-            ev.orders.unshift(o); commitOrder(ev, o);
-          }
-          extDone = o.id; persist(); toast(extProof ? (o.installments ? `Entrada de ${fmtBRL(paidSoFar(o))} lançada no caixa (${o.installments.length - 1} parcela(s) a receber)!` : `Venda externa registrada: ${fmtBRL(o.total)}`) : 'Pedido gerado! Envie o link Pix para o comprador pagar e anexar o comprovante.'); rerender();
+          o.status = 'Pendente'; o.reason = extProof ? 'Aguardando conferência' : 'Aguardando comprovante';
+          if (o.payment === 'Pix parcelado') o.installments = makePlan(o.total, +extDraft.instN || 2, '', false);
+          else o.awaitingCredit = true;
+          commitOrder(ev, o); ev.orders.unshift(o);
+          if(extProof)attachProof(state,o,extProof,{ev});
+          extDone = o.id; persist(); toast(extProof?'Pedido gerado com comprovante. Confira e aprove o pagamento no pedido.':'Pedido gerado! Envie o link demonstrativo ao comprador.'); rerender();
         } catch (err) { toast(err.message); }
       });
     }

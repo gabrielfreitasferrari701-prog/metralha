@@ -2,7 +2,7 @@
    Usado pelo PDV, Venda externa, Pedidos, Gestão Financeira e página pública (?parcela= / ?pagar=). */
 import { esc, fmtBRL, renderQrSvg } from './store.js';
 import { waLink, printDocument, compressImage, readFileAsDataUrl, copyText, fmtDate, todayIso, badge, openProofModal } from './ui.js';
-import { eventDateLabel, ticketUrl, ticketState, orderFinance } from './events-core.js';
+import { eventDateLabel, ticketUrl, ticketState, orderFinance, commitOrder } from './events-core.js';
 import { addMonths, postTx, round2 } from './members-core.js';
 import { updatePaymentProofStatus } from './supabase.js';
 
@@ -108,7 +108,7 @@ export function bindPixCheckoutCard(root, toast) {
 
 /* ---------- Pix parcelado & Links ---------- */
 export function makePlan(total, n, entryProof = '', firstPaid = true) {
-  n = Math.max(2, Math.min(MAX_INSTALLMENTS, Number(n) || 2));
+  n = Math.max(2, Math.min(MAX_INSTALLMENTS, Math.floor(Number(n) || 2)));
   const each = Math.floor((total / n) * 100) / 100; const out = [];
   let left = Math.round(total * 100) / 100;
   for (let i = 0; i < n; i++) {
@@ -163,36 +163,17 @@ export function creditAccount(state, pay, amount, meta = {}) {
 
 /* ---------- Comprovante ---------- */
 export function attachProof(state, o, proof, { ev = null } = {}) {
-  o.proof = proof; let released = false;
-  const evTag = ev ? `${ev.name} ` : '';
-  if (o.installments?.[0] && o.installments[0].status !== 'Pago') {
-    const i0 = o.installments[0];
-    i0.status = 'Pago'; i0.paidAt = new Date().toISOString(); i0.proof = proof;
-    recordSalePayment(state, {
-      pay: 'Pix',
-      amount: i0.amount,
-      desc: `Parcela 1/${o.installments.length} — ${evTag}#${o.code} (${o.buyer})`,
-      category: 'Eventos',
-      origin: `ev:${ev?.id || 'ev'}:${o.id}:p1`,
-      proof
-    });
-    if (i0.proofId) updatePaymentProofStatus(i0.proofId, 'Aprovado');
-  } else if (o.installments?.[0]) {
-    o.installments[0].proof = proof;
-  } else if (o.awaitingCredit) {
-    recordSalePayment(state, {
-      pay: o.payment === 'Cartão' ? 'Cartão' : 'Pix',
-      amount: o.total - (o.fee || 0),
-      desc: `Ingresso — ${evTag}#${o.code} (${o.buyer})`,
-      category: 'Eventos',
-      origin: `ev:${ev?.id || 'ev'}:${o.id}`,
-      proof
-    });
-    o.awaitingCredit = false;
-  }
-  if (o.status === 'Pendente' && o.reserved) { o.status = 'Aprovado'; o.reason = ''; released = true; }
-  return released;
+  // Anexar evidência não equivale a confirmar dinheiro, mesmo no protótipo.
+  if(!o||!proof||!['Pendente','Aprovado'].includes(o.status)||ev?.cancelled)return false;
+  o.proof=proof;
+  const first=o.installments?.[0];
+  if(first){first.proof=proof;if(first.status!=='Pago')first.status='Em análise';}
+  const origin=ev?'ev:'+ev.id+':'+o.id:'shop:'+o.id;
+  const tx=(state.transactions||[]).find(t=>t.origin===origin+(first?':p1':''));
+  if(tx)tx.attachment=proof;
+  return true;
 }
+
 export const needsProof = (pay) => /pix|cart/i.test(pay || '');
 export function proofBoxHtml(o) {
   const label = /cart/i.test(o.payment || '') ? 'Comprovante da maquininha' : 'Comprovante do Pix';
@@ -203,7 +184,7 @@ export function proofBoxHtml(o) {
       <strong>${o.proof ? '📎 Comprovante anexado' : o.status === 'Pendente' ? `⏳ Aguardando ${label.toLowerCase()}` : `📎 Anexe o ${label.toLowerCase()}`}</strong>
       ${fin.hasDebt ? badge(fin.finLabel, fin.finTone) : ''}
     </div>
-    <div class="text-dim" style="font-size:12.5px;margin:4px 0 10px;">${o.proof ? 'Vinculado ao lançamento no Extrato e disponível na Conciliação.' : (o.status === 'Pendente' ? 'O ingresso já foi gerado, mas só vale na portaria depois que o comprovante da entrada for anexado.' : 'Anexe o comprovante para manter a conciliação bancária completa.')}</div>
+    <div class="text-dim" style="font-size:12.5px;margin:4px 0 10px;">${o.proof ? (o.status==='Pendente'?'Comprovante recebido. Confirme o pagamento no pedido.':'Comprovante disponível para conferência.') : (o.status === 'Pendente' ? 'O ingresso já foi gerado, mas só vale na portaria depois da aprovação do pagamento.' : 'Anexe o comprovante para manter a conciliação bancária completa.')}</div>
     ${o.proof ? `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
       ${isImg ? `<button type="button" data-se-view-proof style="border:1px solid var(--border);background:#fff;padding:3px;border-radius:10px;cursor:pointer;line-height:0;"><img src="${esc(o.proof)}" alt="Comprovante" style="max-height:110px;max-width:160px;border-radius:8px;object-fit:cover;display:block;"/></button>` : ''}
       <button type="button" class="btn btn-sm btn-secondary" data-se-view-proof>👁️ Ver comprovante</button>
@@ -217,9 +198,8 @@ export function bindProof(root, o, { persist, toast, rerender, state, ev = null,
   root.querySelector('[data-se-proof]')?.addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const pr = /^image\//.test(f.type) ? await compressImage(f, 1200) : await readFileAsDataUrl(f);
-    o.proof = pr;
-    const rel = attachProof(state, o, pr, { ev });
-    persist(); toast(rel ? 'Comprovante anexado: entrada lançada no caixa e ingresso liberado!' : 'Comprovante anexado à venda.'); rerender();
+    if(!attachProof(state,o,pr,{ev})){toast('Pedido cancelado ou indisponível.');return;}
+    if(persist()===false){toast('Não foi possível salvar o comprovante.');return;}toast(o.status==='Pendente'?'Comprovante anexado. Confirme o pagamento no pedido.':'Comprovante anexado à venda.');rerender();
   });
 }
 
@@ -275,6 +255,7 @@ export function bindTicketKit(root, ev, o, toast) {
 export function installmentsHtml(ev, o) {
   if (!o.installments?.length) return '';
   const today = todayIso();
+  const halted=ev.cancelled||!['Pendente','Aprovado'].includes(o.status);
   const fin = orderFinance(o, today);
   const pctPaid = fin.total > 0 ? Math.round((fin.paid / fin.total) * 100) : 0;
   return `<div class="drawer-section">
@@ -289,7 +270,7 @@ export function installmentsHtml(ev, o) {
       </div>
       <div class="progress-bar"><div class="progress-fill green" style="width:${pctPaid}%"></div></div>
     </div>
-    <div class="text-dim" style="font-size:12px;margin-bottom:8px;">Cada parcela gera um link com <strong>QR Code Pix real da Atlética</strong> e envio online de comprovante. Só entra no Saldo/Extrato o que já foi pago.</div>
+    <div class="text-dim" style="font-size:12px;margin-bottom:8px;">Os links são parte da demonstração. Não efetue pagamentos reais. Só entra no Saldo/Extrato a baixa confirmada.</div>
     ${o.installments.map(i => {
       const isLate = i.status !== 'Pago' && i.due < today;
       const inReview = i.status === 'Em análise';
@@ -307,7 +288,7 @@ export function installmentsHtml(ev, o) {
                 : `Vence ${fmtDate(i.due)}`}
           </div>
         </div>
-        ${i.status === 'Pago'
+        ${halted?(i.proof?'<button type="button" class="btn btn-xs btn-secondary" data-se-iview>Ver comprovante</button>':'') : i.status === 'Pago'
           ? (i.proof ? `<button type="button" class="btn btn-xs btn-secondary" data-se-iview>👁️ Ver comprovante</button>` : '')
           : inReview
             ? `<div class="pill-btns">
@@ -326,6 +307,9 @@ export function installmentsHtml(ev, o) {
 export function bindInstallments(root, ctx, ev, o, reopen) {
   const { state, persist, toast } = ctx;
   const approveInst = (inst, proofData = '') => {
+    if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago'){toast('Parcela já paga ou pedido indisponível.');return false;}
+    if(o.status==='Pendente'&&inst.n!==1){toast('Confirme a entrada antes das demais parcelas.');return false;}
+    if(o.status==='Pendente'&&!o.reserved){try{commitOrder(ev,o);}catch(e){toast(e.message);return false;}}
     if (proofData) inst.proof = proofData;
     inst.status = 'Pago';
     inst.paidAt = new Date().toISOString();
@@ -342,6 +326,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
       if (o.status === 'Pendente') { o.status = 'Aprovado'; o.reason = ''; }
     }
     if (inst.proofId) updatePaymentProofStatus(inst.proofId, 'Aprovado');
+    return true;
   };
 
   root.querySelectorAll('[data-inst]').forEach(row => {
@@ -362,12 +347,13 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
       window.open(waLink(o.phone || '', msg), '_blank');
     });
     row.querySelector('[data-se-iapprove]')?.addEventListener('click', () => {
-      approveInst(inst);
+      if(!approveInst(inst))return;
       persist();
       toast(`Parcela ${inst.n}/${o.installments.length} aprovada e lançada no Extrato!`);
       reopen();
     });
     row.querySelector('[data-se-ireject]')?.addEventListener('click', () => {
+      if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago')return;
       if (inst.proofId) updatePaymentProofStatus(inst.proofId, 'Recusado');
       inst.status = 'Pendente';
       persist();
@@ -377,7 +363,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
     row.querySelector('[data-se-ipay]')?.addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
       const pr = /^image\//.test(f.type) ? await compressImage(f, 1200) : await readFileAsDataUrl(f);
-      approveInst(inst, pr);
+      if(!approveInst(inst, pr))return;
       persist();
       toast(`Parcela ${inst.n}/${o.installments.length} baixada e lançada no Extrato!`);
       reopen();

@@ -65,8 +65,9 @@ export function orderFinance(o, today = todayIso()) {
   const insts = o?.installments || [];
   const isInstallment = insts.length > 0;
   const paidInsts = insts.filter(i => i.status === 'Pago');
-  const reviewInsts = insts.filter(i => i.status === 'Em análise');
-  const unpaidInsts = insts.filter(i => i.status !== 'Pago');
+  const inactive = ['Estornado','Rejeitado'].includes(o?.status);
+  const reviewInsts = inactive ? [] : insts.filter(i => i.status === 'Em análise');
+  const unpaidInsts = inactive ? [] : insts.filter(i => i.status !== 'Pago');
   const overdueInsts = unpaidInsts.filter(i => i.due && i.due < today);
 
   let paidGross = 0;
@@ -214,12 +215,18 @@ export function buildOrder(ev, { items, buyer, cpf = '', email = '', phone = '',
   const subtotal = sum(lines, l => l.unit * l.qty);
   const feePct = Number(ev.serviceFeePct || 0);
   const fee = channel === 'Online' && ev.passFeeToBuyer && !courtesy ? Math.round(subtotal * feePct) / 100 : 0;
-  return { id: uid('eo'), code: shortCode(), buyer, cpf, email, phone, isSocio, channel: courtesy ? 'Cortesia' : channel, payment: courtesy ? 'Cortesia' : payment, promoterId, sellerName, items: lines, subtotal, fee, total: subtotal + fee, status, reason: '', proof: '', createdAt: new Date().toISOString(), tickets };
+  return { id: uid('eo'), code: shortCode(), buyer, cpf, email, phone, isSocio, channel: courtesy ? 'Cortesia' : channel, payment: courtesy ? 'Cortesia' : payment, promoterId, sellerName, items: lines, subtotal, fee, total: subtotal + fee, status, inventoryCommitted:false, reason: '', proof: '', createdAt: new Date().toISOString(), tickets };
 }
 /* Aplica o pedido ao estoque (só quando aprovado). */
 export function commitOrder(ev, order, sign = 1) {
-  for (const t of order.tickets) { const type = ev.ticketTypes.find(x => x.id === t.typeId); const lot = type?.lots.find(l => l.id === t.lotId); if (lot) lot.sold = Math.max(0, Number(lot.sold||0) + sign); }
-  for (const l of order.items.filter(i => i.kind === 'combo')) { const c = ev.combos.find(x => x.id === l.refId); if (c) c.sold = Math.max(0, Number(c.sold||0) + sign * l.qty); }
+  if(sign!==1&&sign!==-1)throw Error('Operação de estoque inválida.');
+  const committed=order.inventoryCommitted??(order.reserved===true||order.status==='Aprovado');
+  if(sign===1&&committed||sign===-1&&!committed)return false;
+  if(sign===1)validateEventReservation(ev,order);
+  if(sign===-1&&(order.tickets||[]).some(t=>t.checkedInAt))throw Error('Ingresso utilizado não pode liberar vaga.');
+  for (const t of order.tickets||[]) { const type = ev.ticketTypes.find(x => x.id === t.typeId); const lot = type?.lots.find(l => l.id === t.lotId); if (lot) lot.sold = Math.max(0, Number(lot.sold||0) + sign); }
+  for (const l of (order.items||[]).filter(i => i.kind === 'combo')) { const c = (ev.combos||[]).find(x => x.id === l.refId); if (c) c.sold = Math.max(0, Number(c.sold||0) + sign * l.qty); }
+  order.inventoryCommitted=sign===1;order.reserved=sign===1;return true;
 }
 
 /* ---------- Migração do modelo antigo (lotes soltos + ticketSales) ---------- */
@@ -298,8 +305,15 @@ export function findTicket(events, param) {
 
 export const eventReserved=ev=>(ev.orders||[]).filter(o=>o.status==='Aprovado'||o.status==='Pendente'&&o.reserved).reduce((s,o)=>s+(o.tickets||[]).length,0);
 export function validateEventReservation(ev,o){
- const demand=new Map();for(const t of o.tickets||[]){const l=ev.ticketTypes.find(x=>x.id===t.typeId)?.lots.find(l=>l.id===t.lotId);if(!l)throw Error('Lote original não encontrado.');const n=(demand.get(l.id)||0)+1;demand.set(l.id,n);if(!l.infinite&&Number(l.sold||0)+n>l.qty)throw Error('Lote sem vagas para aprovar este pedido.');}if(ev.capacity&&eventReserved(ev)+(o.tickets||[]).length>ev.capacity)throw Error('Capacidade total atingida.');
+ if(ev.cancelled)throw Error('Evento cancelado.');
+ const tickets=o.tickets||[];if(!tickets.length)throw Error('Pedido sem ingressos.');
+ const demand=new Map(),combos=new Map();
+ for(const t of tickets){const l=ev.ticketTypes.find(x=>x.id===t.typeId)?.lots.find(l=>l.id===t.lotId);if(!l)throw Error('Lote original não encontrado.');const n=(demand.get(l.id)||0)+1;demand.set(l.id,n);if(!l.infinite&&Number(l.sold||0)+n>Number(l.qty))throw Error('Lote sem vagas para aprovar este pedido.');}
+ for(const it of (o.items||[]).filter(i=>i.kind==='combo')){const c=(ev.combos||[]).find(x=>x.id===it.refId);if(!c)throw Error('Combo original não encontrado.');const q=Number(it.qty);if(!Number.isSafeInteger(q)||q<1)throw Error('Quantidade de combo inválida.');const n=(combos.get(c.id)||0)+q;combos.set(c.id,n);if(c.limit&&Number(c.sold||0)+n>Number(c.limit))throw Error('Combo sem vagas para aprovar este pedido.');}
+ const other=(ev.orders||[]).filter(x=>x!==o&&x.id!==o.id&&(x.status==='Aprovado'||x.status==='Pendente'&&x.reserved)).reduce((n,x)=>n+(x.tickets||[]).length,0);
+ if(ev.capacity&&other+tickets.length>ev.capacity)throw Error('Capacidade total atingida.');
 }
+
 export function doorEligibility(ev,o,t){if(!o||!t||o.status!=='Aprovado')return 'Pagamento não aprovado ou ingresso cancelado.';if(t.checkedInAt)return 'Ingresso já utilizado.';if(ev.cancelled)return 'Evento cancelado.';if(ev.blockOverdueAtDoor&&orderFinance(o).overdueCount>0)return 'Existem parcelas atrasadas. Encaminhe para a tesouraria.';return '';}
 export function doorHistory(ev,t,action,by){(ev.doorLog||=[]).unshift({at:new Date().toISOString(),code:t.code,holder:t.holder,action,by});}
 export function transferTicket(ev,o,t,name,cpf,by){if(o.status!=='Aprovado'||t.checkedInAt)throw Error('Só é possível transferir ingresso aprovado e não utilizado.');if(!String(name).trim())throw Error('Informe o titular.');const old=t.code;t.holder=String(name).trim();t.cpf=String(cpf||'').trim();t.code='MTR-'+shortCode();t.transferredAt=new Date().toISOString();(o.history||=[]).unshift({at:new Date().toISOString(),text:'Titular transferido; código anterior '+old+' invalidado.',by});return t;}

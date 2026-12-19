@@ -34,7 +34,7 @@ export function salesOpen(trip, today = todayIso()) {
 }
 export function pkgSold(trip, pkg) { return activeRegs(trip).filter(r => r.packageId === pkg.id && r.status !== 'Lista de espera').length; }
 export function pkgLeft(trip, pkg) { return pkg.capacity ? Math.max(0, pkg.capacity - pkgSold(trip, pkg)) : Infinity; }
-export function busSeatsTaken(trip, busId) { return activeRegs(trip).filter(r => r.busId === busId).length; }
+export function busSeatsTaken(trip, busId) { return activeRegs(trip).filter(r => r.busId === busId&&r.status!=='Lista de espera').length; }
 export function needsBus(trip, r) { return !!pkgOf(trip, r)?.includesBus; }
 /* Hospedagem e quartos saíram do módulo (cada um se organiza por fora). */
 export function needsRoom(trip,r) { return !!trip.manageLodging && !!pkgOf(trip,r)?.includesLodging; }
@@ -124,8 +124,8 @@ export function autoSeats(trip) {
   for (const r of need) {
     if (r.busId && r.seat) continue;
     for (const b of trip.buses || []) {
-      const taken = new Set(activeRegs(trip).filter(x => x.busId === b.id).map(x => String(x.seat)));
-      for (let s = 1; s <= Number(b.seats || 0); s++) if (!taken.has(String(s))) { r.busId = b.id; r.seat = String(s); n++; break; }
+      const taken = new Set(activeRegs(trip).filter(x => x!==r&&x.status!=='Lista de espera'&&x.busId === b.id).map(x => Number(x.seat)));
+      for (let s = 1; s <= Number(b.seats || 0); s++) if (!taken.has(s)) { r.busId = b.id; r.seat = String(s); n++; break; }
       if (r.busId && r.seat) break;
     }
   }
