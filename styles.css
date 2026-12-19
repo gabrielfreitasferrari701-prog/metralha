@@ -1538,3 +1538,62 @@ details.act-menu .act-menu-pop .btn {
   .fin-ob-actions .btn,.fin-bulk .btn{min-height:44px}
   .fin-bulk{align-items:flex-start}
 }
+
+/* Fase 04 — planilha inteligente, grade com rolagem própria */
+.sheet-card{min-width:0;max-width:100%;overflow:hidden;padding:14px}
+.sheet-heading{flex-wrap:wrap;gap:8px}
+.sheet-save{font-size:12px;white-space:nowrap}
+.sheet-tabs{display:flex;align-items:center;gap:6px;overflow-x:auto;max-width:100%;padding:5px 0 10px;scrollbar-width:thin}
+.sheet-tabs button{flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-toolbar{display:flex;flex-wrap:wrap;gap:7px 12px;padding:10px 0;border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle)}
+.sheet-tools{display:flex;gap:5px;flex-wrap:wrap;align-items:center;max-width:100%}
+.sheet-tools .btn{font-size:12px;padding:6px 9px;min-height:33px}
+.sheet-tools .select{width:auto;min-height:33px;font-size:12px;padding:5px 24px 5px 9px}
+.sheet-formula{display:grid;grid-template-columns:minmax(60px,110px) 22px minmax(0,1fr) auto;align-items:center;gap:6px;margin:10px 0}
+.sheet-formula .input{min-width:0;width:100%;font-family:inherit;font-size:13px}
+.sheet-fx{font-style:italic;font-weight:700;color:var(--text-secondary);text-align:center;font-size:17px}
+.sheet-view-status{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;min-height:27px;font-size:11.5px;color:var(--text-muted)}
+.sheet-grid{max-width:100%;width:100%;height:clamp(290px,53vh,640px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--border-strong);border-radius:7px;position:relative;outline:none;background:var(--bg-input);scrollbar-width:thin}
+.sheet-grid:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sheet-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:0;font-size:12px;line-height:1.3;user-select:none}
+.sheet-table th,.sheet-table td{height:31px;max-height:31px;line-height:20px;box-sizing:border-box;border-right:1px solid var(--border-strong);border-bottom:1px solid var(--border-subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;position:relative;font-weight:400;text-align:left}
+.sheet-table th{background:var(--bg-elevated);color:var(--text-secondary);font-weight:600;cursor:pointer}
+.sheet-table thead th{position:sticky;top:0;z-index:5;text-align:center;height:32px}
+.sheet-table .sheet-rownum{position:sticky;left:0;z-index:3;text-align:center;width:42px;min-width:42px}
+.sheet-table thead .sheet-rownum{z-index:8}
+.sheet-table td[data-cell]{background:var(--bg-input);cursor:cell}
+.sheet-table .sheet-frozen-col{position:sticky;left:42px;z-index:2;background:var(--bg-elevated)!important}
+.sheet-table thead .sheet-frozen-col{z-index:7}
+.sheet-table tr.sheet-frozen-row td,.sheet-table tr.sheet-frozen-row th{position:sticky;top:32px;z-index:4;background:var(--bg-card);font-weight:600}
+.sheet-table tr.sheet-frozen-row th,.sheet-table tr.sheet-frozen-row .sheet-frozen-col{z-index:6}
+.sheet-table .sheet-number{text-align:right;font-variant-numeric:tabular-nums}
+.sheet-table td.sheet-selected{box-shadow:inset 0 0 0 1px rgba(245,208,24,.23);background:color-mix(in srgb,var(--gold,#f5d018) 14%,var(--bg-input))!important}
+.sheet-table td.sheet-active{box-shadow:inset 0 0 0 2px var(--gold,#f5d018)!important}
+.sheet-table .sheet-error{color:var(--danger,#f87171)}
+.sheet-table .sheet-tone-good{color:#34d399;background:rgba(16,185,129,.13)!important}
+.sheet-table .sheet-tone-bad{color:#f87171;background:rgba(239,68,68,.12)!important}
+.sheet-table .sheet-tone-warn{color:#f5d018;background:rgba(245,208,24,.10)!important}
+.sheet-comment::after{content:"";position:absolute;top:0;right:0;border-top:8px solid var(--gold,#f5d018);border-left:8px solid transparent}
+.sheet-resize{position:absolute;right:0;top:0;height:100%;width:9px;cursor:col-resize;touch-action:none;z-index:2}
+.sheet-resize:hover{background:var(--gold,#f5d018)}
+.sheet-cell-editor{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--gold,#f5d018);background:var(--bg-card);color:var(--text-primary);font:inherit;padding:4px 6px;outline:none;z-index:8}
+.sheet-group td{background:var(--bg-elevated);color:var(--text-primary);font-weight:600}
+.sheet-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;font-size:12px;color:var(--text-secondary)}
+.sheet-add{display:flex;gap:6px;flex-wrap:wrap}
+.sheet-hint{font-size:11px;color:var(--text-muted);margin-top:8px}
+@media(max-width:768px){
+ .sheet-card{padding:10px}
+ .sheet-toolbar{gap:6px;max-height:210px;overflow-y:auto}
+ .sheet-tools{gap:5px}
+ .sheet-tools .btn,.sheet-tools .select{min-height:39px;font-size:12px}
+ .sheet-formula{grid-template-columns:minmax(50px,69px) 19px minmax(0,1fr) auto;gap:4px}
+ .sheet-formula .input,.sheet-cell-editor{font-size:16px}
+ .sheet-formula .input{padding:7px}
+ .sheet-formula .btn{min-height:39px}
+ .sheet-grid{height:45vh;min-height:250px;touch-action:pan-x pan-y}
+ .sheet-table td,.sheet-table th{height:36px;max-height:36px}
+ .sheet-table thead th{height:36px}
+ .sheet-table tr.sheet-frozen-row td,.sheet-table tr.sheet-frozen-row th{top:36px}
+ .sheet-footer{align-items:flex-start}
+}
+.sheet-formula .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
