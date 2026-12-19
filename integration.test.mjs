@@ -141,13 +141,24 @@ try{
  s.finObligations.push({id:'existing',title:'Parcela',party:'Pat QA',kind:'in',amount:40,due:'2026-12-21',payments:[]});assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{...data,amount:40,due:'2026-12-21'}));ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'});assert.equal(ops.partnershipSources(s).find(x=>x.id==='c').allocated,100);assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'}));assert.throws(()=>ops.linkPartnershipCommitment(s,'purchase','p',data));assert.equal(ops.linkPartnershipCommitment(s,'purchase','p',{kind:'out',amount:80,due:'2026-12-22'}).approved,false);assert.equal(s.transactions.length,0);
  });
  for(const subtab of ['diretorias','prestacao','parcerias']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
- test('Navegação financeira: seleção móvel preserva os 13 destinos e limita transparência',()=>{
+ test('Navegação financeira: seleção móvel preserva os 15 destinos e limita transparência',()=>{
   const v=finance.renderFinanceiro({state:sample,subtab:'planejamento'});
   assert(v.html.includes('id="finMobileSection"'));assert(v.html.includes('value="planejamento" selected'));
   const options=v.html.match(/<select class="select" id="finMobileSection">([\s\S]*?)<\/select>/)[1];
-  assert.equal((options.match(/<option /g)||[]).length,13);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Saldo do orçamento"'));
+  assert.equal((options.match(/<option /g)||[]).length,15);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
   sessionStorage.setItem('metralha_view_as','Produtos');const limited=finance.renderFinanceiro({state:sample,subtab:'planejamento'});assert(!limited.html.includes('id="finMobileSection"'));assert(limited.html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');
  });
+ test('Orçamento: zero explícito e despesas não orçadas',()=>{
+  const s=state();s.finBudgets={'2026-12':{Geral:100,Eventos:0,Produtos:null}};s.transactions=[{date:'2026-12-19',kind:'out',amount:-70,center:'Geral'},{date:'2026-12-19',kind:'out',amount:-40,center:'Produtos'}];s.finObligations=[{kind:'out',amount:20,due:'2026-12-20',center:'Geral'}];const d=ops.budgetOverview(s,'2026-12');assert.equal(d.definedCount,2);assert.equal(d.availableTotal,10);assert.equal(d.unbudgetedExpense,40);
+ });
+ test('Projeção: cenários, vencidos, duplicidade e reserva de reembolso',()=>{
+  const s=state();s.reimbursements=[{id:'r',status:'Aprovado',amount:20},{id:'paid',status:'Pago',amount:30}];const today='2026-12-19',row=(key,kind,amount,due,review=false)=>({key,kind,amount,due,review});const rows=[row('a','in',100,'2026-12-18'),row('b','in',200,'2026-12-20'),row('c','in',30,'2026-12-20',true),row('d','out',250,today),row('e','out',40,'2027-03-01'),row('f','out',50,''),row('b','in',200,'2026-12-20')];const before=structuredClone(s);
+  const b=ops.cashProjection(s,rows,{today});assert.equal(b.end,160);assert.equal(b.min,-70);assert.equal(b.undatedExpense,50);assert.equal(b.reimbursements,20);assert.equal(ops.cashProjection(s,rows,{today,scenario:'prudente'}).end,-30);assert.equal(ops.cashProjection(s,rows,{today,scenario:'estresse'}).end,-97);assert.equal(ops.cashProjection(s,rows,{today,days:90}).expense,310);assert.deepEqual(s,before);
+ });
+ test('Metas: resultados realizados, classificação segura e metas zero',()=>{
+  const s=state();s.transactions=[{date:'2026-12-19',kind:'in',amount:120.12,origin:'shop:x'},{date:'2026-12-19',kind:'out',amount:-40.5,category:'Vendas Lojinha'},{date:'2026-12-19',kind:'out',amount:-5,category:'constructor'},{date:'2026-12-19',kind:'transfer',amount:-20}];ops.saveFinancialGoals(s,'2026-12',{income:100,expense:0,net:''});const d=ops.financialPerformance(s,'2026-12');assert.equal(d.actual.net,74.62);assert.equal(d.operations.find(x=>x.name==='Lojinha').net,79.62);assert.equal(d.metrics[1].met,false);assert.equal(d.metrics[2].target,null);assert.throws(()=>ops.saveFinancialGoals(s,'2026-12',{expense:-10}));assert.equal(migrateState(structuredClone(s)).finGoals['2026-12'].expense,0);
+ });
+ for(const subtab of ['projecao','metas']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));sessionStorage.setItem('metralha_view_as','Produtos');assert(finance.renderFinanceiro({state:sample,subtab}).html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');}
  const pubAccount=await imp('public-account');
  test('Sessão do associado: falha de armazenamento é informada',()=>{
   const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];

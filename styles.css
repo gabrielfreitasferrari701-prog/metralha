@@ -1881,3 +1881,34 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
   body:has(input:focus,textarea:focus,select:focus) .admin-mobile-dock { display:none; }
 }
 @media print { .fin-mobile-nav { display:none !important; } }
+
+/* Fases 32–34: navegação financeira, projeção e indicadores. */
+.fin-navigation{margin-bottom:16px;min-width:0}
+.fin-group-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px;border:1px solid var(--border);border-radius:14px;background:var(--bg-card);margin-bottom:8px}
+.fin-group-btn{padding:12px 7px;border-radius:9px;min-height:45px;border:1px solid transparent;color:var(--text-muted);background:transparent;font-weight:650;font-size:13px;cursor:pointer}
+.fin-group-btn.active{background:var(--accent);color:#fff}
+.fin-group-btn:not(.active):hover{background:var(--bg-card-hover,var(--bg-input));color:var(--text)}
+.fin-group-count{font-size:11px;display:inline-block;padding:2px 6px;border-radius:999px;background:rgba(128,128,128,.20);color:inherit}
+.fin-navigation .fin-tabs{margin:0;gap:4px;flex-wrap:wrap}
+.fin-navigation .fin-tabs .subtab-btn{min-height:40px}
+.fin-forecast-controls{display:grid;grid-template-columns:2fr minmax(180px,1fr);gap:14px;margin-bottom:12px;align-items:end}
+.fin-horizon{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.fin-horizon .btn{justify-content:center;white-space:normal;min-height:44px}
+.fin-forecast-kpis{margin:14px 0}
+.fin-notice{background:rgba(128,128,128,.075);border:1px solid var(--border);border-radius:10px;padding:12px;color:var(--text-muted);font-size:12px;line-height:1.6;margin:14px 0;overflow-wrap:anywhere}
+.fin-projection-alert{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid rgba(16,185,129,.35);background:rgba(16,185,129,.08);border-radius:10px;margin:12px 0;font-size:13px}
+.fin-projection-alert.danger{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.09)}
+.fin-projection-alert span{color:var(--text-muted)}
+.fin-goal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fin-goal-card{display:flex;flex-direction:column;gap:12px;border:1px solid var(--border);padding:15px;background:var(--bg-input,var(--bg-card));border-radius:12px;min-width:0}
+.fin-goal-value{font-size:24px;overflow-wrap:anywhere}
+.fin-goal-card small{color:var(--text-muted);font-size:12px}
+@media(max-width:768px){
+ .fin-navigation .fin-mobile-nav{margin-bottom:0}
+ .fin-navigation .fin-group-nav,.fin-navigation .fin-tabs{display:none}
+ .fin-forecast-controls,.fin-goal-grid{grid-template-columns:minmax(0,1fr)}
+ .fin-horizon .btn{padding:8px 3px}
+ .fin-forecast .chart-svg{height:165px}
+ .fin-goal-value{font-size:21px}
+}
+@media print{.fin-navigation,.fin-forecast-controls{display:none!important}}

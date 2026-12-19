@@ -51,3 +51,15 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Financeiro: seletor de área no celular com todos os destinos existentes; desktop mantém as abas. Orçamento em cartões em tela estreita. Ajustes de formulários, menus, diálogos, margens, textos e botões de navegação. As regras de orçamento/agrupamento e projeção financeira ainda serão tratadas nas fases 32–34.
 - Testes de regressão: 20 cenários integrados, gestão e build. Validar dispositivos e leitores de tela reais na homologação final.
 - Recuperação: usar a publicação Vercel Go6Dhz1Ex como referência de rollback e manter commits da branch principal. Não restaurar dados ou alterar Supabase no rollback de código.
+
+## Fases 32–34 — planejamento financeiro e metas
+- Navegação financeira em cinco grupos no desktop e seletor com 15 destinos no celular (sem Planilha). Planejamento e Diretorias usam a mesma definição de disponibilidade, com orçamento zero distinto de ausência de orçamento. Despesas sem orçamento são apresentadas separadamente.
+- Projeção: 30/60/90/180 dias, saldo inicial das contas ativas, compromissos, links e parcelas do painel de rotina. Base 100%; prudente 70% dos recebimentos previstos, excluindo vencidos e em análise; estresse 50% dos previstos e 110% das saídas; vencidos considerados no dia inicial quando aplicáveis. Reembolsos aprovados sem data reservados no início. Valores sem vencimento e viagens sem data não entram automaticamente. Risco pelo saldo ao fim do dia (não intradiário). Simulação, não saldo realizado; exposição restrita pela permissão existente.
+- Metas mensais de receita, teto de despesa e resultado; zero é válido e campo vazio remove a meta. Margem de caixa por operação baseada em categoria/origem, não lucratividade contábil ou custo de estoque; itens sem classificação ficam explícitos.
+- 23 cenários integrados, incluindo orçamento, projeção e metas; nenhum teste movimenta dados da nuvem.
+
+## Fases 35–37 — gestão assistida
+- Alertas: novos, lidos, adiados até o dia seguinte e reabertos; estado por conta/cargo demonstrativo. Mudança na contagem, prioridade ou prazo reabre alerta. Um grupo substituído por outros registros com a mesma contagem e prazo pode exigir reabertura manual.
+- Aprovações: filas agregadas por módulo e escopo, com acesso à origem. Não aprova nada nem baixa valores nesta central. Grupos podem se sobrepor.
+- Automação: prévia por prioridade, confirmação, revalidação das ocorrências, criação de tarefas sem duplicidade aberta e histórico limitado a 100 execuções. Não opera em background nem envia comunicação. Ao concluir tarefa, alerta ainda ativo pode gerar nova tarefa. Os controles são demonstrativos; no servidor, substituir por autorização real e processamento transacional.
+- Testes de gestão verificam cinco telas, triagem, escopo, confirmação e idempotência da execução, além da ausência de alterações no extrato e nas contas.
