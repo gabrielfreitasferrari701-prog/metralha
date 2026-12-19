@@ -2,7 +2,7 @@
    inscrito, time ou qualquer tela, e abre direto no lugar certo. */
 import { esc, fmtBRL } from './store.js';
 import { closeDrawer } from './ui.js';
-import { allowedRoutes } from './members-core.js';
+import { allowedRoutes, currentMember, memberRoles, permsForRoles } from './members-core.js';
 import { openMemberDrawer } from './views-membros.js';
 import { openOrderDrawer as openShopOrder, openProductModal } from './views-lojinha.js';
 import { openOrderDrawer as openEventOrder } from './views-eventos.js';
@@ -63,6 +63,9 @@ const PAGES = [
   ['Extrato', 'financeiro', 'extrato', 'caixa saldo transações lançamentos'],
   ['A receber', 'financeiro', 'receber', 'parcelas cobrança links pix'],
   ['A pagar', 'financeiro', 'pagar', 'fornecedores contas vencimentos pagamentos'],
+  ['Controle por diretoria','financeiro','diretorias','centro custos orçamento despesas compromissos'],
+  ['Prestação de contas','financeiro','prestacao','transparência relatório mensal fechamento'],
+  ['Parcerias e fornecedores','financeiro','parcerias','patrocínio contrato pedido fornecedor compromisso'],
   ['Planejamento financeiro', 'financeiro', 'planejamento', 'orçamento centros custos projeção fechamento'],
   ['Conciliação', 'financeiro', 'conciliacao', 'mercado pago conferir'],
   ['Reembolsos', 'financeiro', 'reembolsos', 'estorno devolver'],
@@ -81,7 +84,8 @@ const digits = (s) => String(s || '').replace(/\D/g, '');
 
 function buildIndex(state) {
   const out = [];
-  const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
+  const role=sessionStorage.getItem('metralha_view_as') || '',me=currentMember(state);
+  const allowed=allowedRoutes(state,role),financeFull=role?!!permsForRoles(state,[role]).financeiro:!me||!!permsForRoles(state,memberRoles(me),me.isAdmin).financeiro;
   const groupRoutes = {
     Membros: 'membros', 'Pedidos da lojinha': 'lojinha', Produtos: 'lojinha',
     Eventos: 'eventos', Ingressos: 'eventos', Viagens: 'viagens',
@@ -91,7 +95,7 @@ function buildIndex(state) {
     if (group !== 'Telas' && !allowed.has(groupRoutes[group])) return;
     out.push({ group, icon, title, sub, hay: norm(title + ' ' + sub + ' ' + hay), dig: digits(hay), run });
   };
-  for (const [l, r, s, k] of PAGES) if (allowed.has(r)) add('Telas', '↪', l, '', k, (c) => c.navigate(r, s));
+  for (const [l, r, s, k] of PAGES) if (allowed.has(r)&&(r!=='financeiro'||financeFull||s==='prestacao')) add('Telas', '↪', l, '', k, (c) => c.navigate(r, s));
   for (const m of state.members || []) add('Membros', '👤', m.name, [m.turma, m.status || (m.socio ? 'Sócio' : 'Não sócio')].filter(Boolean).join(' • '), `${m.email} ${m.phone} ${m.cpf}`, (c) => { c.navigate('membros', 'lista'); openMemberDrawer(c, m.id); });
   for (const o of state.orders || []) add('Pedidos da lojinha', '🛍️', `#${o.code} — ${o.buyer || 'Comprador'}`, `${fmtBRL(o.total || 0)} • ${o.status}`, `${o.code} ${o.whatsapp} ${o.email} ${o.cpf}`, (c) => { c.navigate('lojinha', 'pedidos'); openShopOrder(c, o); });
   for (const p of state.products || []) add('Produtos', p.emoji || '📦', p.name, `${fmtBRL(p.price || 0)}${p.published === false ? ' • não publicado' : ''}`, `${p.category}`, (c) => { c.navigate('lojinha', 'produtos'); openProductModal(c, p, !!p.isKit); });

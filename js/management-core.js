@@ -17,6 +17,8 @@ export function scopeFor(state,allowed){
  const me=currentMember(state);
  const eventFull=allowed.has('eventos')&&(viewAs?!!permsForRoles(state,[viewAs]).eventos:!me||!!permsForRoles(state,memberRoles(me),!!me.isAdmin).eventos);
  if(!eventFull&&allowed.has('eventos')){allowed=new Set(allowed);allowed.delete('eventos');}
+ const financeFull=viewAs?!!permsForRoles(state,[viewAs]).financeiro:!me||!!permsForRoles(state,memberRoles(me),!!me.isAdmin).financeiro;
+ if(!financeFull&&allowed.has('financeiro')){allowed=new Set(allowed);allowed.delete('financeiro');}
  return {allowed, orders:yes('lojinha','orders'),products:yes('lojinha','products'),events:eventFull?visibleEvents(state):[],trips:yes('viagens','trips'),members:yes('membros','members'),transactions:yes('financeiro','transactions'),tasks:yes('agenda','boardTasks'),athletes:yes('esportes','athletes'),sports:yes('esportes','sports'),forms:yes('formularios','forms'),institution:allowed.has('institucional')?(state.institution||{}):{},reconciliations:yes('financeiro','reconciliations')};
 }
 export function monthlyMetrics(scope,month){
