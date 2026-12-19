@@ -1659,3 +1659,13 @@ details.act-menu .act-menu-pop .btn {
  .pdv-history-table tr{padding:10px;border-bottom:1px solid var(--border)}
  .pdv-history-table td{padding:4px;border:0;white-space:normal!important}
 }
+
+/* Fases 09–11: controles operacionais adaptáveis ao painel existente. */
+.ops-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--border)}
+.ops-row:last-child{border-bottom:0}
+.ops-row>div:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.ops-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ops-tools>.input{flex:2 1 220px;min-width:0}
+.ops-tools>.select{flex:1 1 120px;min-width:0}
+.ops-badges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+@media(max-width:600px){.ops-tools>*{flex:1 1 100%!important}.ops-row>div:first-child{flex-basis:100%}.ops-badges{justify-content:flex-start}.ops-row .btn{min-height:38px}}
