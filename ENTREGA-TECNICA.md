@@ -1,0 +1,25 @@
+# Metralha — roteiro de homologação e entrega técnica
+
+## Estado do protótipo
+Aplicação estática, ES modules, build Node.js sem empacotador. Vercel serve a loja em `/` e a diretoria em `/admin`. A navegação administrativa usa rotas hash. A fonte é `js/`, CSS e HTML da raiz; `public/` é gerado por `node build.cjs`. Não editar o build gerado.
+
+Modo demonstração: dados fictícios, estado JSON local e opção de sincronização existente com Supabase. Os controles de interface e o log local não são fronteiras de segurança. Não inserir dados pessoais ou cobranças reais enquanto as etapas abaixo não forem homologadas.
+
+## Fases 18–20
+- `#/gerencia/indicadores`: comparação mensal, série de seis meses, posição atual, CSV e impressão. Valores de pedidos aprovados por data de criação, pagamentos de viagens por data registrada e lançamentos do extrato são critérios separados; não somar.
+- `#/gerencia/alertas`: regras calculadas no navegador, filtros, origem e criação confirmada de tarefa em Agenda. Deduplicação por regra + evento/viagem enquanto a tarefa estiver aberta. Após conclusão, uma pendência ainda ativa pode gerar outra tarefa deliberadamente. Sem envio de mensagens ou execução em background.
+- `#/gerencia/revisao`: verificações indicativas de IDs, vínculos, QR, datas e prazos. São alertas de revisão, não validação completa nem reparo. A Central é liberada por cargo (Presidência, Vice-presidência e Tesouraria inicialmente); os módulos de origem mantêm seus próprios filtros.
+- `node management.test.mjs`: testes sem serviços externos, com amostra fictícia, cálculos, datas, transferência interna, permissões simuladas, alertas, tarefas e renderização das três telas.
+- `node build.cjs`: valida sintaxe e existência de imports locais, copia os arquivos públicos.
+
+## Antes de produção
+1. Ambiente: separar desenvolvimento, homologação e produção; configurar projeto, domínios, secrets somente no servidor, backups e recuperação. Desativar login demonstrativo e remover seeds fictícias da produção.
+2. Supabase: mapear o JSON existente para entidades e migrações versionadas, com índices, restrições de unicidade e integridade referencial. Definir identidade e vínculo de usuário/cargo no servidor. RLS por organização e recurso, sem confiança em role ou identificadores enviados pelo cliente. Revisar políticas em cada tabela, funções, Storage e exposição pública. Testar acesso negativo entre diretoria, sócio, comprador e portaria.
+3. PagBank: implementar inicialmente em sandbox; validar regras atuais na documentação oficial. Backend cria cobranças usando referência interna única, autentica e valida eventos conforme o protocolo oficial, trata idempotência/reprocessamento, reconcilia estados e valores e controla estornos. Nunca confirmar pagamento apenas pelo retorno da interface ou comprovante. Não duplicar receita de pedidos e extrato.
+4. Documentos, fotos, identidade e comprovantes: Storage privado com autorização e links temporários, validação de tipo e tamanho no servidor; definir prazo de retenção, descarte e demandas de titulares. Não publicar dumps de dados.
+5. Concorrência: transações no banco para estoque, lotes e capacidade, assentos, check-in único, transferência de ingresso e baixa financeira. Tratar falhas e retries sem efeitos duplicados.
+6. Auditoria: eventos de servidor imutáveis, vínculo com identidade, origem e correlação; alertas de erro sem dados pessoais. Automações recorrentes precisam scheduler e fila no backend, deduplicação, política de retries, registro de execução e autorização de envio.
+7. QA end-to-end em sandbox: compra Pix/cartão e estorno; retirada parcial; ingresso, transferência e QR repetido; associação e validade; viagem e assento; permissões; mídia e rascunho; falha de rede e reabertura; atualização concorrente; backup e restauração. Testar celulares reais Android/iOS e desktop, teclado, leitor de tela e carga.
+8. Deploy: previews em homologação, aprovação do responsável, migrações e backup prévios, teste de fumaça pós-deploy, rollback documentado. Só depois liberar produção e pagamentos.
+
+A entrega é funcional para demonstração, não certifica segurança, conformidade legal, processamento financeiro ou disponibilidade.

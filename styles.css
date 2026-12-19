@@ -1691,3 +1691,12 @@ details.act-menu .act-menu-pop .btn {
  .bd-row{flex-wrap:wrap}.bd-row .bd-name{min-width:0;overflow-wrap:anywhere}
  .ms-img{flex-wrap:wrap}
 }
+
+/* Central de gestão: barras com valores legíveis, sem depender de canvas. */
+.management-chart{display:grid;gap:12px;min-width:0;padding:4px 0 10px}
+.management-bar-row{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(54px,max-content);align-items:center;gap:10px;font-size:12px}
+.management-bar-row strong{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.management-track{height:12px;border-radius:6px;background:rgba(128,128,128,.15);overflow:hidden}
+.management-track>div{height:100%;border-radius:6px;background:var(--accent,#c01a1a)}
+.management-handoff{padding-left:20px;display:grid;gap:10px;line-height:1.5}
+@media(max-width:430px){.management-bar-row{grid-template-columns:46px minmax(0,1fr) minmax(50px,max-content);gap:6px;font-size:11px}}
