@@ -1,0 +1,76 @@
+import {buildOrder,commitOrder,currentLot,lotPrice} from './events-core.js';
+import {buildShopOrder,commitShopOrder,priceInfo,orderLog} from './shop-core.js';
+import {recordSalePayment,makePlan,paidSoFar} from './sales-extras.js';
+import {uid,todayIso,shortCode} from './ui.js';
+const cents=n=>Math.round(Number(n||0)*100);
+const brl=n=>n/100;
+const sum=(a,f=x=>x)=>a.reduce((s,x)=>s+f(x),0);
+export function allocateCents(total,weights){
+ const base=sum(weights);if(!base)return weights.map(()=>0);
+ const nums=weights.map(w=>Math.floor(total*w/base));let rest=total-sum(nums);
+ const order=weights.map((w,i)=>({i,r:total*w%base})).sort((a,b)=>b.r-a.r||a.i-b.i);
+ for(const {i} of order){if(!rest)break;nums[i]++;rest--;}return nums;
+}
+export function pdvAmounts(items,extra=0,discount=0,rate=0,cash=0){
+ const gross=sum(items,i=>cents(i.unit)*i.qty)+cents(extra),d=Math.min(gross,Math.max(0,cents(discount))),total=gross-d,fee=Math.round(total*Math.max(0,Math.min(100,Number(rate)||0))/100);
+ return {subtotal:brl(gross),discount:brl(d),total:brl(total),fee:brl(fee),net:brl(total-fee),change:brl(Math.max(0,cents(cash)-total))};
+}
+function validateEvent(ev,items){
+ if(!ev||ev.cancelled)throw Error('Evento indisponível.');
+ const demand=new Map(),combos=new Map();
+ function add(typeId,n){const t=ev.ticketTypes.find(x=>x.id===typeId),l=t&&currentLot(t,'presencial');if(!l)throw Error('Lote indisponível: '+(t?.name||typeId));const old=demand.get(l.id)||{l,n:0};old.n+=n;demand.set(l.id,old);}
+ for(const i of items){if(i.kind==='ev_lot')add(i.typeId,i.qty);else{const c=ev.combos.find(c=>c.id===i.comboId&&c.active!==false);if(!c||!c.items?.length)throw Error('Combo indisponível.');combos.set(c.id,(combos.get(c.id)||0)+i.qty);if(c.limit&&Number(c.sold||0)+combos.get(c.id)>c.limit)throw Error('Limite do combo atingido.');for(const ci of c.items)add(ci.typeId,ci.qty*i.qty);}}
+ for(const {l,n} of demand.values())if(!l.infinite&&Number(l.sold||0)+n>Number(l.qty))throw Error('Quantidade superior ao lote: '+l.name);
+ const count=sum([...demand.values()],x=>x.n);if(ev.maxPerOrder&&count>ev.maxPerOrder)throw Error('Limite de ingressos por pedido: '+ev.maxPerOrder);
+}
+export function executePdvSale(state,draft){
+ const next=structuredClone(state),items=draft.items||[],extra=Number(draft.extra||0),pay=draft.pay||'Pix',channel=draft.channel||'PDV',buyer=String(draft.buyer||'').trim()||'Cliente balcão',phone=String(draft.phone||'').trim();
+ if(!Number.isFinite(extra)||extra<0||items.some(i=>!Number.isSafeInteger(i.qty)||i.qty<=0))throw Error('Quantidade ou valor inválido.');
+ if(extra>0&&!String(draft.customDesc||'').trim())throw Error('Descreva o valor avulso.');
+ const card=['Débito','Crédito 1x','Crédito 2x+'].includes(pay),pending=channel==='Externa'&&pay!=='Dinheiro'&&!draft.proof;
+ if(channel==='Externa'&&(!draft.buyer?.trim()||!/^\d{10,11}$/.test(phone.replace(/\D/g,''))))throw Error('Venda externa: informe nome e WhatsApp com DDD.');
+ if(channel==='Externa'&&pay==='Dinheiro')throw Error('Dinheiro exige recebimento presencial.');
+ if(card&&!next.pagbankTerminals?.some(t=>t.id===draft.terminalId&&t.active!==false))throw Error('Selecione uma Moderninha ativa.');
+ const groups=[],evGroups=new Map(),shop=[],maq=[];
+ for(const i of items){if(i.kind==='shop')shop.push(i);else if(i.kind==='maq')maq.push(i);else if(i.kind==='ev_lot'||i.kind==='ev_combo'){const a=evGroups.get(i.evId)||[];a.push(i);evGroups.set(i.evId,a);}else throw Error('Tipo de item inválido.');}
+ if(evGroups.size>1)throw Error('Conclua um evento por venda.');
+ if(evGroups.size&&!draft.buyer?.trim())throw Error('Informe o comprador dos ingressos.');
+ for(const [id,lines] of evGroups){const ev=next.events.find(e=>e.id===id);validateEvent(ev,lines);const o=buildOrder(ev,{items:lines.map(i=>i.kind==='ev_combo'?{kind:'combo',comboId:i.comboId,qty:i.qty}:{kind:'lot',typeId:i.typeId,qty:i.qty}),buyer,cpf:draft.cpf||'',phone,isSocio:draft.isSocio,channel,payment:pay,promoterId:channel==='Externa'?draft.promoterId||'':'',sellerName:next.user?.name||'',status:pending?'Pendente':'Aprovado'});groups.push({kind:'ev',ev,o,raw:cents(o.total)});}
+ if(shop.length){const o=buildShopOrder(next,{lines:shop.map(i=>({productId:i.productId,option:i.option,color:i.color,qty:i.qty})),buyer,phone,isSocio:draft.isSocio,channel,payment:pay,sellerName:next.user?.name||'',status:pending?'Pendente':'Aprovado',deliveredNow:false});groups.push({kind:'shop',o,raw:cents(o.total)});}
+ if(maq.length||extra>0){let raw=cents(extra);for(const i of maq){const p=next.posMachineProducts.find(p=>p.id===i.prodId&&p.active!==false);if(!p)throw Error('Produto de maquininha indisponível.');raw+=cents(p.price)*i.qty;}groups.push({kind:'maq',raw,lines:maq});}
+ if(pending&&groups.length>1)throw Error('Venda externa pendente: separe cada catálogo para não duplicar cobranças.');
+ if(pay==='Pix parcelado'&&(groups.length!==1||groups[0].kind==='maq'))throw Error('Pix parcelado: venda apenas de uma encomenda ou de um evento por vez.');
+ const weights=groups.map(g=>g.raw),gross=sum(weights),discount=Math.min(gross,Math.max(0,cents(draft.discount))),total=gross-discount;
+ if(total<=0)throw Error('Informe um valor final positivo.');
+ if(cents(draft.expectedTotal)!==total)throw Error('O preço mudou. Revise o carrinho antes de confirmar.');
+ if(pay==='Dinheiro'&&cents(draft.cashIn)<total)throw Error('Valor recebido menor que o total.');
+ const fee=Math.round(total*Math.max(0,Math.min(100,Number(draft.rate)||0))/100),discounts=allocateCents(discount,weights),paid=weights.map((w,i)=>w-discounts[i]),fees=allocateCents(fee,paid);
+ const saleId=uid('pdv'),refs=[],details=[];let received=0,actualFee=0;
+ for(const [i,g] of groups.entries()){
+  const amount=brl(paid[i]),net=brl(paid[i]-fees[i]);let origin,category,desc,amountReceived=pending?0:net;
+  if(g.o){const o=g.o;o.total=amount;o.discount=brl(discounts[i]);o.pdvSaleId=saleId;o.proof=draft.proof||'';o.reason=pending?'Aguardando conferência do pagamento':'';o.demoPayment=true;
+   if(pay==='Pix parcelado'){o.installments=makePlan(amount,draft.instN,draft.proof||'',!pending);amountReceived=pending?0:paidSoFar(o);}
+   if(g.kind==='ev'){o.reserved=true;o.awaitingCredit=pending&&!o.installments;o.mdrFee=brl(fees[i]);commitOrder(g.ev,o);g.ev.orders.unshift(o);origin='ev:'+g.ev.id+':'+o.id;category='Eventos';desc=g.ev.name+' #'+o.code;refs.push({kind:'ev',evId:g.ev.id,id:o.id,code:o.code});}
+   else{if(!pending&&channel==='PDV'&&draft.deliveredNow&&pay!=='Pix parcelado')for(const li of o.lineItems)if(li.stockTracked!==false){li.pickedUp=true;li.pickedQty=li.qty;li.pickedAt=new Date().toISOString();li.pickedBy=buyer;}o.mdrFee=brl(fees[i]);commitShopOrder(next,o);orderLog(next,o,'Venda PDV '+saleId);next.orders.unshift(o);origin='shop:'+o.id;category='Vendas Lojinha';desc='Lojinha #'+o.code;refs.push({kind:'shop',id:o.id,code:o.code});}
+   if(o.installments)origin+=':p1';
+  }else{origin='pdv:'+saleId;category='Outras receitas';desc='Maquininha / avulso';if(pending){const code='PDV-'+shortCode().slice(0,6);const link={id:uid('pl'),code,title:desc,amount,due:todayIso(),category,payerName:buyer,payerWhatsapp:phone,status:'Pendente',proof:'',createdAt:new Date().toISOString(),pdvSaleId:saleId,demoPayment:true};(next.paymentLinks||=[]).unshift(link);refs.push({kind:'link',id:link.id,code});}
+   if(!pending)for(const mi of g.lines){const p=next.posMachineProducts.find(p=>p.id===mi.prodId);p.sold=Number(p.sold||0)+mi.qty;}
+  }
+  if(amountReceived>0)recordSalePayment(next,{pay,amount:amountReceived,desc:'PDV — '+desc+' ('+buyer+')',category,origin,proof:draft.proof||'',notes:'Venda simulada '+saleId});
+  received+=cents(amountReceived);actualFee+=pending?0:fees[i];details.push({kind:g.kind,amount,net,received:amountReceived,origin});
+ }
+ const sale={id:saleId,code:shortCode().slice(0,6),date:todayIso(),createdAt:new Date().toISOString(),operator:next.user?.name||'Diretoria',terminalId:card?draft.terminalId:'',channel,buyer,phone,pay,status:pending?'Pendente':'Aprovado',subtotal:brl(gross),discount:brl(discount),total:brl(total),fee:brl(fee),net:brl(total-fee),received:brl(received),receivedFee:brl(actualFee),cashIn:pay==='Dinheiro'?Number(draft.cashIn):0,change:pay==='Dinheiro'?brl(cents(draft.cashIn)-total):0,items:items.map(i=>({...i,sub:brl(cents(i.unit)*i.qty)})).concat(extra>0?[{qty:1,name:draft.customDesc,unit:extra,sub:extra}]:[]),refs,details,demo:true};
+ (next.pdvSales||=[]).unshift(sale);return {next,sale};
+}
+export function shiftSummary(state,operator){
+ const done=new Set((state.pdvClosings||[]).flatMap(c=>c.saleIds||[]));const sales=(state.pdvSales||[]).filter(s=>s.operator===operator&&!done.has(s.id));
+ const approved=sales.filter(s=>s.status==='Aprovado'),byPay={};
+ for(const s of approved){const x=byPay[s.pay]||{count:0,gross:0,fee:0,received:0};x.count++;x.gross+=cents(s.total);x.fee+=cents(s.receivedFee);x.received+=cents(s.received);byPay[s.pay]=x;}
+ return {sales,byPay:Object.fromEntries(Object.entries(byPay).map(([k,v])=>[k,{count:v.count,gross:brl(v.gross),fee:brl(v.fee),received:brl(v.received)}])),cash:brl(sum(approved.filter(s=>s.pay==='Dinheiro'),s=>cents(s.received))),card:brl(sum(approved.filter(s=>s.terminalId),s=>cents(s.total))),received:brl(sum(approved,s=>cents(s.received))),pending:brl(sum(sales,s=>s.status==='Pendente'?cents(s.total):Math.max(0,cents(s.total)-cents(s.received)-cents(s.receivedFee))))};
+}
+export function closePdvShift(state,operator,cash,card,note=''){
+ const t=shiftSummary(state,operator);if(!t.sales.length)throw Error('Não há vendas abertas neste turno.');
+ if(cash===''||card===''||!Number.isFinite(Number(cash))||!Number.isFinite(Number(card))||Number(cash)<0||Number(card)<0)throw Error('Informe os totais conferidos, inclusive zero.');
+ const c={id:uid('turno'),at:new Date().toISOString(),operator,saleIds:t.sales.map(s=>s.id),count:t.sales.length,expectedCash:t.cash,physicalCash:Number(cash),cashDiff:brl(cents(cash)-cents(t.cash)),expectedCard:t.card,physicalCard:Number(card),cardDiff:brl(cents(card)-cents(t.card)),received:t.received,pending:t.pending,byPay:t.byPay,note:String(note).trim()};
+ (state.pdvClosings||=[]).unshift(c);return c;
+}
