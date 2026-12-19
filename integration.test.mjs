@@ -187,6 +187,22 @@ try{
   const s=state();s.purchaseOrders=[{id:'p0',status:'Solicitado',items:[{qty:1,received:0,cost:25}]}];s.finObligations=[{id:'o',kind:'out',amount:25,sourceLink:{type:'purchase',id:'p0'}}];assert.throws(()=>proc.transitionPurchase(s,'p0','cancel'));s.finObligations[0].cancelled=true;proc.transitionPurchase(s,'p0','cancel');assert.equal(s.purchaseOrders[0].status,'Cancelado');
   s.purchaseOrders[0].items[0].productId='p';s.finObligations[0].payments=[{id:'p1',amount:25}];s.transactions=[{id:'t',kind:'out',date:'2026-12-19',amount:-25,origin:'obrigacao:o:p1'}];assert.equal(costs.allocatedCash(s,'2026-12').targets.find(r=>r.key==='product:p').expense,25);s.purchaseOrders[0].items.push({productId:'other',qty:1});assert.equal(costs.allocatedCash(s,'2026-12').unExpense,25);
  });
+ const fulfill=await imp('fulfillment-core'),oper=await imp('views-pedidos-operacao');
+ test('Encomendas: prazo real, unidades por etapa, separação parcial e retirada sem movimentar caixa',()=>{
+  const s=state();s.products[0].stockControl=false;
+  const o=shop.buildShopOrder(s,{lines:[line(4)],buyer:'QA'});s.orders.push(o);const li=o.lineItems[0],today='2026-12-19';
+  const initial=structuredClone(s);assert.throws(()=>fulfill.updateProduction(s,o,li,{produced:2,separated:3,due:today}));assert.throws(()=>fulfill.updateProduction(s,o,li,{produced:2,separated:1,due:'2026-02-30'}));assert.deepEqual(s,initial);
+  fulfill.updateProduction(s,o,li,{produced:3,separated:1,due:'2026-12-18',started:true});
+  let m=fulfill.fulfillmentSummary(fulfill.fulfillmentRows(s,today));assert.equal(m.toProduce,1);assert.equal(m.toSeparate,2);assert.equal(m.available,1);assert.equal(m.late,3);assert.equal(m.openOrders,1);assert.equal(m.total,m.toProduce+m.toSeparate+m.available+m.blocked+m.picked);assert.equal(proc.reorderPlan(s)[0].need,1);
+  assert.throws(()=>shop.deliverOrder(s,o,[2],'QA'));shop.deliverOrder(s,o,[1],'QA');assert.throws(()=>fulfill.updateProduction(s,o,li,{produced:3,separated:0,due:today}));assert.equal(shop.pickupAvailable(s,o,li),0);
+  fulfill.updateProduction(s,o,li,{produced:4,separated:4,due:today});assert.equal(shop.pickupAvailable(s,o,li),3);shop.deliverOrder(s,o,[3],'QA');m=fulfill.fulfillmentSummary(fulfill.fulfillmentRows(s,today));assert.equal(m.picked,4);assert.equal(m.openOrders,0);assert.equal(m.late,0);assert.deepEqual(s.accounts,initial.accounts);assert.deepEqual(s.transactions,initial.transactions);
+ });
+ test('Encomendas: registos legados, prazo próximo, separado mas não quitado e histórico',()=>{
+  const s=state();s.products[0].stockControl=false;const o=shop.buildShopOrder(s,{lines:[line(4)],buyer:'QA'});s.orders.push(o);const li=o.lineItems[0];li.readyQty=2;li.productionStarted=true;o.installments=[{amount:o.total,status:'Pendente'}];const before=structuredClone(s);
+  let r=fulfill.fulfillmentRows(s,'2026-12-19')[0];assert.equal(r.produced,2);assert.equal(r.blocked,2);assert.equal(r.available,0);assert.equal(r.deadline,'Sem prazo');assert.deepEqual(s,before);
+  assert.throws(()=>shop.deliverOrder(s,o,[1],'QA'));fulfill.updateProduction(s,o,li,{produced:3,separated:2,due:'2026-12-26'});r=fulfill.fulfillmentRows(s,'2026-12-19')[0];assert.equal(r.deadline,'Até 7 dias');assert.equal(fulfill.fulfillmentSummary([r]).soon,2);assert.equal(o.orderLog.length,1);assert.equal(fulfill.updateProduction(s,o,li,{produced:3,separated:2,due:'2026-12-26'}),false);
+  o.installments[0].status='Pago';assert.equal(shop.pickupAvailable(s,o,li),2);assert(oper.renderProduction({state:s}).html.includes('Prazos e gargalos'));assert(oper.renderPickup({state:s}).html.includes('a separar'));o.status='Estornado';assert.equal(fulfill.fulfillmentRows(s).length,0);assert.throws(()=>fulfill.updateProduction(s,o,li,{produced:4,separated:4}));
+ });
  const pubAccount=await imp('public-account');
  test('Sessão do associado: falha de armazenamento é informada',()=>{
   const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];

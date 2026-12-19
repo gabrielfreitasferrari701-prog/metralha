@@ -76,3 +76,9 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Recebimento parcial/total exige pedido solicitado, valida variantes, quantidades e tipo de estoque, aplica mudanças numa cópia e salva em conjunto. Identificador de recebimento evita repetição na mesma operação. Encomendas não geram estoque nem liberam retiradas. Histórico de aquisição por lote recebido, sem modificar custo unitário cadastrado. Não é cálculo de CMV ou avaliação contábil.
 - Cancelamento somente antes de recebimento e sem compromisso financeiro ativo/pago. Tesouraria pode abrir Parcerias e vincular compromisso existente ou novo; o recebimento nunca cria pagamento. Baixa explícita de compromisso de compra de produto único pode ser atribuída no rateio por origem; compras múltiplas exigem rateio manual.
 - 29 cenários integrados, gestão e build aprovados.
+
+## Fases 44–46 — fluxo operacional da lojinha
+- Encomendas aprovadas: quantidade produzida, separada, retirada e prazo interno por item; busca, filtros por etapa e prazo, exportação detalhada da seleção.
+- Produção e conferência são independentes. Produzida ≥ separada ≥ retirada. Pagamento continua sendo requisito para retirada; compras de fornecedores não liberam encomendas automaticamente. Registros anteriores de quantidade pronta são preservados como produzidos e separados.
+- Indicadores de gargalos em unidades: faltam produzir, separar, quitação, retirada; prazos atrasados, próximos (até sete dias) e não informados. Reposição desconta unidades já produzidas e não entregues para itens sob encomenda.
+- O prazo é interno de produção/separação, não promessa de entrega. Data de referência: América/Cuiabá. Dados e histórico em modo demonstração; não é integração com pagamentos nem controle transacional de backend.
