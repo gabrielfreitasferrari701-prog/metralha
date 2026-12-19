@@ -45,8 +45,35 @@ export function changeStock(state,p,option,color,delta,type='Ajuste',reason='',r
  if(v)v.qty=after;else (p.stockByOption||={})[option]=after;syncProductStock(p);if(d)stockLog(state,p,{option,color:v?color:'',delta:d,type,reason,ref,before,after});return after;
 }
 export const isCommitted=o=>o.inventoryCommitted===true||(o.inventoryCommitted===undefined&&o.status==='Aprovado');
-export function reservedQty(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&isCommitted(o)).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&li.stockTracked!==false&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>Number(li.qty)||0);}
-export function pendingDemand(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&(p.stockControl===false||!isCommitted(o))).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>Number(li.qty)||0);}
+export const pickedQty=li=>Math.max(0,Math.min(Number(li.qty)||0,Number(li.pickedQty ?? (li.pickedUp?li.qty:0))||0));
+export const isMadeToOrder=(state,li)=>li.stockTracked===false||(li.stockTracked===undefined&&state.products.find(p=>p.id===li.productId)?.stockControl===false);
+export const readyQty=(state,o,li)=>Math.max(pickedQty(li),Math.min(Number(li.qty)||0,Number(li.readyQty ?? (!isMadeToOrder(state,li)&&isCommitted(o)?li.qty:0))||0));
+export const remainingQty=li=>Math.max(0,(Number(li.qty)||0)-pickedQty(li));
+export const orderBalance=o=>Math.max(0,Math.round((Number(o.total||0)-(o.installments?.length?sum(o.installments.filter(i=>i.status==='Pago'),i=>Number(i.amount)||0):o.status==='Aprovado'?Number(o.total)||0:0))*100)/100);
+export const pickupAvailable=(state,o,li)=>o.status==='Aprovado'&&orderBalance(o)===0?Math.max(0,readyQty(state,o,li)-pickedQty(li)):0;
+export function orderStage(state,o){
+ if(o.status!=='Aprovado')return o.status;
+ if(pickupStatus(o)==='Concluído')return 'Concluído';
+ if(orderBalance(o)>0)return 'Pagamento pendente';
+ if((o.lineItems||[]).some(li=>pickupAvailable(state,o,li)>0))return 'Pronto para retirar';
+ return (o.lineItems||[]).some(li=>li.productionStarted)?'Em produção':'A preparar';
+}
+export function orderLog(state,o,text){(o.orderLog||=[]).unshift({at:new Date().toISOString(),text,by:state.user?.name||'Diretoria'});}
+export function setLineReady(state,o,li,qty){
+ qty=Number(qty);if(o.status!=='Aprovado'||!Number.isInteger(qty)||qty<pickedQty(li)||qty>Number(li.qty))throw Error('Quantidade pronta inválida.');
+ li.readyQty=qty;li.productionStarted=true;orderLog(state,o,li.name+': '+qty+' de '+li.qty+' prontas.');
+}
+export function deliverOrder(state,o,quantities,recipient){
+ if(o.status!=='Aprovado'||orderBalance(o)>0)throw Error('Confirme a quitação antes da retirada.');
+ recipient=String(recipient||'').trim();if(!recipient)throw Error('Informe quem está retirando.');
+ const lines=o.lineItems||[],nums=lines.map((li,i)=>Number(quantities[i]||0));
+ if(!nums.some(n=>n>0)||nums.some((n,i)=>!Number.isInteger(n)||n<0||n>pickupAvailable(state,o,lines[i])))throw Error('Informe somente quantidades prontas e ainda não retiradas.');
+ nums.forEach((n,i)=>{if(!n)return;const li=lines[i],p=state.products.find(p=>p.id===li.productId);li.pickedQty=pickedQty(li)+n;li.pickedUp=li.pickedQty===Number(li.qty);li.pickedAt=new Date().toISOString();li.pickedBy=recipient;if(p)stockLog(state,p,{option:li.option,color:li.color,type:'Entrega',reason:n+' un. — Pedido #'+o.code,ref:o.id,delta:0});});
+ const description=nums.map((n,i)=>n?n+'x '+lines[i].name:'').filter(Boolean).join(', ')+' → '+recipient;
+ (o.pickupLog||=[]).push({at:new Date().toISOString(),text:description});orderLog(state,o,'Retirada: '+description);
+}
+export function reservedQty(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&isCommitted(o)).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&!isMadeToOrder(state,li)&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>remainingQty(li));}
+export function pendingDemand(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&(p.stockControl===false||!isCommitted(o))).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>remainingQty(li));}
 export function unitCost(p){if(p.unitCost===null||p.unitCost===undefined||p.unitCost==='')return null;const n=Number(p.unitCost);return Number.isFinite(n)&&n>=0?n:null;}
 export const stockMin=p=>Math.max(0,Number(p.minStock??3)||0);
 export function lowStock(p){return p.stockControl!==false&&stockRows(p).some(v=>v.qty<=stockMin(p));}
@@ -99,6 +126,7 @@ export function buildShopOrder(state, { lines, items: legacyItems, buyer, custom
 /* Baixa (sign=1) ou devolve (sign=-1) o estoque e conta o cupom. */
 export function commitShopOrder(state,o,sign=1){
  if(sign===1&&isCommitted(o)||sign===-1&&!isCommitted(o))return false;
+ if(sign===-1&&(o.lineItems||[]).some(li=>pickedQty(li)>0))throw Error('Já houve retirada. Registre a devolução física antes do estorno.');
  const grouped=new Map();
  for(const li of o.lineItems||[]){const p=state.products.find(x=>x.id===li.productId);if(!p){if(sign===1)throw Error('Produto não encontrado: '+li.name);continue;}if(p.stockControl===false||li.stockTracked===false)continue;
  const option=li.option||optionList(p)[0],color=hasVariantStock(p)?li.color||'':'';
@@ -114,8 +142,8 @@ export function commitShopOrder(state,o,sign=1){
 export function pickupStatus(o) {
   const items = o.lineItems || [];
   if (!items.length) return 'Concluído';
-  const done = items.filter(i => i.pickedUp).length;
-  return done === 0 ? 'Pendente' : done < items.length ? 'Parcial' : 'Concluído';
+  const done = sum(items,pickedQty), total=sum(items,i=>Number(i.qty)||0);
+  return done === 0 ? 'Pendente' : done < total ? 'Parcial' : 'Concluído';
 }
 
 /* ---------- Migração ---------- */

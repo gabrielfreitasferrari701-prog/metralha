@@ -1,3 +1,4 @@
+import {pickedQty,orderBalance} from './shop-core.js';
 import { ticketUrl } from './events-core.js';
 /* Área do associado no site público: entrar com o código da carteirinha (ou e-mail) + WhatsApp cadastrado,
    carteirinha digital com QR de validação, benefícios e parceiros, e tudo o que a pessoa comprou:
@@ -94,14 +95,14 @@ function cardHtml(state, m) {
 function ordersHtml(state, m) {
   const list = myShopOrders(state, m);
   if (!list.length) return `<div class="sf-acc-empty">🛍️<p>Nenhum pedido da Lojinha ainda.</p><button class="sf-btn sf-btn-primary sf-btn-sm" data-acc-tab-go="loja">Ver a Lojinha</button></div>`;
-  return list.slice(0, 30).map(o => { const li = o.lineItems || []; const picked = li.filter(x => x.pickedUp).length; return `
+  return list.slice(0, 30).map(o => { const li = o.lineItems || []; const picked=li.reduce((s,x)=>s+pickedQty(x),0), total=li.reduce((s,x)=>s+Number(x.qty||0),0); return `
     <div class="sf-acc-row">
       <div style="min-width:0;flex:1;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><strong>#${esc(o.code || o.id)}</strong>${orderPill(o.status)}</div>
         <div class="sf-small">${esc(o.items || li.map(x => `${x.qty}x ${x.name}`).join(', '))}</div>
-        <div class="sf-small">${esc(fmtD(o.date || o.createdAt))}${o.payment ? ' • ' + esc(o.payment) : ''}${o.status === 'Aprovado' && li.length ? ` • retirada ${picked}/${li.length}` : ''}${o.reason ? ' • ' + esc(o.reason) : ''}</div>
-        ${o.status === 'Aprovado' && li.length && picked < li.length ? `<div class="sf-acc-progress"><span style="width:${Math.round(picked / li.length * 100)}%"></span></div>` : ''}
+        <div class="sf-small">${esc(fmtD(o.date || o.createdAt))}${o.payment ? ' • ' + esc(o.payment) : ''}${o.status === 'Aprovado' && li.length ? ` • retirada ${picked}/${total} unidades` : ''}${o.reason ? ' • ' + esc(o.reason) : ''}</div>
+        ${o.status === 'Aprovado' && li.length && picked < total ? `<div class="sf-acc-progress"><span style="width:${Math.round(picked / total * 100)}%"></span></div>` : ''}
       </div>
-      <strong class="tabular">${fmtBRL(o.total)}</strong>
+      <div style="text-align:right"><strong class="tabular">${fmtBRL(o.total)}</strong>${o.status==='Aprovado'&&picked<total&&orderBalance(o)===0?`<div style="margin-top:8px;display:inline-block;background:white;padding:5px">${renderQrSvg('METRALHA-RETIRADA:'+o.code,72)}</div><div class="sf-small">Código de retirada</div>`:''}</div>
     </div>`; }).join('');
 }
 
