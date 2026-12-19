@@ -35,7 +35,7 @@ export const ALWAYS_ROUTES = ['turmas', 'perfil'];
 
 /* ---------------- Datas ---------------- */
 export const iso = (d) => { const x = parseDate(d); return x ? `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` : ''; };
-export function addMonths(isoDay, n) { const d = parseDate(isoDay) || new Date(); const r = new Date(d.getFullYear(), d.getMonth() + n, d.getDate(), 12); return iso(r); }
+export function addMonths(isoDay, n) { const d = parseDate(isoDay) || new Date(); const r = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); r.setDate(Math.min(d.getDate(),new Date(r.getFullYear(),r.getMonth()+1,0).getDate())); return iso(r); }
 export const daysBetween = (a, b) => Math.round(((parseDate(b) || new Date()) - (parseDate(a) || new Date())) / 86400000);
 
 /* ---------------- Planos ---------------- */
@@ -243,7 +243,7 @@ export function monthlySeries(state, months = 6, endDate = new Date()) {
     const d = new Date(endDate.getFullYear(), endDate.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const txs = (state.transactions || []).filter(t => txKind(t) !== 'transfer' && txDate(t).startsWith(key));
-    let revenue = txs.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+    let revenue = txs.filter(t => t.amount > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
     let expense = txs.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
     out.push({ key, label: MONTHS_SHORT[d.getMonth()], revenue: round2(revenue), expense: round2(expense), net: round2(revenue - expense) });
   }
@@ -273,7 +273,11 @@ export function parseStatement(text) {
   }
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   for (const l of lines) {
-    const cols = l.split(/;|\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.replace(/^"|"$/g, '').trim());
+    const unquoted=l.replace(/"([^"]|"")*"/g,'');
+    const delimiter=unquoted.includes(';')?';':unquoted.includes('\t')?'\t':',';
+    const cols=[];let field='',quoted=false;
+    for(let i=0;i<l.length;i++){const ch=l[i];if(ch==='"'){if(quoted&&l[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}else if(ch===delimiter&&!quoted){cols.push(field.trim());field='';}else field+=ch;}
+    cols.push(field.trim());if(quoted)continue;
     if (cols.length < 3) continue;
     const dIdx = cols.findIndex(c => /^\d{2}\/\d{2}\/\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(c));
     if (dIdx < 0) continue;
@@ -282,9 +286,9 @@ export function parseStatement(text) {
     let s = amtCol.replace(/[R$\s]/g, ''); const neg = /^\(|^-/.test(s);
     s = s.replace(/[()\-]/g, ''); if (/,\d{2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
     const amount = (neg ? -1 : 1) * parseFloat(s);
-    if (isNaN(amount)) continue;
+    if (!Number.isFinite(amount) || !amount) continue;
     const desc = cols.filter((c, i) => i !== dIdx && c !== amtCol).sort((a, b) => b.length - a.length)[0] || 'Lançamento';
-    out.push({ date: iso(cols[dIdx]), desc, amount });
+    const date=iso(cols[dIdx]); if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date))continue; out.push({ date, desc, amount:round2(amount) });
   }
   return out;
 }
