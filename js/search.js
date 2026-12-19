@@ -57,6 +57,7 @@ const PAGES = [
   ['Parceiros', 'membros', 'parceiros', 'benefícios descontos'],
   ['Carteirinha', 'membros', 'carteirinha', 'cartão sócio qr'],
   ['Cargos e permissões', 'membros', 'cargos', 'acesso diretoria'],
+  ['Planilha inteligente', 'financeiro', 'planilha', 'excel células fórmulas xlsx csv tabela orçamento'],
   ['Extrato', 'financeiro', 'extrato', 'planilha caixa saldo transações lançamentos'],
   ['A receber', 'financeiro', 'receber', 'parcelas cobrança links pix'],
   ['A pagar', 'financeiro', 'pagar', 'fornecedores contas vencimentos pagamentos'],

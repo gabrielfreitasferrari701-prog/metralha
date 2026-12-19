@@ -1,3 +1,4 @@
+import { renderPlanilha } from './views-planilha.js';
 import { fmtBRL, esc } from './store.js';
 import { uid, todayIso, fmtDate, shortCode, copyText, sum, badge, statusBadge, kpi, filterChips, emptyState, confirmDialog, compressImage, readFileAsDataUrl, downloadCsvRows, printDocument, lineChart, barChart, donutChart, hbars, progress, toggle, waLink, openProofModal } from './ui.js';
 import { ACCOUNT_TYPES, accountType, txDate, txKind, accById, accOfTx, postTx, undoTx, monthlySeries, canSeeBalance, queueSalesRecon, parseStatement, guessCategory, round2, addMonths, daysBetween, currentMember, memberRoles, permsForRoles } from './members-core.js';
@@ -5,7 +6,7 @@ import { installmentLink, paymentLinkUrl, recordSalePayment, pixCheckoutCardHtml
 import { orderFinance } from './events-core.js';
 import { updatePaymentProofStatus } from './supabase.js';
 
-const TABS = [['extrato', 'Extrato'], ['receber', 'A receber'], ['pagar', 'A pagar'], ['conciliacao', 'Conciliação'], ['reembolsos', 'Reembolsos'], ['relatorios', 'Relatórios'], ['planejamento', 'Planejamento'], ['contas', 'Contas'], ['config', 'Categorias e ajustes']];
+const TABS = [['extrato', 'Extrato'], ['planilha', 'Planilha'], ['receber', 'A receber'], ['pagar', 'A pagar'], ['conciliacao', 'Conciliação'], ['reembolsos', 'Reembolsos'], ['relatorios', 'Relatórios'], ['planejamento', 'Planejamento'], ['contas', 'Contas'], ['config', 'Categorias e ajustes']];
 const cleanFilter = () => ({ kind: 'all', acc: '', cat: '', period: 'month', q: '', from: '', to: '', center: '', sort: 'recentes' });
 let f = cleanFilter(), chosenTx = new Set();
 const finNorm = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
@@ -95,7 +96,7 @@ export function renderFinanceiro(ctx) {
   const { state, navigate } = ctx;
   const writable = finWritable(state);
   const subtab = writable || ['extrato','relatorios'].includes(ctx.subtab) ? (ctx.subtab || 'extrato') : 'extrato';
-  const views = { extrato: viewLedger, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
+  const views = { extrato: viewLedger, planilha: renderPlanilha, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
   const v = (views[subtab] || viewLedger)(ctx);
   const pendRec = (state.reconciliations || []).filter(r => r.status === 'Pendente').length;
   const pendRb = (state.reimbursements || []).filter(r => r.status === 'Pendente' || r.status === 'Aprovado').length;

@@ -22,7 +22,7 @@ let currentSubtab = null;
 /* A página atual fica no endereço (#/modulo/aba): recarregar volta para o mesmo lugar e o "voltar" do celular funciona. */
 function readHash() {
   const [route, tab] = location.hash.replace(/^#\/?/, '').split('/');
-  if (route === 'planilha') return { r: 'financeiro', s: 'extrato' };
+  if (route === 'planilha') return { r: 'financeiro', s: 'planilha' };
   try {
     return { r: decodeURIComponent(route), s: tab ? decodeURIComponent(tab) : null };
   } catch {
@@ -65,13 +65,14 @@ const NAV_GROUPS = [
 
 function persist() {
   try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
-  if (!saveState(state)) return;
+  if (!saveState(state)) return false;
   if (authUser) {
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
       renderAuthBanner();
     });
   }
+  return true;
 }
 
 function toast(msg) {
