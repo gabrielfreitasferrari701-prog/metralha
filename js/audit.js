@@ -24,7 +24,7 @@ export const AUDIT_CATS = ['Lojinha', 'Pedido', 'Plano', 'Membro', 'Evento', 'Vi
 const SINGLES = [
   ['storeConfig', 'Configurações da loja editadas', 'Configuração'],
   ['finSettings', 'Configurações financeiras editadas', 'Financeiro'],
-  ['rolePerms', 'Permissões dos cargos alteradas', 'Cargos'], ['institution','Registros institucionais alterados','Institucional']
+  ['rolePerms', 'Permissões dos cargos alteradas', 'Cargos'], ['institution','Registros institucionais alterados','Institucional'], ['managementRules','Regras da Central alteradas','Configuração']
 ];
 
 const ser = (v) => { try { return JSON.stringify(v); } catch { return ''; } };

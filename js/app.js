@@ -1,4 +1,5 @@
 import {modalA11y,releaseModalFocus} from './ui.js';
+import {renderManagement} from './views-management.js';
 import {renderInstitucional} from './views-institucional.js';
 import './img-fix.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
@@ -43,6 +44,7 @@ if (state.storeConfig?.primaryColor) {
 }
 
 const ICONS = {
+  gerencia:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8V5"/></svg>',
   institucional:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h18L12 3 3 9ZM5 10v9m7-9v9m7-9v9M3 21h18"/></svg>',
   formularios: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   dashboard: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
@@ -61,7 +63,7 @@ const ICONS = {
 };
 
 const NAV_GROUPS = [
-  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }] },
+  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, {id:'gerencia',label:'Central de gestão'}, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }] },
   { label: 'Gestão', items: [{ id: 'membros', label: 'Membros & Sócios' }, { id: 'financeiro', label: 'Gestão Financeira' }, { id: 'esportes', label: 'Esportes' }, { id: 'formularios', label: 'Formulários' }, {id:'institucional',label:'Institucional'}] },
   { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }] },
   { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
@@ -317,7 +319,7 @@ function render() {
   renderSidebar();
   const main = document.getElementById('mainContent');
   const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
-  const map = { dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, formularios:renderFormularios, institucional:renderInstitucional, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const map = { dashboard: renderDashboard, gerencia:renderManagement, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, formularios:renderFormularios, institucional:renderInstitucional, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
   let view;

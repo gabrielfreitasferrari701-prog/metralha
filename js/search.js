@@ -10,6 +10,7 @@ import { openRegDrawer } from './views-viagens.js';
 import { setActiveTeam } from './views-esportes.js';
 
 const PAGES = [
+  ['Indicadores gerenciais','gerencia','indicadores','relatório comparativo mês desempenho'], ['Alertas e tarefas','gerencia','alertas','automação notificações regras'], ['Conferência de dados','gerencia','revisao','integridade revisão produção'],
   ['Início', 'dashboard', null, 'painel resumo pendências votação enquete'],
   ['Agenda', 'agenda', null, 'calendário compromissos avisos'],
   ['Lojinha da Metralha', 'lojinha', null, 'loja vendas'],

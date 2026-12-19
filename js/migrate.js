@@ -139,7 +139,7 @@ const STEPS = {
   sports: [migrateSports, mediaSports],
   events: [(st) => { (st.events || []).forEach(migrateEvent); }, mediaEvents],
   shop: [migrateShop, migrateInventory],
-  members: [migrateMembers],
+  members: [migrateMembers, st=>{for(const [role,p] of Object.entries(st.rolePerms||{}))if(p.gerencia===undefined)p.gerencia=['Presidência','Vice-presidência','Tesouraria'].includes(role);}],
   trips: [migrateTrips, mediaTrips, (st) => { for (const t of st.trips || []) if (!t.imageFit && /\.png($|\?)|IntermedCO/i.test(t.image || '')) t.imageFit = 'contain'; }],
   site: [(st) => { st.siteContent = st.siteContent || {}; st.audit = st.audit || []; const rp = st.rolePerms || {}; for (const [r, p] of Object.entries(rp)) { if (p.site === undefined) p.site = ['Presidência', 'Vice-presidência', 'Marketing'].includes(r); if (p.historico === undefined) p.historico = ['Presidência', 'Vice-presidência'].includes(r); } }],
   finance: [migrateFinance, ensurePixAndBanking, expandDemoHistory]

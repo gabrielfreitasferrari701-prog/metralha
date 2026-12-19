@@ -3,7 +3,7 @@
 import { parseDate, todayIso, uid, shortCode, MONTHS_SHORT } from './ui.js';
 
 export const MODULES = [
-  ['dashboard', 'Início'], ['agenda', 'Agenda'], ['lojinha', 'Lojinha & Estoque'], ['eventos', 'Eventos & Ingressos'], ['maquininha', 'Maquininha'],
+  ['dashboard', 'Início'], ['gerencia','Central de gestão'], ['agenda', 'Agenda'], ['lojinha', 'Lojinha & Estoque'], ['eventos', 'Eventos & Ingressos'], ['maquininha', 'Maquininha'],
   ['portaria', 'Portaria (QR)'], ['viagens', 'Minhas Viagens'], ['membros', 'Membros & Sócios'], ['financeiro', 'Gestão Financeira'], ['esportes', 'Esportes & Treinos'], ['formularios','Formulários e seleções'], ['institucional','Administração institucional'], ['site', 'Meu Site'], ['historico', 'Histórico de auditoria']
 ];
 const ALL_ON = Object.fromEntries(MODULES.map(([k]) => [k, true]));
@@ -11,7 +11,7 @@ const ALL_ON = Object.fromEntries(MODULES.map(([k]) => [k, true]));
 export const BASE_ROLES = {
   'Presidência': { ...ALL_ON },
   'Vice-presidência': { ...ALL_ON },
-  'Tesouraria': { dashboard: true, agenda: true, lojinha: true, eventos: true, financeiro: true, membros: true },
+  'Tesouraria': { dashboard: true, gerencia:true, agenda: true, lojinha: true, eventos: true, financeiro: true, membros: true },
   'Secretaria': { dashboard: true, agenda: true, membros: true, formularios:true, institucional:true },
   'Produtos': { dashboard: true, agenda: true, lojinha: true },
   'Eventos': { dashboard: true, agenda: true, eventos: true, portaria: true, viagens: true },
