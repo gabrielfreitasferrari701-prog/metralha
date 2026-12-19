@@ -105,7 +105,7 @@ export function departmentFinance(state,month){
   const entries=txs.filter(t=>(t.center||'Geral')===center),open=obligations.filter(t=>(t.center||'Geral')===center);
   const income=entries.filter(t=>txKind(t)==='in').reduce((n,t)=>n+Math.abs(amountCents(t.amount)),0),expense=entries.filter(t=>txKind(t)==='out').reduce((n,t)=>n+Math.abs(amountCents(t.amount)),0);
   const payable=open.filter(o=>o.kind==='out').reduce((n,o)=>n+obRemaining(o),0),unapproved=open.filter(o=>o.kind==='out'&&!o.approved).reduce((n,o)=>n+obRemaining(o),0),receivable=open.filter(o=>o.kind==='in').reduce((n,o)=>n+obRemaining(o),0);
-  const hasBudget=Object.prototype.hasOwnProperty.call(budgets,center),budget=hasBudget?amountCents(budgets[center]):null;
+  const hasBudget=Object.hasOwn(budgets,center)&&budgets[center]!==null&&String(budgets[center]).trim()!==''&&Number.isFinite(Number(budgets[center]))&&Number(budgets[center])>=0,budget=hasBudget?amountCents(budgets[center]):null;
   return {center,budget:budget===null?null:money(budget),income:money(income),expense:money(expense),net:money(income-expense),payable:money(payable),unapproved:money(unapproved),receivable:money(receivable),available:budget===null?null:money(budget-expense-payable),count:entries.filter(t=>txKind(t)!=='transfer').length};
  });
  const totals=Object.fromEntries(['income','expense','net','payable','unapproved','receivable','count'].map(k=>[k,k==='count'?rows.reduce((n,r)=>n+r[k],0):money(rows.reduce((n,r)=>n+amountCents(r[k]),0))]));
@@ -157,4 +157,79 @@ export function linkPartnershipCommitment(state,type,id,data){
  if(current){current.sourceLink=sourceLink;(current.history||=[]).unshift(h);return current;}
  const o={id:uid('ob'),title,party,kind,amount:money(amount),due,center:data.center||src.department||'Geral',category:data.category||'Outros',notes:String(data.notes||''),sourceLink,approved:kind==='in',payments:[],createdAt:new Date().toISOString(),history:[h]};
  (state.finObligations||=[]).push(o);return o;
+}
+
+/* Fases 32–34 — cálculos sem efeitos colaterais. */
+export function budgetOverview(state,month){
+ const d=departmentFinance(state,month),defined=d.rows.filter(r=>r.budget!==null);
+ const total=k=>money(defined.reduce((s,r)=>s+amountCents(r[k]),0));
+ return {...d,definedCount:defined.length,budgetTotal:defined.length?total('budget'):null,
+  availableTotal:defined.length?total('available'):null,
+  unbudgetedExpense:money(d.rows.filter(r=>r.budget===null).reduce((s,r)=>s+amountCents(r.expense),0)),
+  unbudgetedPayable:money(d.rows.filter(r=>r.budget===null).reduce((s,r)=>s+amountCents(r.payable),0))};
+}
+export const CASH_SCENARIOS={
+ base:{label:'Base',receive:100,overdue:100,review:100,expense:100},
+ prudente:{label:'Prudente',receive:70,overdue:0,review:0,expense:100},
+ estresse:{label:'Estresse',receive:50,overdue:0,review:0,expense:110}
+};
+const offsetDate=(today,n)=>{const d=parseDate(today);d.setDate(d.getDate()+n);return todayIso(d);};
+export function cashProjection(state,rows,{today=todayIso(),days=30,scenario='base'}={}){
+ if(!validFinDate(today)||![30,60,90,180].includes(days)||!Object.hasOwn(CASH_SCENARIOS,scenario))throw Error('Parâmetros inválidos de projeção.');
+ const rule=CASH_SCENARIOS[scenario],until=offsetDate(today,days),seen=new Set(),scheduled=[],undated={in:0,out:0};
+ for(const r of rows||[]){
+  const n=amountCents(r.amount);if(n<=0||!['in','out'].includes(r.kind)||!r.key||seen.has(r.key))continue;seen.add(r.key);
+  if(!validFinDate(r.due)){undated[r.kind]+=n;continue;}
+  if(r.due>until)continue;
+  const pct=r.kind==='out'?rule.expense:r.review?rule.review:r.due<today?rule.overdue:rule.receive;
+  scheduled.push({...r,day:r.due<today?today:r.due,nominal:n,projected:Math.round(n*pct/100)});
+ }
+ // Approved reimbursements have no scheduled day. Reserve them on day zero, excluding an already posted origin.
+ const approved=(state.reimbursements||[]).filter(r=>r.status==='Aprovado'&&amountCents(r.amount)>0&&!(state.transactions||[]).some(t=>txKind(t)==='out'&&(t.id===r.paidTxId||t.origin==='reembolso:'+r.id)));
+ const reimbSeen=new Set();for(const r of approved){if(!r.id||reimbSeen.has(r.id))continue;reimbSeen.add(r.id);const n=amountCents(r.amount);scheduled.push({key:'refund:'+r.id,title:'Reembolso aprovado',kind:'out',source:'Reembolso sem data (reserva)',day:today,nominal:n,projected:Math.round(n*rule.expense/100)});}
+ const start=(state.accounts||[]).filter(a=>a.active!==false).reduce((s,a)=>s+amountCents(a.balance),0);
+ const daily=new Map();for(const r of scheduled){const v=daily.get(r.day)||{in:0,out:0};v[r.kind]+=r.projected;daily.set(r.day,v);}
+ let balance=start,min=start,minDate=today,negativeDate=start<0?today:null,prev=-1;
+ const blocks=[],step=days===30?7:days===60?15:30;
+ let incoming=0,outgoing=0;
+ for(let i=0;i<=days;i++){
+  const date=offsetDate(today,i),v=daily.get(date)||{in:0,out:0};
+  balance+=v.in-v.out;incoming+=v.in;outgoing+=v.out;
+  if(balance<min){min=balance;minDate=date;}if(balance<0&&!negativeDate)negativeDate=date;
+  if(i===0||i===days||i%step===0){const prior=blocks.at(-1);blocks.push({from:offsetDate(today,prev+1),to:date,income:money(incoming)-(prior?.cumulativeIncome||0),expense:money(outgoing)-(prior?.cumulativeExpense||0),cumulativeIncome:money(incoming),cumulativeExpense:money(outgoing),balance:money(balance),flow:money(balance-start)});prev=i;}
+ }
+ for(const b of blocks){b.income=round2(b.income);b.expense=round2(b.expense);}
+ const nominal=k=>money(scheduled.filter(r=>r.kind===k).reduce((s,r)=>s+r.nominal,0));
+ return {today,until,days,scenario,rule,start:money(start),end:money(balance),min:money(min),minDate,negativeDate,income:money(incoming),expense:money(outgoing),net:money(incoming-outgoing),nominalIncome:nominal('in'),nominalExpense:nominal('out'),reimbursements:money(scheduled.filter(r=>String(r.key).startsWith('refund:')).reduce((s,r)=>s+r.nominal,0)),undatedIncome:money(undated.in),undatedExpense:money(undated.out),blocks};
+}
+const operationLabels=['Lojinha','Eventos','Viagens','Associação','Patrocínios','Esportes','PDV avulso','Outros / sem classificação'];
+export function financialOperation(t){
+ const o=String(t.origin||''),c=String(t.category||'').trim().toLowerCase();
+ if(/^(shop:|shop-refund:)/.test(o))return 'Lojinha';
+ if(/^(ev:|ev-refund:)/.test(o))return 'Eventos';
+ if(o.startsWith('trip:'))return 'Viagens';
+ if(o.startsWith('socio:'))return 'Associação';
+ if(o.startsWith('pdv:'))return 'PDV avulso';
+ const categories=({'lojinha':'Lojinha','vendas lojinha':'Lojinha','eventos':'Eventos','viagens':'Viagens','sócios':'Associação','associação':'Associação','patrocínios':'Patrocínios','esportes':'Esportes'});return Object.hasOwn(categories,c)?categories[c]:'Outros / sem classificação';
+}
+export function financialPerformance(state,month){
+ const d=departmentFinance(state,month),map=new Map(operationLabels.map(name=>[name,{name,income:0,expense:0,count:0}]));
+ for(const t of state.transactions||[]){
+  const kind=txKind(t);if(txDate(t).slice(0,7)!==month||!['in','out'].includes(kind))continue;
+  const r=map.get(financialOperation(t));r[kind==='in'?'income':'expense']+=Math.abs(amountCents(t.amount));r.count++;
+ }
+ const operations=[...map.values()].map(r=>({...r,income:money(r.income),expense:money(r.expense),net:money(r.income-r.expense),margin:r.income?round2((r.income-r.expense)*100/r.income):null}));
+ const goals=state.finGoals?.[month]||{},actual={income:d.totals.income,expense:d.totals.expense,net:d.totals.net};
+ const metrics=['income','expense','net'].map(key=>{const target=Number.isFinite(goals[key])?goals[key]:null,value=actual[key];return {key,target,value,delta:target===null?null:round2(key==='expense'?target-value:value-target),met:target===null?null:key==='expense'?value<=target:value>=target};});
+ return {month,operations,metrics,actual,margin:actual.income?round2(actual.net*100/actual.income):null};
+}
+export function saveFinancialGoals(state,month,values){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Mês inválido.');
+ const record={};
+ for(const key of ['income','expense','net']){
+  const raw=values[key];if(raw===null||raw===undefined||String(raw).trim()==='')continue;
+  const n=Number(raw);if(!Number.isFinite(n)||Math.abs(n)>999999999||key!=='net'&&n<0)throw Error('Informe metas válidas.');
+  record[key]=round2(n);
+ }
+ (state.finGoals||={})[month]=record;return record;
 }
