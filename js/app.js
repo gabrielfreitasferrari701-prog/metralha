@@ -206,6 +206,63 @@ function openPublicStore(initialTab = 'products') {
   window.open(`/?aba=${map[initialTab] || 'inicio'}`, '_blank', 'noopener');
 }
 
+const navItems = NAV_GROUPS.flatMap(group => group.items);
+const navById = new Map(navItems.map(item => [item.id, item]));
+function readNavigation() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('metralha_navigation') || '{}');
+    const valid = list => Array.isArray(list) ? [...new Set(list.filter(id => navById.has(id)))] : [];
+    return { collapsed: !!saved?.collapsed, favorites: valid(saved?.favorites), recent: valid(saved?.recent).slice(0, 5) };
+  } catch {
+    return { collapsed: false, favorites: [], recent: [] };
+  }
+}
+const navigation = readNavigation();
+function saveNavigation() {
+  try { localStorage.setItem('metralha_navigation', JSON.stringify(navigation)); } catch {}
+}
+function recordNavigation(allowed) {
+  if (!navById.has(currentRoute) || !allowed.has(currentRoute) || navigation.recent[0] === currentRoute) return;
+  navigation.recent = [currentRoute, ...navigation.recent.filter(id => id !== currentRoute)].slice(0, 5);
+  saveNavigation();
+}
+function navShortcut(id) {
+  const item = navById.get(id);
+  return `<button class="nav-shortcut" data-route="${id}" aria-label="Abrir atalho: ${esc(item.label)}">${ICONS[id]}<span>${esc(item.label)}</span></button>`;
+}
+function renderNavigationTools(allowed) {
+  const header = document.querySelector('.sidebar-header');
+  let toggle = document.getElementById('sidebarCollapse');
+  if (!toggle) {
+    toggle = document.createElement('button');
+    toggle.id = 'sidebarCollapse';
+    toggle.className = 'icon-btn sidebar-collapse';
+    toggle.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg>';
+    toggle.onclick = () => { navigation.collapsed = !navigation.collapsed; saveNavigation(); renderSidebar(); };
+    header.appendChild(toggle);
+  }
+  document.body.classList.toggle('sidebar-collapsed', navigation.collapsed);
+  toggle.setAttribute('aria-expanded', String(!navigation.collapsed));
+  toggle.setAttribute('aria-label', navigation.collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral');
+  toggle.title = toggle.getAttribute('aria-label');
+  const search = document.getElementById('gsOpen');
+  search?.setAttribute('aria-label', 'Buscar no painel');
+  if (search) search.title = 'Buscar no painel (Ctrl ou ⌘ + K)';
+  let strip = document.getElementById('navigationContext');
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.id = 'navigationContext';
+    strip.className = 'navigation-context';
+    document.getElementById('mainContent').before(strip);
+  }
+  const item = navById.get(currentRoute);
+  strip.innerHTML = `<div class="context-inner"><span class="context-path">Diretoria <span aria-hidden="true">/</span> <strong>${esc(item?.label || 'Página')}</strong></span>${item && allowed.has(item.id) ? `<button class="context-favorite" aria-pressed="${navigation.favorites.includes(item.id)}" title="Salvar módulo nos favoritos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg><span>${navigation.favorites.includes(item.id) ? 'Favorito' : 'Favoritar'}</span></button>` : ''}</div>`;
+  strip.querySelector('.context-favorite')?.addEventListener('click', () => {
+    navigation.favorites = navigation.favorites.includes(item.id) ? navigation.favorites.filter(id => id !== item.id) : [...navigation.favorites, item.id];
+    saveNavigation(); renderSidebar();
+  });
+}
+
 function renderSidebar() {
   const org = state.orgs.find(o => o.id === state.activeOrgId) || state.orgs[0];
   document.getElementById('sidebarOrgName').textContent = org.name;
@@ -214,12 +271,25 @@ function renderSidebar() {
   document.getElementById('sidebarUserRole').textContent = authUser ? authUser.email : state.user.role;
   const nav = document.getElementById('sidebarNav');
   const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
-  nav.innerHTML = NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id)) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}">${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
+  recordNavigation(allowed);
+  const favorites = navigation.favorites.filter(id => allowed.has(id));
+  const recent = navigation.recent.filter(id => allowed.has(id) && id !== currentRoute && !favorites.includes(id));
+  const shortcuts = (ids, label) => ids.length ? `<details class="nav-extra" ${label === 'Favoritos' ? 'open' : ''}><summary>${label}</summary>${ids.map(navShortcut).join('')}</details>` : '';
+  const scrollTop = nav.scrollTop;
+  const extras = shortcuts(favorites, 'Favoritos') + shortcuts(recent, 'Recentes');
+  nav.innerHTML = extras + NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id)) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}" title="${esc(it.label)}" aria-label="${esc(it.label)}" ${currentRoute === it.id ? 'aria-current="page"' : ''}>${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
+  nav.scrollTop = scrollTop;
   nav.querySelectorAll('[data-route]').forEach(btn => btn.addEventListener('click', () => { navigate(btn.dataset.route); closeMobileMenu(); }));
   renderAuthBanner();
+  renderNavigationTools(allowed);
 }
 
-function navigate(route, subtab = null) { const changed = route !== currentRoute || subtab !== currentSubtab; currentRoute = route; currentSubtab = subtab; render(); syncHash(changed); }
+function navigate(route, subtab = null) {
+  const changed = route !== currentRoute || subtab !== currentSubtab;
+  currentRoute = route; currentSubtab = subtab;
+  render(); syncHash(changed);
+  if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
+}
 
 async function syncIncomingProofs(silent = true) {
   const { data: proofs } = await fetchPendingPaymentProofs();
@@ -265,8 +335,18 @@ function render() {
   });
 }
 
-function closeMobileMenu() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebarOverlay').classList.remove('open'); }
-document.getElementById('mobileMenuBtn').addEventListener('click', () => { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('sidebarOverlay').classList.toggle('open'); });
+function closeMobileMenu() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('open');
+  document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
+}
+document.getElementById('mobileMenuBtn').setAttribute('aria-controls', 'sidebar');
+document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
+document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+  const open = document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('open', open);
+  document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', String(open));
+});
 document.getElementById('sidebarOverlay').addEventListener('click', closeMobileMenu);
 document.getElementById('brandHomeBtn').addEventListener('click', () => navigate('dashboard'));
 document.getElementById('sidebarProfileBtn').addEventListener('click', () => { navigate('perfil', 'carteirinha'); closeMobileMenu(); });
@@ -350,6 +430,11 @@ function mountSearchButtons() {
   if (bar && !document.getElementById('gsOpenM')) { const b = document.createElement('button'); b.id = 'gsOpenM'; b.className = 'icon-btn'; b.setAttribute('aria-label', 'Buscar'); b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'; b.addEventListener('click', () => openSearch(searchCtx())); const last = bar.lastElementChild; bar.insertBefore(b, last); }
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !document.getElementById('gsRoot')) {
+    const modal = document.getElementById('modalRoot');
+    if (!modal.classList.contains('hidden')) { closeModal(); e.preventDefault(); return; }
+    if (document.getElementById('sidebar').classList.contains('open')) { closeMobileMenu(); document.getElementById('mobileMenuBtn').focus(); e.preventDefault(); return; }
+  }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !document.querySelector('#modalRoot:not(.hidden)'))) {
     if (document.getElementById('directorGate') && !document.getElementById('directorGate').classList.contains('hidden')) return;

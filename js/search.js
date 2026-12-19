@@ -2,6 +2,7 @@
    inscrito, time ou qualquer tela, e abre direto no lugar certo. */
 import { esc, fmtBRL } from './store.js';
 import { closeDrawer } from './ui.js';
+import { allowedRoutes } from './members-core.js';
 import { openMemberDrawer } from './views-membros.js';
 import { openOrderDrawer as openShopOrder, openProductModal } from './views-lojinha.js';
 import { openOrderDrawer as openEventOrder } from './views-eventos.js';
@@ -64,8 +65,17 @@ const digits = (s) => String(s || '').replace(/\D/g, '');
 
 function buildIndex(state) {
   const out = [];
-  const add = (group, icon, title, sub, hay, run) => out.push({ group, icon, title, sub, hay: norm(title + ' ' + sub + ' ' + hay), dig: digits(hay), run });
-  for (const [l, r, s, k] of PAGES) add('Telas', '↪', l, '', k, (c) => c.navigate(r, s));
+  const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
+  const groupRoutes = {
+    Membros: 'membros', 'Pedidos da lojinha': 'lojinha', Produtos: 'lojinha',
+    Eventos: 'eventos', Ingressos: 'eventos', Viagens: 'viagens',
+    'Inscritos em viagens': 'viagens', Times: 'esportes'
+  };
+  const add = (group, icon, title, sub, hay, run) => {
+    if (group !== 'Telas' && !allowed.has(groupRoutes[group])) return;
+    out.push({ group, icon, title, sub, hay: norm(title + ' ' + sub + ' ' + hay), dig: digits(hay), run });
+  };
+  for (const [l, r, s, k] of PAGES) if (allowed.has(r)) add('Telas', '↪', l, '', k, (c) => c.navigate(r, s));
   for (const m of state.members || []) add('Membros', '👤', m.name, [m.turma, m.status || (m.socio ? 'Sócio' : 'Não sócio')].filter(Boolean).join(' • '), `${m.email} ${m.phone} ${m.cpf}`, (c) => { c.navigate('membros', 'lista'); openMemberDrawer(c, m.id); });
   for (const o of state.orders || []) add('Pedidos da lojinha', '🛍️', `#${o.code} — ${o.buyer || 'Comprador'}`, `${fmtBRL(o.total || 0)} • ${o.status}`, `${o.code} ${o.whatsapp} ${o.email} ${o.cpf}`, (c) => { c.navigate('lojinha', 'pedidos'); openShopOrder(c, o); });
   for (const p of state.products || []) add('Produtos', p.emoji || '📦', p.name, `${fmtBRL(p.price || 0)}${p.published === false ? ' • não publicado' : ''}`, `${p.category}`, (c) => { c.navigate('lojinha', 'produtos'); openProductModal(c, p, !!p.isKit); });
@@ -110,7 +120,11 @@ export function openSearch(ctx) {
   document.body.appendChild(root);
   const q = root.querySelector('#gsQ'), res = root.querySelector('#gsRes');
   let list = [], sel = 0;
-  const close = () => { root.remove(); document.removeEventListener('keydown', onKey, true); };
+  const previousFocus = document.activeElement;
+  const close = () => {
+    root.remove(); document.removeEventListener('keydown', onKey, true);
+    if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+  };
   const go = (it) => { if (!it) return; close(); closeDrawer(); ctx.closeModal?.(); it.run(ctx); };
   const draw = () => {
     list = search(index, q.value);
@@ -123,7 +137,7 @@ export function openSearch(ctx) {
   };
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, list.length - 1); draw(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.max(0, Math.min(sel + 1, list.length - 1)); draw(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); draw(); }
     else if (e.key === 'Enter') { e.preventDefault(); go(list[sel]); }
   }
