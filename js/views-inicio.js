@@ -1,3 +1,4 @@
+import {financeRoutine} from './views-financeiro.js';
 import {renderWorkOps} from './views-diretoria.js';
 /* Início (painel da diretoria) e Agenda.
    Início: indicadores do mês, pendências de todos os módulos com atalho, próximos 14 dias (agenda + eventos +
@@ -48,7 +49,7 @@ export function pendencias(state) {
   const add = (n, icon, title, hint, go, tone = 'warning', meta = {}) => {
     if (n > 0) list.push({ id: [go[0], go[1], icon, ...Object.values(go[2] || {})].join('|'), n, icon, title, hint, go, tone, ...meta });
   };
-  const lateBoard=(state.boardTasks||[]).filter(t=>t.status!=='Concluída'&&t.due<today);
+  const lateBoard=(state.boardTasks||[]).filter(t=>t.status!=='Concluída'&&t.due&&t.due<today);
   add(lateBoard.length,'📋','Tarefas da diretoria atrasadas',lateBoard.slice(0,2).map(t=>t.title).join(', '),['agenda','tarefas'],'danger');
   const pendOrders = (state.orders || []).filter(o => o.status === 'Pendente');
   add(pendOrders.length, '🛍️', 'Pedidos da Lojinha aguardando pagamento', `${fmtBRL(sum(pendOrders, o => o.total))} em aberto`, ['lojinha', 'pedidos']);
@@ -74,7 +75,7 @@ export function pendencias(state) {
   add(reviewProofs.length, '📎', 'Comprovantes de Pix enviados nos links', 'Confira e aprove o recebimento', ['financeiro', 'receber'], 'info');
   add(lateInst.length, '🗓️', 'Parcelas do Pix atrasadas', `${fmtBRL(sum(lateInst, x => x.i.amount))} para cobrar`, ['financeiro', 'receber'], 'danger', { due: lateInst.map(x => x.i.due).sort()[0] });
   const recon = (state.reconciliations || []).filter(r => r.status === 'Pendente');
-  add(recon.length, '🏦', 'Pagamentos para conciliar', fmtBRL(sum(recon, r => Math.abs(r.amount || 0))) + ' para conferir no extrato', ['financeiro', 'conciliacao'], 'info');
+  add(recon.length, '🏦', 'Pagamentos para conciliar', fmtBRL(sum(recon, r => Math.abs(r.amount || 0))) + ' para conferir no extrato', ['financeiro', 'conciliacao'], 'warning');
   add((state.sportRequests || []).filter(r => r.status === 'Pendente').length, '🏅', 'Pedidos para entrar em times', 'Atletas esperando aprovação', ['esportes', 'solicitacoes'], 'info');
   const renewal = (state.members || []).filter(m => memberStatus(m) === 'Ativo' && /^\d{4}-\d{2}-\d{2}$/.test(m.validUntil || '') && m.validUntil <= addDays(today, 30));
   add(renewal.length, '📅', 'Associações a vencer', 'Próximos 30 dias', ['membros', 'lista'], 'warning', { due: renewal.map(m => m.validUntil).sort()[0] });
@@ -160,7 +161,7 @@ export function renderDashboard(ctx) {
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
   const finance = allowed.has('financeiro'), members = allowed.has('membros');
-  queueSalesRecon(state);
+
   const scoped = { ...state, events: visibleEvents(state) };
   const org = state.orgs.find(o => o.id === state.activeOrgId) || state.orgs[0];
   const today = todayIso(); const now = new Date(); const key = today.slice(0, 7);
@@ -175,6 +176,7 @@ export function renderDashboard(ctx) {
   const nextThing = [...upcomingEv.map(e => ({ kind: 'Evento', name: e.name, when: parseDate(e.startAt), label: eventDateLabel(e), go: ['eventos', 'geral', { activeEventId: e.id }] })), ...upcomingTr.map(t => ({ kind: 'Viagem', name: t.name, when: new Date(t.startDate + 'T12:00:00'), label: tripDateLabel(t), go: ['viagens', 'geral', { activeTripId: t.id }] }))].sort((a, b) => a.when - b.when)[0];
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
   const daysTo = nextThing ? Math.max(0, calendarDay(nextThing.when) - calendarDay(now)) : null;
+  const routine=finance&&canSeeBalance(state)?financeRoutine(state,today,7):null;
   const pend = pendencias(scoped).filter(p => allowed.has(p.go[0]))
     .sort((a,b) => priorityRank[taskMeta(state,a).priority] - priorityRank[taskMeta(state,b).priority] || (taskMeta(state,a).due || '9999').localeCompare(taskMeta(state,b).due || '9999'));
   if (dashCategory && !allowed.has(dashCategory)) dashCategory = '';
@@ -209,6 +211,7 @@ export function renderDashboard(ctx) {
         </div>
       </div>
 
+      ${routine?`<section class="card dash-fin-priorities"><div class="card-header"><div class="card-title">Minha rotina · Tesouraria</div><button class="btn btn-secondary btn-sm" data-go="financeiro|rotina">Abrir rotina</button></div><div class="dash-fin-links"><button class="btn btn-secondary" data-go="financeiro|receber">A receber em 7 dias <strong>${fmtBRL(routine.incoming)}</strong></button><button class="btn btn-secondary" data-go="financeiro|pagar">A pagar em 7 dias <strong>${fmtBRL(routine.outgoing)}</strong></button><button class="btn btn-secondary" data-go="financeiro|conciliacao">Conciliações <strong>${routine.recon.length}</strong></button><button class="btn btn-secondary" data-go="financeiro|reembolsos">Reembolsos <strong>${routine.refunds.length}</strong></button></div><small class="text-dim">Previstos e vencidos; inclui compromissos em aprovação.</small></section>`:''}
       <div class="dash-kpis">
         ${finance && canSeeBalance(state) ? `<button class="kpi-card dash-kpi" data-go="financeiro|extrato"><div class="kpi-label"><span>Saldo em caixa</span><span>🏦</span></div><div class="kpi-value tabular text-success">${fmtBRL(balance)}</div><div class="kpi-meta">${(state.accounts || []).filter(a => a.active !== false).length} contas • ver extrato →</div></button>` : ''}
         ${finance ? `<button class="kpi-card dash-kpi" data-go="financeiro|relatorios"><div class="kpi-label"><span>Vendas e associações em ${MONTHS[now.getMonth()].toLowerCase()}</span>${delta !== null ? `<span class="badge badge-${delta >= 0 ? 'success' : 'danger'}">${delta >= 0 ? '+' : ''}${delta}%</span>` : '<span>📈</span>'}</div><div class="kpi-value tabular">${fmtBRL(sales.total)}</div><div class="kpi-meta">Loja ${fmtBRL(sales.shop)} • Eventos ${fmtBRL(sales.ev)} • Viagens ${fmtBRL(sales.tr)} • Sócios ${fmtBRL(sales.soc)}</div><div class="kpi-meta">Mês anterior: ${fmtBRL(prevSales.total)}</div></button>` : ''}

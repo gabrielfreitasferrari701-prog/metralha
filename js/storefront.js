@@ -1,3 +1,4 @@
+import {commitLocal} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import {doorEligibility,doorHistory} from './events-core.js';
 import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
@@ -707,13 +708,13 @@ function render() {
         const issue=membershipPlanIssue(state,m,pl); if(issue) return toast(issue,'error');
         if(m && memberStatus(m)==='Ativo' && pl.requireApproval!==false) return toast('Sua associação ainda está ativa. Peça a renovação antecipada à diretoria.');
         const base = { name: String(fd.get('name')).trim(), email, phone: String(fd.get('phone')).trim(), turma: String(fd.get('turma') || '').trim(), cpf: String(fd.get('cpf') || '').trim() };
-        if (!m) { m = { id: 'm-' + Date.now(), roles: ['Membro'], role: 'Membro', socio: false, history: [], isAdmin: false, ...base }; state.members.unshift(m); } else Object.assign(m, base);
+        try{commitLocal(state,()=>saveState(state),()=>{if (!m) { m = { id: 'm-' + Date.now(), roles: ['Membro'], role: 'Membro', socio: false, history: [], isAdmin: false, ...base }; state.members.unshift(m); } else Object.assign(m, base);
         Object.assign(m, { planId: pl.id, plan: pl.name, requestedAt: new Date().toISOString().slice(0, 10), payMethod: fd.get('pay'), paid: true, proof, rejectReason: '' });
         const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id;
-        try { postTx(state, { desc: `Associação ${pl.name} — ${m.name} (site)`, category: 'Sócios', accountId: acc, amount: pl.price, origin: 'socio:' + m.id }); } catch {}
-        if (pl.requireApproval === false) { activateMembership(state, m, pl, { by: 'site' }); if(!loginAs(m)) toast('Cadastro realizado, mas não foi possível manter a sessão neste navegador.'); refreshMember(); }
-        else { if(!loginAs(m)) toast('Não foi possível manter a sessão neste navegador.'); m.status = 'Pendente'; (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: `Pedido de associação pelo site (${pl.name})`, by: 'site' }); }
-        saveState(state); updateHeaderUI();
+        if(pl.price>0) postTx(state, { desc: `Associação ${pl.name} — ${m.name} (site)`, category: 'Sócios', accountId: acc, amount: pl.price, origin: 'socio:' + m.id });
+        if (pl.requireApproval === false) { activateMembership(state, m, pl, { by: 'site' });  }
+        else { m.status = 'Pendente'; (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: `Pedido de associação pelo site (${pl.name})`, by: 'site' }); }
+        });}catch(err){return toast(err.message,'error');} if(!loginAs(m))toast('Cadastro realizado, mas não foi possível manter a sessão neste navegador.');refreshMember();updateHeaderUI();
         logFormResponse(`plan-${pl.id}`, `Associação ${pl.name}`, { ...base, pagamento: fd.get('pay') });
         closeModal();
         openModal(pl.requireApproval === false ? 'Associação ativa! 🦁' : 'Pedido enviado! 🦁', pl.requireApproval === false ? `<p style="font-size:14px;">Bem-vindo(a) à Metralha! Sua carteirinha:</p><div style="display:flex;justify-content:center;margin:12px 0;">${renderQrSvg(location.origin + '/?validar=' + m.cardCode, 140)}</div><p style="text-align:center;font-weight:700;">${esc(m.cardCode)}</p><p style="font-size:12.5px;color:var(--text-muted);text-align:center;">Válida até ${m.validUntil.split('-').reverse().join('/')}. Guarde este código.</p>` : `<p style="font-size:14px;">Recebemos seu pedido do plano <strong>${esc(pl.name)}</strong>. A diretoria confere ${pl.requireProof ? 'o atestado e ' : ''}o pagamento e avisa pelo WhatsApp. Depois da aprovação, sua carteirinha digital aparece na Área do Associado.</p>`);
@@ -747,8 +748,8 @@ function render() {
       mRoot.querySelector('#sfSportForm').addEventListener('submit', e => {
         e.preventDefault(); const fd = new FormData(e.target);
         if (sp.requireAttestation && !attestation) { toast('Anexe o atestado médico.'); return; }
-        (state.sportRequests = state.sportRequests || []).unshift({ id: 'sr-' + Date.now(), name: fd.get('name'), phone: fd.get('phone'), turma: fd.get('turma'), email: fd.get('email'), note: fd.get('note'), attestation, sportId: sp.id, sportName: sp.name, date: new Date().toLocaleDateString('pt-BR'), status: 'Pendente' });
-        saveState(state);
+        try{commitLocal(state,()=>saveState(state),()=>{(state.sportRequests = state.sportRequests || []).unshift({ id: 'sr-' + Date.now(), name: fd.get('name'), phone: fd.get('phone'), turma: fd.get('turma'), email: fd.get('email'), note: fd.get('note'), attestation, sportId: sp.id, sportName: sp.name, date: new Date().toLocaleDateString('pt-BR'), status: 'Pendente' });
+        });}catch(err){return toast(err.message,'error');}
         logFormResponse(`sport-${sp.id}`, `Inscrição ${sp.name}`, { name: fd.get('name'), phone: fd.get('phone'), turma: fd.get('turma'), email: fd.get('email'), note: fd.get('note'), atestado: attestation ? 'anexado' : 'não' });
         closeModal(); toast(`Pedido enviado para ${sp.name}! A diretoria vai te chamar no WhatsApp.`);
       });

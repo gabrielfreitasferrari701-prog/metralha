@@ -1,7 +1,7 @@
 /* Indicadores e alertas derivados do estado existente. Não movimenta dinheiro nem envia mensagens. */
 import {todayIso,parseDate,uid} from './ui.js';
 import {allowedRoutes,visibleEvents,memberStatus,txKind,currentMember,memberRoles,permsForRoles} from './members-core.js';
-import {lowStock,remainingQty} from './shop-core.js';
+import {lowStock,remainingQty,unitCost} from './shop-core.js';
 import {regDue,docStatus,tripStatus} from './trips-core.js';
 import {eventStatus} from './events-core.js';
 const arr=x=>Array.isArray(x)?x:[];
@@ -19,7 +19,7 @@ export function scopeFor(state,allowed){
  if(!eventFull&&allowed.has('eventos')){allowed=new Set(allowed);allowed.delete('eventos');}
  const financeFull=viewAs?!!permsForRoles(state,[viewAs]).financeiro:!me||!!permsForRoles(state,memberRoles(me),!!me.isAdmin).financeiro;
  if(!financeFull&&allowed.has('financeiro')){allowed=new Set(allowed);allowed.delete('financeiro');}
- return {allowed, orders:yes('lojinha','orders'),products:yes('lojinha','products'),events:eventFull?visibleEvents(state):[],trips:yes('viagens','trips'),members:yes('membros','members'),transactions:yes('financeiro','transactions'),tasks:yes('agenda','boardTasks'),athletes:yes('esportes','athletes'),sports:yes('esportes','sports'),forms:yes('formularios','forms'),institution:allowed.has('institucional')?(state.institution||{}):{},reconciliations:yes('financeiro','reconciliations')};
+ return {allowed, orders:yes('lojinha','orders'),products:yes('lojinha','products'),events:eventFull?visibleEvents(state):[],trips:yes('viagens','trips'),members:yes('membros','members'),transactions:yes('financeiro','transactions'),tasks:yes('agenda','boardTasks'),athletes:yes('esportes','athletes'),sports:yes('esportes','sports'),forms:yes('formularios','forms'),institution:allowed.has('institucional')?(state.institution||{}):{},reconciliations:yes('financeiro','reconciliations'),reimbursements:yes('financeiro','reimbursements'),accounts:yes('financeiro','accounts')};
 }
 export function monthlyMetrics(scope,month){
  const inMonth=x=>date(x).slice(0,7)===month;
@@ -87,6 +87,11 @@ export function integrityChecks(scope){
  add('membros','Membros sem ID ou com ID duplicado',duplicates(scope.members),'lista','Evite cadastros duplicados.');
  add('financeiro','Lançamentos sem data válida',scope.transactions.filter(t=>!date(t.date)).length,'extrato','Não entram em relatórios mensais.');
  add('agenda','Tarefas abertas sem prazo',scope.tasks.filter(t=>t.status!=='Concluída'&&!date(t.due)).length,'tarefas','Defina um prazo para acompanhamento.');
+ add('lojinha','Produtos sem custo cadastrado',scope.products.filter(p=>unitCost(p)===null).length,'estoque','Margens e patrimônio precisam de custos conhecidos.');
+ add('lojinha','Produtos sem fornecedor',scope.products.filter(p=>!p.supplierId).length,'estoque','Vincule o fornecedor para organizar reposição.');
+ add('financeiro','Origens de lançamento repetidas',(()=>{const seen=new Set();let n=0;for(const t of scope.transactions){if(!t.origin||! /^(shop:|ev:|link:|shop-refund:|reembolso:)/.test(t.origin))continue;if(seen.has(t.origin))n++;seen.add(t.origin);}return n;})(),'extrato','Confira duplicidade de origens com referência individual.');
+ add('financeiro','Reembolsos pagos sem vínculo confirmado',arr(scope.reimbursements).filter(r=>r.status==='Pago'&&!scope.transactions.some(t=>txKind(t)==='out'&&(t.id===r.paidTxId||t.origin==='reembolso:'+r.id))).length,'reembolsos','Registros antigos podem precisar de vínculo manual; confira antes de lançar.');
+ add('financeiro','Movimentos sem conta correspondente',scope.transactions.filter(t=>t.accountId&&!arr(scope.accounts).some(a=>a.id===t.accountId)).length,'extrato','Confira a conta de origem do lançamento.');
  return out;
 }
 

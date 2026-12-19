@@ -1,3 +1,5 @@
+import {renderCommerce} from './views-commerce.js';
+import {commitLocal} from './local-commit.js';
 import {renderPickup,renderProduction,focusPickup,matchesOrder} from './views-pedidos-operacao.js';
 import {postTx} from './members-core.js';
 import {renderEstoque} from './views-estoque.js';
@@ -13,12 +15,12 @@ let prodFilter = 'Todos', prodSearch = '';
 let ordFilter = 'Todos', ordSearch = '', ordStage='Todos';
 let pdvCart = []; let pdvSearch = ''; let pdvSocio = false;
 
-const TABS = [['produtos', 'Produtos'], ['estoque','Estoque'], ['pedidos', 'Pedidos'], ['encomendas','Encomendas'], ['retirada', 'Retirada'], ['pdv', 'Ponto de venda'], ['cupons', 'Cupons'], ['formularios', 'Formulários'], ['pagina', 'Prévia da página'], ['config', 'Configurações']];
+const TABS = [['produtos', 'Produtos'], ['estoque','Estoque'], ['pedidos', 'Pedidos'], ['comercial','Desempenho'], ['encomendas','Encomendas'], ['retirada', 'Retirada'], ['pdv', 'Ponto de venda'], ['cupons', 'Cupons'], ['formularios', 'Formulários'], ['pagina', 'Prévia da página'], ['config', 'Configurações']];
 
 export function renderLojinha(ctx) {
   const { state, navigate } = ctx;
   const subtab = ctx.subtab || 'produtos';
-  const views = { produtos: viewProducts, estoque: renderEstoque, pedidos: viewOrders, encomendas: renderProduction, retirada: renderPickup, pdv: viewPdvLojinha, cupons: viewCoupons, formularios: viewForms, pagina: viewPage, config: viewConfig };
+  const views = { produtos: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial:renderCommerce, encomendas: renderProduction, retirada: renderPickup, pdv: viewPdvLojinha, cupons: viewCoupons, formularios: viewForms, pagina: viewPage, config: viewConfig };
   const v = (views[subtab] || viewProducts)(ctx);
   const pend = state.orders.filter(o => o.status === 'Pendente').length;
   const toPick = state.orders.filter(o => o.status === 'Aprovado' && pickupStatus(o) !== 'Concluído').length;
@@ -229,16 +231,16 @@ export function openOrderDrawer(ctx, o) {
       orderLog(state,o,'Comprovante anexado');persist(); toast('Comprovante anexado.'); openOrderDrawer(ctx, o);
     });
     root.querySelector('#oOk')?.addEventListener('click', () => {
-      try { commitShopOrder(state,o,1); } catch(err){toast(err.message);return;}
+      try{commitLocal(state,persist,()=>{commitShopOrder(state,o,1);
       o.status = 'Aprovado'; o.reason = '';
       if(o.installments?.length){const first=o.installments[0];first.status='Pago';first.paidAt ||= new Date().toISOString();first.proof ||= o.proof||'';for(const i of o.installments.filter(i=>i.status==='Pago'))recordSalePayment(state,{pay:o.payment||'Pix',amount:i.amount,desc:'Lojinha #'+o.code+' • Parcela '+i.n,category:'Vendas Lojinha',origin:'shop:'+o.id+':p'+i.n,proof:i.proof||''});}else recordSalePayment(state,{pay:o.payment||'Pix',amount:o.total,desc:'Lojinha #'+o.code+' — '+buyerName,category:'Vendas Lojinha',origin:'shop:'+o.id,proof:o.proof||''});orderLog(state,o,'Pedido aprovado');
-      persist(); closeDrawer(); toast('Pedido aprovado e estoque baixado.'); rerender();
+      });}catch(err){return toast(err.message);} closeDrawer(); toast('Pedido aprovado e estoque baixado.'); rerender();
     });
     root.querySelector('#oNo')?.addEventListener('click', () => ctx.openModal('Rejeitar pedido', `<div class="form-group"><label class="form-label">Motivo</label><select class="select" id="rs"><option>Comprovante inválido</option><option>Valor diferente</option><option>Pagamento não identificado</option><option>Produto esgotado</option><option value="">Outro…</option></select><input class="input" id="rt" placeholder="Escreva o motivo" style="margin-top:6px;"/></div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Voltar</button><button class="btn btn-danger" id="rOk">Rejeitar</button></div>`, (m) => m.querySelector('#rOk').addEventListener('click', () => { try{commitShopOrder(state,o,-1);}catch(err){toast(err.message);return;} o.status = 'Rejeitado'; orderLog(state,o,'Pedido rejeitado');o.reason = m.querySelector('#rt').value || m.querySelector('#rs').value || 'Rejeitado'; persist(); ctx.closeModal(); closeDrawer(); toast('Pedido rejeitado.'); rerender(); })));
     root.querySelector('#oRefund')?.addEventListener('click', () => {
       if((o.lineItems||[]).some(li=>pickedQty(li)>0)){toast('Já houve retirada. Não é possível estornar automaticamente.');return;}
       const prefix='shop:'+o.id, credits=(state.transactions||[]).filter(t=>Number(t.amount)>0&&(t.origin===prefix||t.origin?.startsWith(prefix+':p'))), amount=sum(credits,t=>Number(t.amount)||0);
-      confirmDialog(ctx.openModal,ctx.closeModal,'Estornar pedido (simulação)',`Cancelar #${o.code}, liberar estoque e registrar ${fmtBRL(amount)} de estorno sobre recebimentos vinculados? Nenhum pagamento externo será feito.`,()=>{try{commitShopOrder(state,o,-1);}catch(e){toast(e.message);return;}for(const t of credits)postTx(state,{accountId:t.accountId,amount:t.amount,kind:'out',desc:'Estorno lojinha #'+o.code,category:'Estornos',origin:'shop-refund:'+o.id+':'+t.id});o.status='Estornado';o.reason='Estornado pela diretoria (simulação)';orderLog(state,o,o.reason);(state.refunds||=[]).unshift({id:uid('rf'),date:todayIso(),origin:'Lojinha',ref:o.code,name:buyerName,amount,reason:'Estorno simulado de pedido',status:'Concluído'});persist();closeDrawer();toast('Estorno interno registrado.');rerender();},'Estornar');
+      confirmDialog(ctx.openModal,ctx.closeModal,'Estornar pedido (simulação)',`Cancelar #${o.code}, liberar estoque e registrar ${fmtBRL(amount)} de estorno sobre recebimentos vinculados? Nenhum pagamento externo será feito.`,()=>{try{commitLocal(state,persist,()=>{commitShopOrder(state,o,-1);for(const t of credits)postTx(state,{accountId:t.accountId,amount:t.amount,kind:'out',desc:'Estorno lojinha #'+o.code,category:'Estornos',origin:'shop-refund:'+o.id+':'+t.id});o.status='Estornado';o.reason='Estornado pela diretoria (simulação)';orderLog(state,o,o.reason);(state.refunds||=[]).unshift({id:uid('rf'),date:todayIso(),origin:'Lojinha',ref:o.code,name:buyerName,amount,reason:'Estorno simulado de pedido',status:'Concluído'});});}catch(err){return toast(err.message);}closeDrawer();toast('Estorno interno registrado.');rerender();},'Estornar');
     });
     root.querySelector('#oPick')?.addEventListener('click', () => { closeDrawer(); focusPickup(o.code); ctx.navigate('lojinha', 'retirada'); });
     root.querySelector('#oDel').addEventListener('click', () => {if(isCommitted(o)||o.status==='Aprovado'||o.status==='Estornado'||(o.orderLog||[]).length){toast('Pedido com histórico operacional ou financeiro: mantenha o registro.');return;}confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar pedido', `Tem certeza que deseja apagar o pedido #${o.code} de ${buyerName}?`, () => { state.orders = state.orders.filter(x => x !== o); persist(); closeDrawer(); rerender(); }, 'Apagar');});
