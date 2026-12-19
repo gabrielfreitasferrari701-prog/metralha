@@ -4,7 +4,7 @@
    Agenda: navegação real por mês, visão mês/semana/lista, filtros por categoria, eventos e viagens juntos,
    treinos opcionais, detalhes do dia e exportação .ics para Google Agenda / iPhone. */
 import { fmtBRL, totalBalance, esc } from './store.js';
-import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, parseDate, todayIso, downloadText, barChart, sum } from './ui.js';
+import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, parseDate, todayIso, downloadText, sum } from './ui.js';
 import { eventStatus, eventDateLabel, orderFinance } from './events-core.js';
 import { tripStatus, tripDateLabel, docStatus, regPaid } from './trips-core.js';
 import { memberStatus, monthlySeries, canSeeBalance, queueSalesRecon, allowedRoutes, visibleEvents, isBoard } from './members-core.js';
@@ -141,6 +141,11 @@ function taskRows(state, pend, visible) {
     return `<article class="dash-pend-row tone-${tone}"><div class="dash-task-head"><span class="dash-pend-ic" aria-hidden="true">${p.icon}</span><div class="dash-task-title"><strong>${esc(p.title)}</strong><div class="text-dim">${esc(p.hint)}</div></div><span class="dash-pend-n tabular">${p.n}</span></div><div class="dash-task-meta"><span class="badge badge-${tone}">${m.priority}</span><span>${esc(dashCategories[p.go[0]])}</span><span>${esc(m.status)}</span></div><div class="dash-task-meta"><span>Responsável: <strong>${esc(m.owner || 'Não atribuído')}</strong></span><span class="${m.due && m.due < todayIso() ? 'text-danger' : ''}">Prazo: ${esc(dateBR(m.due))}</span></div><div class="dash-task-actions"><button class="btn btn-secondary btn-xs" data-task="${i}">Acompanhar</button><button class="btn btn-primary btn-xs" data-pend="${i}">Resolver →</button></div></article>`;
   }).join('') + '</div>';
 }
+/* Barras em HTML: os rótulos mantêm tamanho legível em telas estreitas. */
+function dashChart(groups, colors, format = fmtBRL) {
+  const max = Math.max(1,...groups.flatMap(g=>g.values));
+  return `<div class="dash-bars ${groups.length > 6 ? 'dash-bars-many' : ''}" style="--months:${groups.length}" aria-hidden="true">${groups.map(g=>`<div class="dash-bar-group"><div class="dash-bar-track">${g.values.map((value,i)=>`<span style="--bar:${Math.max(0,Number(value)||0)/max*100}%;--bar-color:${colors[i%colors.length]}" title="${esc(g.label)}: ${esc(format(value))}"></span>`).join('')}</div><span class="dash-bar-label">${esc(g.label)}</span></div>`).join('')}</div>`;
+}
 function goalRow(label, actual, target, fmt) {
   const pct = target > 0 ? Math.round(actual / target * 100) : 0;
   return `<div class="dash-goal"><div><strong>${label}</strong><span class="tabular">${fmt(actual)}${target > 0 ? ' / ' + fmt(target) : ''}</span></div>${target > 0 ? `<div class="progress-bar" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><div class="progress-fill" style="width:${Math.max(0,Math.min(100,pct))}%"></div></div><small class="text-dim">${pct}% da meta</small>` : '<small class="text-dim">Meta ainda não definida</small>'}</div>`;
@@ -223,8 +228,8 @@ export function renderDashboard(ctx) {
 
       ${finance || members ? `<div class="dash-grid dash-insights">
         <div class="card"><div class="card-header"><div><div class="card-title">Evolução</div><div class="card-subtitle">Período dos registros</div></div><label class="dash-period">Período<select class="select" id="dashPeriod">${[3,6,12].map(n=>`<option value="${n}" ${dashPeriod===n?'selected':''}>${n} meses</option>`).join('')}</select></label></div>
-          ${finance ? `<h3 class="dash-chart-title">Vendas e associações por mês</h3>${barChart(salesSeries,{height:150,colors:['#ef4444']})}<details class="dash-chart-data"><summary>Ver valores das vendas</summary>${salesSeries.map(x=>`<div><span>${esc(x.label)}</span><strong>${fmtBRL(x.values[0])}</strong></div>`).join('')}</details>` : ''}
-          ${members ? `<h3 class="dash-chart-title">Associações iniciadas por mês</h3>${barChart(membersSeries,{height:140,colors:['#10b981'],fmt:String})}<details class="dash-chart-data"><summary>Ver quantidades</summary>${membersSeries.map(x=>`<div><span>${esc(x.label)}</span><strong>${x.values[0]}</strong></div>`).join('')}</details><small class="text-dim">Base: datas de início dos cadastros atuais, não histórico de ativos.</small>` : ''}
+          ${finance ? `<h3 class="dash-chart-title">Vendas e associações por mês</h3>${dashChart(salesSeries,['#ef4444'])}<details class="dash-chart-data"><summary>Ver valores das vendas</summary>${salesSeries.map(x=>`<div><span>${esc(x.label)}</span><strong>${fmtBRL(x.values[0])}</strong></div>`).join('')}</details>` : ''}
+          ${members ? `<h3 class="dash-chart-title">Associações iniciadas por mês</h3>${dashChart(membersSeries,['#10b981'],String)}<details class="dash-chart-data"><summary>Ver quantidades</summary>${membersSeries.map(x=>`<div><span>${esc(x.label)}</span><strong>${x.values[0]}</strong></div>`).join('')}</details><small class="text-dim">Base: datas de início dos cadastros atuais, não histórico de ativos.</small>` : ''}
         </div>
         <div class="card"><div class="card-header"><div><div class="card-title">Metas de ${MONTHS[now.getMonth()].toLowerCase()}</div><div class="card-subtitle">Acompanhamento mensal</div></div><button class="btn btn-secondary btn-xs" id="dashGoals">Editar metas</button></div>
           ${finance ? goalRow('Vendas e associações',sales.total,Number(goals.sales)||0,fmtBRL) : ''}
@@ -248,7 +253,7 @@ export function renderDashboard(ctx) {
 
         ${finance ? `<div class="card">
           <div class="card-header"><div><div class="card-title">Entradas e saídas</div><div class="card-subtitle">Últimos ${dashPeriod} meses</div></div><button class="btn btn-ghost btn-xs" data-go="financeiro|relatorios">Relatórios →</button></div>
-          ${barChart(series.map(s => ({ label: s.label, values: [s.revenue, s.expense] })), { height: 190 })}
+          ${dashChart(series.map(s => ({ label: s.label, values: [s.revenue, s.expense] })), ['#10b981','#ef4444'])}
           <div style="display:flex;gap:14px;font-size:12px;margin-top:6px;" class="text-dim"><span><span class="dot" style="background:#10b981"></span> Entradas</span><span><span class="dot" style="background:#ef4444"></span> Saídas</span></div>
           <details class="dash-chart-data"><summary>Ver entradas, saídas e resultado</summary>${series.map(x=>`<div><span>${esc(x.label)}</span><span>+${fmtBRL(x.revenue)} / −${fmtBRL(x.expense)} <strong> · ${fmtBRL(x.net)}</strong></span></div>`).join('')}</details>
         </div>` : ''}
