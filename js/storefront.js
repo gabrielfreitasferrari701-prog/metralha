@@ -628,7 +628,15 @@ function render() {
   main.querySelectorAll('[data-home-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.homeTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-go-cat]').forEach(el => el.addEventListener('click', () => { selectedCat = el.dataset.goCat; setTab('loja'); }));
   main.querySelectorAll('[data-open-prod]').forEach(el => el.addEventListener('click', () => openProductModal(el.dataset.openProd)));
-  main.querySelector('#sfCatalogSearch')?.addEventListener('input', e => { searchQuery=e.target.value;const pos=e.target.selectionStart;render();const next=document.getElementById('sfCatalogSearch');next?.focus({preventScroll:true});next?.setSelectionRange(pos,pos); });
+  main.querySelector('#sfCatalogSearch')?.addEventListener('input', e => {
+    searchQuery=e.target.value;
+    const list=filterCatalog(pubProducts,{query:searchQuery,category:selectedCat,range:priceRange,availability,sort:catalogSort,isSocio:isMemberLogged});
+    const grid=main.querySelector('.sf-prod-grid');
+    grid.innerHTML=list.length?list.map(renderProductCard).join(''):'<div class="sf-no-results">Nenhum produto encontrado. Altere a busca ou limpe os filtros.</div>';
+    grid.querySelectorAll('[data-open-prod]').forEach(el=>el.addEventListener('click',()=>openProductModal(el.dataset.openProd)));
+    main.querySelector('.sf-catalog-results span').textContent=list.length+' produto(s)';
+    main.querySelector('.sf-heading h2').innerHTML=S('loja.title',{n:list.length});
+  });
   main.querySelector('#sfAvailability')?.addEventListener('change',e=>{availability=e.target.value;render();});
   main.querySelector('#sfSortCatalog')?.addEventListener('change',e=>{catalogSort=e.target.value;render();});
   main.querySelector('#sfClearFilters')?.addEventListener('click',()=>{searchQuery='';selectedCat=priceRange=availability='Todos';catalogSort='destaques';render();});
