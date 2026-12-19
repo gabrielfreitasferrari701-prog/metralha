@@ -1640,3 +1640,22 @@ details.act-menu .act-menu-pop .btn {
  .order-table td{border:0;padding:3px 6px;white-space:normal!important;overflow-wrap:anywhere}
  .order-table td:nth-child(n+3):nth-child(-n+7){display:inline-block;width:auto}
 }
+
+/* Fase 08 — Ponto de venda e turno */
+.pdv-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pdv-tools .input{flex:1;min-width:145px;width:auto}
+.pdv-summary{display:grid;gap:7px;background:var(--bg-elevated);padding:12px;border-radius:10px;font-size:13px}
+.pdv-shift-row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--border)}
+.pdv-mobile-checkout{display:none!important}
+@media(max-width:768px){
+ .pdv-unified{padding-bottom:68px}
+ .pdv-mobile-checkout{display:flex!important;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:14px;right:14px;width:calc(100% - 28px);z-index:30;justify-content:center;min-height:44px;box-shadow:0 4px 14px #0005}
+ .pdv-unified .qty-ctrl button{min-width:36px;min-height:36px}
+ .pdv-unified .seg{flex-wrap:wrap}
+ .pdv-unified .seg button{flex:1;min-height:40px}
+ .pdv-tools .input{min-width:0;flex-basis:100%}
+ .pdv-history-table thead{display:none}
+ .pdv-history-table,.pdv-history-table tbody,.pdv-history-table tr,.pdv-history-table td{display:block;width:100%;max-width:none!important}
+ .pdv-history-table tr{padding:10px;border-bottom:1px solid var(--border)}
+ .pdv-history-table td{padding:4px;border:0;white-space:normal!important}
+}
