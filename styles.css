@@ -1922,3 +1922,12 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
 .po-cost-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted);max-width:100%;}
 .po-cost-field .stock-qty{width:120px;max-width:100%;}
 @media(max-width:600px){.po-cost-field{width:100%;}.po-cost-field .stock-qty{width:100%;}}
+
+/* Encomendas: mantém os controles acessíveis e as linhas legíveis no celular. */
+.fulfillment-overview { margin-bottom:16px; }
+.fulfillment-line .order-tools { gap:6px; }
+@media(max-width:600px) {
+ .fulfillment-line>button { width:100%; min-height:42px; }
+ #productionForm .grid-2 { grid-template-columns:1fr; }
+ #productionForm input[type=date] { min-width:0; max-width:100%; }
+}
