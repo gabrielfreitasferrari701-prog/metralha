@@ -1621,3 +1621,22 @@ details.act-menu .act-menu-pop .btn {
 .stock-qty{width:82px;flex:0 0 82px}
 .stock-variant-form .form-group{margin-bottom:7px}
 @media(max-width:768px){.stock-product summary{flex-wrap:wrap;padding:10px;gap:7px}.stock-totals{align-items:flex-start;text-align:left;flex-basis:100%;padding-left:51px;flex-direction:row;flex-wrap:wrap}.stock-product summary::after{position:absolute;right:18px}.stock-product{position:relative}.stock-filters .input,.stock-filters .select{flex-basis:100%;font-size:16px}.stock-detail{padding:9px}.stock-table,.stock-table tbody{display:block;width:100%;min-width:0}.stock-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.stock-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 0;border-bottom:1px solid var(--border-subtle)}.stock-table td{padding:0;white-space:normal;overflow-wrap:anywhere;border:0}.stock-table td:first-child,.stock-table td:last-child{grid-column:1/-1}.stock-table td[data-label]::before{content:attr(data-label);display:block;color:var(--text-dim);font-size:10px}.stock-table .btn,.stock-line .btn{min-height:44px}.stock-line .input{font-size:16px}}
+
+/* Fase 06 — operação de pedidos */
+.order-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.order-tools .input{flex:1;min-width:135px;width:auto}
+.order-line{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px}
+.order-line>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.order-line label{display:flex;flex-direction:column;gap:4px;font-size:11px;min-width:84px}
+.order-line input{width:86px;min-height:36px}
+@media(max-width:640px){
+ .order-tools .input{flex-basis:100%;width:100%}
+ .order-line{flex-wrap:wrap}
+ .order-line>div:first-child{flex-basis:100%}
+ .order-line .btn,.order-tools .btn{min-height:38px}
+ .order-table thead{display:none}
+ .order-table,.order-table tbody,.order-table tr,.order-table td{display:block;width:100%;max-width:none!important}
+ .order-table tr{padding:10px 8px;border-bottom:1px solid var(--border)}
+ .order-table td{border:0;padding:3px 6px;white-space:normal!important;overflow-wrap:anywhere}
+ .order-table td:nth-child(n+3):nth-child(-n+7){display:inline-block;width:auto}
+}
