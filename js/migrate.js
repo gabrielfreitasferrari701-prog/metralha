@@ -3,7 +3,7 @@
 import { MODALITIES, MODALITY_PHOTOS, SEED_MEDIA } from './content.js';
 import { migrateEvent, newEvent } from './events-core.js';
 import { shortCode } from './ui.js';
-import { migrateShop } from './shop-core.js';
+import { migrateShop, migrateInventory } from './shop-core.js';
 import { migrateMembers, migrateFinance } from './members-core.js';
 import { migrateTrips } from './trips-core.js';
 
@@ -138,7 +138,7 @@ function expandDemoHistory(state) {
 const STEPS = {
   sports: [migrateSports, mediaSports],
   events: [(st) => { (st.events || []).forEach(migrateEvent); }, mediaEvents],
-  shop: [migrateShop],
+  shop: [migrateShop, migrateInventory],
   members: [migrateMembers],
   trips: [migrateTrips, mediaTrips, (st) => { for (const t of st.trips || []) if (!t.imageFit && /\.png($|\?)|IntermedCO/i.test(t.image || '')) t.imageFit = 'contain'; }],
   site: [(st) => { st.siteContent = st.siteContent || {}; st.audit = st.audit || []; const rp = st.rolePerms || {}; for (const [r, p] of Object.entries(rp)) { if (p.site === undefined) p.site = ['Presidência', 'Vice-presidência', 'Marketing'].includes(r); if (p.historico === undefined) p.historico = ['Presidência', 'Vice-presidência'].includes(r); } }],

@@ -5,7 +5,7 @@ import { fmtBRL, esc, renderQrSvg } from './store.js';
 import { uid, shortCode, todayIso, fmtDate, kpi, badge, statusBadge, emptyState, waLink, compressImage, readFileAsDataUrl, copyText, sum, money, openProofModal, confirmDialog } from './ui.js';
 import { makePlan, recordSalePayment, buildPixBrCode, resolveReceivingPixAccount, proofBoxHtml, bindProof, needsProof, ticketKitHtml, bindTicketKit, installmentsHtml, bindInstallments, paidSoFar, paymentLinkUrl, pixCheckoutCardHtml, bindPixCheckoutCard, MAX_INSTALLMENTS } from './sales-extras.js';
 import { currentLot, lotPrice, buildOrder, commitOrder } from './events-core.js';
-import { priceInfo, optionList, stockOf, totalStock, buildShopOrder, commitShopOrder, hasOptions } from './shop-core.js';
+import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, buildShopOrder, commitShopOrder, hasOptions } from './shop-core.js';
 import { PAGBANK_WEBHOOK_URL, getPagBankStatus, fetchPagBankEvents, syncPagBankSales, createPagBankOrder, markPagBankReconciled, savePagBankConfig, clearPagBankConfig, testPagBankConnection } from './supabase.js';
 
 const MAQ_TABS = [
@@ -750,7 +750,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
       if (l) unit = lotPrice(l, uPdv.isSocio);
     } else if (it.kind === 'shop') {
       const p = (state.products || []).find(x => x.id === it.productId);
-      if (p) { const pi = priceInfo(p); unit = uPdv.isSocio && pi.socio !== null ? pi.socio : pi.final; }
+      if(p)unit=priceInfo(p,uPdv.isSocio).final;
     }
     return { ...it, unit, sub: round2(unit * it.qty) };
   });
@@ -838,7 +838,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
     const filteredShop = shopAll.filter(p => !qLower || p.name.toLowerCase().includes(qLower) || (p.category || '').toLowerCase().includes(qLower));
     catalogHtml = filteredShop.length ? `<div class="pdv-grid">${filteredShop.map(p => {
       const pi = priceInfo(p);
-      const price = uPdv.isSocio && pi.socio !== null ? pi.socio : pi.final;
+      const price = priceInfo(p,uPdv.isSocio).final;
       const opts = optionList(p);
       const stk = totalStock(p);
       const totalProdQ = sum(uPdv.items.filter(i => i.kind === 'shop' && i.productId === p.id), i => i.qty);
@@ -846,9 +846,10 @@ function renderUnifiedPdv(ctx, opts = {}) {
         <strong>${esc(p.name)}</strong>
         <div class="text-dim" style="font-size:11.5px;">${esc(p.category || 'Lojinha')} • ${stk === Infinity ? 'Sob encomenda' : stk + ' est.'}</div>
         <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${fmtBRL(price)}</div>
-        ${hasOptions(p) && opts.length ? `<select class="select" data-u-shop-opt="${p.id}" style="min-height:32px;padding:4px 8px;font-size:12px;margin-bottom:6px;">
+        ${opts.length>1 || opts[0]!=='Único' ? `<select class="select" data-u-shop-opt="${p.id}" style="min-height:32px;padding:4px 8px;font-size:12px;margin-bottom:6px;">
           ${opts.map(o => `<option value="${esc(o)}">${esc(o)} (${stockOf(p, o)})</option>`).join('')}
         </select>` : ''}
+        ${p.colors?.length>1?`<select class="select" data-u-shop-color="${p.id}" aria-label="Cor de ${esc(p.name)}" style="min-height:32px;padding:4px 8px;font-size:12px;margin-bottom:6px;">${p.colors.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>`:''}
         <div class="qty-ctrl">
           <button type="button" data-u-shop="${p.id}|-1">−</button>
           <span>${totalProdQ}</span>
@@ -1053,8 +1054,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const optEl = root.querySelector(`[data-u-shop-opt="${prodId}"]`);
         const opt = optEl ? optEl.value : (optionList(p)[0] || '');
         const pi = priceInfo(p);
-        const unit = uPdv.isSocio && pi.socio !== null ? pi.socio : pi.final;
-        addDelta({ key: `shop:${prodId}:${opt}`, kind: 'shop', productId: prodId, option: opt, name: p.name, unit }, Number(dStr));
+        const unit=priceInfo(p,uPdv.isSocio).final,color=root.querySelector(`[data-u-shop-color="${prodId}"]`)?.value||p.colors?.[0]||'';const key=JSON.stringify(['shop',prodId,opt,color]);const count=sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===prodId&&i.option===opt&&(!hasVariantStock(p)||i.color===color)),i=>i.qty);if(Number(dStr)>0&&count>=stockOf(p,opt,hasVariantStock(p)?color:undefined)){toast('Variante sem estoque suficiente.');return;}addDelta({key,kind:'shop',productId:prodId,option:opt,color,name:p.name+(color?' · '+color:''),unit},Number(dStr));
       }));
 
       root.querySelectorAll('[data-u-maq]').forEach(b => b.addEventListener('click', () => {
@@ -1180,10 +1180,10 @@ function renderUnifiedPdv(ctx, opts = {}) {
           const shopItems = resolvedItems.filter(i => i.kind === 'shop');
           if (shopItems.length) {
             const so = buildShopOrder(state, {
-              items: shopItems.map(i => ({ productId: i.productId, option: i.option || '', qty: i.qty })),
+              items: shopItems.map(i => ({ productId: i.productId, option: i.option || '', color:i.color||'', qty: i.qty })),
               customer: buyer, phone, isSocio: uPdv.isSocio, payment: pay,
               channel: uPdv.channel === 'Externa' ? 'Externa' : 'PDV',
-              sellerName: state.user.name, deliveredNow: uPdv.channel === 'PDV' && uPdv.deliveredNow
+              sellerName: state.user.name, deliveredNow: !pendingExternal && uPdv.channel === 'PDV' && uPdv.deliveredNow
             });
             if (discVal > 0 && !evItems.length && extraAmt === 0) so.total = round2(Math.max(0, so.total - discVal));
             so.proof = uPdv.proof || '';
@@ -1191,8 +1191,8 @@ function renderUnifiedPdv(ctx, opts = {}) {
             if (pendingExternal) {
               so.status = 'Pendente'; so.reason = 'Aguardando comprovante';
             }
+            commitShopOrder(state,so);
             (state.orders = state.orders || []).unshift(so);
-            commitShopOrder(state, so);
             shopOrderId = so.id;
             if (!pendingExternal) {
               const paidNow = so.installments ? paidSoFar(so) : round2(so.total * (1 - feePct / 100));

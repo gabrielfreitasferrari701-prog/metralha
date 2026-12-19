@@ -1,3 +1,4 @@
+import {commitShopOrder} from './shop-core.js';
 import { renderPlanilha } from './views-planilha.js';
 import { fmtBRL, esc } from './store.js';
 import { uid, todayIso, fmtDate, shortCode, copyText, sum, badge, statusBadge, kpi, filterChips, emptyState, confirmDialog, compressImage, readFileAsDataUrl, downloadCsvRows, printDocument, lineChart, barChart, donutChart, hbars, progress, toggle, waLink, openProofModal } from './ui.js';
@@ -403,6 +404,7 @@ function viewReceivables(ctx) {
             if (it.inst.n === 1 && it.o.status === 'Pendente') { it.o.status = 'Aprovado'; it.o.reason = ''; it.o.proof ||= it.inst.proof || ''; }
             if (it.inst.proofId) updatePaymentProofStatus(it.inst.proofId, 'Aprovado');
           } else if (it.kind === 'shop_inst') {
+            if(it.inst.n===1&&it.o.status==='Pendente'){try{commitShopOrder(state,it.o,1);}catch(err){toast(err.message);return;}}
             if (proofData) it.inst.proof = proofData;
             it.inst.status = 'Pago'; it.inst.paidAt = new Date().toISOString();
             const nm = it.o.buyer || it.o.customer || 'Cliente';

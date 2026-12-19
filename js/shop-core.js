@@ -21,15 +21,35 @@ export function priceInfo(p, isSocio = false, now = new Date()) {
 }
 
 export function optionList(p) { return (p.options && p.options.length) ? p.options : ['Único']; }
-export function stockOf(p, option) {
+export const variantKey=(option,color='')=>JSON.stringify([String(option||'Único'),String(color||'')]);
+export const hasVariantStock=p=>Array.isArray(p.variants)&&p.variants.length>0;
+export const variantOf=(p,option,color)=>p.variants?.find(v=>v.option===option&&v.color===(color||''));
+export function stockOf(p, option, color) {
   if (p.stockControl === false) return Infinity;
+  if(hasVariantStock(p)){const rows=p.variants.filter(v=>v.option===option&&(color===undefined||v.color===color));return sum(rows,v=>Math.max(0,Number(v.qty)||0));}
   return Math.max(0, Number((p.stockByOption || {})[option] ?? 0));
 }
 export function totalStock(p) {
   if (p.stockControl === false) return Infinity;
   return sum(optionList(p), o => stockOf(p, o));
 }
-
+export const stockRows=p=>hasVariantStock(p)?p.variants.map(v=>({...v,qty:Math.max(0,Number(v.qty)||0)})):optionList(p).map(option=>({option,color:'',qty:p.stockControl===false?0:stockOf(p,option),sku:p.sku||'',photo:''}));
+export function syncProductStock(p){if(hasVariantStock(p))p.stockByOption=Object.fromEntries(optionList(p).map(o=>[o,sum(p.variants.filter(v=>v.option===o),v=>Number(v.qty)||0)]));p.stock=p.stockControl===false?0:totalStock(p);}
+export function stockLog(state,p,{option='',color='',delta=0,type,reason='',ref='',before=null,after=null}){const h=state.stockMovements||=[];h.unshift({id:uid('stk'),at:new Date().toISOString(),productId:p.id,product:p.name,option,color,delta,type,reason,ref,before,after,by:state.user?.name||'Loja pública'});if(h.length>1000)h.length=1000;}
+export function changeStock(state,p,option,color,delta,type='Ajuste',reason='',ref=''){
+ if(p.stockControl===false)throw Error('Produto sob encomenda: habilite o estoque antes de registrar uma entrada.');
+ if(!optionList(p).includes(option))throw Error('Opção não cadastrada.');
+ const d=Number(delta);if(!Number.isInteger(d))throw Error('Quantidade deve ser inteira.');
+ const v=hasVariantStock(p)?variantOf(p,option,color):null;if(hasVariantStock(p)&&!v)throw Error('Selecione uma combinação válida de tamanho e cor.');
+ const before=stockOf(p,option,v?color:undefined),after=before+d;if(after<0)throw Error('Quantidade superior ao estoque disponível.');
+ if(v)v.qty=after;else (p.stockByOption||={})[option]=after;syncProductStock(p);if(d)stockLog(state,p,{option,color:v?color:'',delta:d,type,reason,ref,before,after});return after;
+}
+export const isCommitted=o=>o.inventoryCommitted===true||(o.inventoryCommitted===undefined&&o.status==='Aprovado');
+export function reservedQty(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&isCommitted(o)).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&li.stockTracked!==false&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>Number(li.qty)||0);}
+export function pendingDemand(state,p,option,color){return sum((state.orders||[]).filter(o=>['Aprovado','Pendente'].includes(o.status)&&(p.stockControl===false||!isCommitted(o))).flatMap(o=>o.lineItems||[]).filter(li=>li.productId===p.id&&!li.pickedUp&&(!option||li.option===option)&&(color===undefined||(li.color||'')===color)),li=>Number(li.qty)||0);}
+export function unitCost(p){if(p.unitCost===null||p.unitCost===undefined||p.unitCost==='')return null;const n=Number(p.unitCost);return Number.isFinite(n)&&n>=0?n:null;}
+export const stockMin=p=>Math.max(0,Number(p.minStock??3)||0);
+export function lowStock(p){return p.stockControl!==false&&stockRows(p).some(v=>v.qty<=stockMin(p));}
 export function validateCoupon(state, code, subtotal, buyerKey = '') {
   code = String(code || '').trim().toUpperCase();
   if (!code) return { ok: false, msg: '' };
@@ -44,17 +64,23 @@ export function validateCoupon(state, code, subtotal, buyerKey = '') {
 }
 
 /* lines: [{ productId, option, color, qty }] */
-export function buildShopOrder(state, { lines, buyer, whatsapp = '', email = '', cpf = '', isSocio = false, couponCode = '', channel = 'Online', payment = 'Pix', status = 'Aprovado', sellerName = '' }) {
-  const items = [];
+export function buildShopOrder(state, { lines, items: legacyItems, buyer, customer, whatsapp = '', phone = '', email = '', cpf = '', isSocio = false, couponCode = '', channel = 'Online', payment = 'Pix', status = 'Aprovado', sellerName = '', deliveredNow=false }) {
+  buyer=buyer||customer||'Cliente';whatsapp=whatsapp||phone||'';lines=lines||legacyItems||[];
+  const items = [],requested=new Map(),totals=new Map();
   for (const l of lines) {
     const p = state.products.find(x => x.id === l.productId);
     if (!p) throw new Error('Produto não encontrado');
-    if (!l.qty) continue;
-    const st = stockOf(p, l.option);
-    if (l.qty > st) throw new Error(st ? `Só restam ${st} de ${p.name} (${l.option})` : `${p.name} (${l.option}) esgotado`);
-    if (p.limitPerOrder && l.qty > p.limitPerOrder) throw new Error(`Limite de ${p.limitPerOrder} por pedido em ${p.name}`);
-    const unit = priceInfo(p, isSocio).final;
-    items.push({ productId: p.id, name: `${p.name}${l.option && l.option !== 'Único' ? ` (${l.option})` : ''}${l.color && (p.colors || []).length > 1 ? ` • ${l.color}` : ''}`, option: l.option, color: l.color || '', qty: l.qty, unit, pickedUp: false, pickedAt: '', pickedBy: '' });
+    const qty=Number(l.qty);if(!qty)continue;if(!Number.isInteger(qty)||qty<1)throw Error('Quantidade inválida.');
+    const option=l.option||optionList(p)[0],color=l.color||p.colors?.[0]||'';
+    if(!optionList(p).includes(option))throw Error('Opção não cadastrada: '+p.name);
+    if(p.colors?.length&&!p.colors.includes(color))throw Error('Cor não cadastrada: '+p.name);
+    if(hasVariantStock(p)&&!variantOf(p,option,color))throw Error('Variante indisponível: '+p.name);
+    const key=JSON.stringify([p.id,option,hasVariantStock(p)?color:'']),n=(requested.get(key)||0)+qty;requested.set(key,n);
+    const st=stockOf(p,option,hasVariantStock(p)?color:undefined);
+    if(n>st)throw Error('Estoque insuficiente: '+p.name+' ('+option+(color?' · '+color:'')+')');
+    const total=(totals.get(p.id)||0)+qty;totals.set(p.id,total);if(p.limitPerOrder&&total>p.limitPerOrder)throw Error('Limite de '+p.limitPerOrder+' por pedido em '+p.name);
+    const unit=priceInfo(p,isSocio).final;
+    items.push({productId:p.id,name:p.name+(option!=='Único'?' ('+option+')':'')+(color&&p.colors?.length>1?' • '+color:''),option,color,qty,unit,unitCost:unitCost(p),stockTracked:p.stockControl!==false,pickedUp:!!deliveredNow,pickedAt:deliveredNow?new Date().toISOString():'',pickedBy:deliveredNow?buyer:''});
   }
   if (!items.length) throw new Error('Carrinho vazio');
   const subtotal = sum(items, i => i.unit * i.qty);
@@ -66,21 +92,24 @@ export function buildShopOrder(state, { lines, buyer, whatsapp = '', email = '',
     id: uid('ord'), code: shortCode().slice(0, 6), buyer, whatsapp, email, cpf, isSocio, channel, payment, sellerName,
     items: items.map(i => `${i.qty}x ${i.name}`).join(', '), lineItems: items,
     subtotal, discount, coupon: cp.ok ? cp.coupon.code : '', total: Math.max(0, subtotal - discount),
-    status, reason: '', proof: '', pickedUpByOther: false, otherPersonName: '', pickupLog: [],
+    status, inventoryCommitted:false, reason: '', proof: '', pickedUpByOther: false, otherPersonName: '', pickupLog: [],
     createdAt: now.toISOString(), date: now.toLocaleString('pt-BR').slice(0, 17)
   };
 }
 /* Baixa (sign=1) ou devolve (sign=-1) o estoque e conta o cupom. */
-export function commitShopOrder(state, o, sign = 1) {
-  for (const li of o.lineItems || []) {
-    const p = state.products.find(x => x.id === li.productId);
-    if (!p || p.stockControl === false) continue;
-    p.stockByOption = p.stockByOption || {};
-    p.stockByOption[li.option] = Math.max(0, Number(p.stockByOption[li.option] || 0) - sign * li.qty);
-    p.stock = totalStock(p);
-    p.sold = Math.max(0, (p.sold || 0) + sign * li.qty);
-  }
-  if (o.coupon) { const c = state.coupons.find(x => x.code === o.coupon); if (c) { c.uses = Math.max(0, (c.uses || 0) + sign); const key = (o.cpf || o.whatsapp || o.email || '').replace(/\W/g, ''); if (sign > 0 && key) c.usedBy = [...new Set([...(c.usedBy || []), key])]; } }
+export function commitShopOrder(state,o,sign=1){
+ if(sign===1&&isCommitted(o)||sign===-1&&!isCommitted(o))return false;
+ const grouped=new Map();
+ for(const li of o.lineItems||[]){const p=state.products.find(x=>x.id===li.productId);if(!p){if(sign===1)throw Error('Produto não encontrado: '+li.name);continue;}if(p.stockControl===false||li.stockTracked===false)continue;
+ const option=li.option||optionList(p)[0],color=hasVariantStock(p)?li.color||'':'';
+ if(!optionList(p).includes(option)||hasVariantStock(p)&&!variantOf(p,option,color))throw Error('Variante de pedido não cadastrada: '+li.name);
+ const qty=Number(li.qty);if(!Number.isInteger(qty)||qty<1)throw Error('Quantidade inválida.');
+ const key=JSON.stringify([p.id,option,color]),a=grouped.get(key)||{p,option,color,qty:0};a.qty+=qty;grouped.set(key,a);}
+ if(sign===1)for(const a of grouped.values())if(a.qty>stockOf(a.p,a.option,hasVariantStock(a.p)?a.color:undefined))throw Error('Estoque insuficiente: '+a.p.name+' ('+a.option+')');
+ for(const a of grouped.values())changeStock(state,a.p,a.option,a.color,-sign*a.qty,sign===1?'Reserva / venda':'Devolução ao disponível','Pedido #'+o.code,o.id);
+ o.inventoryCommitted=sign===1;
+ if(o.coupon){const c=state.coupons.find(x=>x.code===o.coupon);if(c){c.uses=Math.max(0,(c.uses||0)+sign);const key=(o.cpf||o.whatsapp||o.email||'').replace(/\W/g,'');if(sign>0&&key)c.usedBy=[...new Set([...(c.usedBy||[]),key])];}}
+ return true;
 }
 export function pickupStatus(o) {
   const items = o.lineItems || [];
@@ -164,4 +193,10 @@ export function formOpen(f) {
   if (f.closesAt && parseDate(f.closesAt) < new Date()) return false;
   if (f.limit && (f.responses || []).length >= f.limit) return false;
   return true;
+}
+
+export function migrateInventory(state){
+ state.stockMovements ||= [];state.suppliers ||= [];state.purchaseOrders ||= [];
+ for(const p of state.products||[]){if(p.minStock===undefined)p.minStock=3;if(p.unitCost===undefined)p.unitCost=null;if(p.sku===undefined)p.sku='';if(p.collection===undefined)p.collection='';if(p.supplierId===undefined)p.supplierId='';if(p.variants?.length)syncProductStock(p);}
+ for(const o of state.orders||[])if(o.inventoryCommitted===undefined)o.inventoryCommitted=o.status==='Aprovado'||(o.status==='Pendente'&&o.reserved===true);
 }

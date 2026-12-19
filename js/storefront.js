@@ -1,6 +1,6 @@
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
-import { priceInfo, optionList, stockOf, totalStock, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen } from './shop-core.js';
+import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen } from './shop-core.js';
 import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
 import { modalidadesHtml, atleticaHtml, policyHtml, POLICY_TITLES } from './public-pages.js';
 import { compressImage, readFileAsDataUrl, fmtDate } from './ui.js';
@@ -137,8 +137,8 @@ function openProductModal(prodId) {
   const imgs = (p.images && p.images.length) ? p.images : (p.img ? [p.img] : []);
   modalSck = `E:prod:${p.id}`;
   const opts = optionList(p);
-  const inCart = (o) => cart.filter(it => it.id === p.id && it.option === o).reduce((s, it) => s + it.qty, 0);
-  const avail = (o) => { const s = stockOf(p, o); return s === Infinity ? Infinity : Math.max(0, s - inCart(o)); };
+  const inCart=(o,c)=>cart.filter(it=>it.id===p.id&&it.option===o&&(c===undefined||!hasVariantStock(p)||it.color===c)).reduce((s,it)=>s+it.qty,0);const totalInCart=()=>cart.filter(it=>it.id===p.id).reduce((s,it)=>s+it.qty,0);
+  const avail=(o,c)=>{const s=stockOf(p,o,c);return s===Infinity?Infinity:Math.max(0,s-inCart(o,c));};
   const firstOk = opts.find(o => avail(o) > 0) || opts[0];
   const kit = p.isKit && (p.kitItems || []).length ? `<div class="sf-kit-box"><strong>O kit inclui:</strong><ul>${p.kitItems.map(k => { const kp = state.products.find(x => x.id === k.productId); return kp ? `<li>${k.qty}x ${esc(kp.name)}</li>` : ''; }).join('')}</ul></div>` : '';
   openModal(esc(p.name), `
@@ -170,8 +170,8 @@ function openProductModal(prodId) {
     </div>
   `, (mRoot) => {
     const f = mRoot.querySelector('#addProdCartForm');
-    const hint = () => { const o = f.querySelector('[name="opt"]:checked')?.value; const a = o ? avail(o) : 0; const max = Math.min(a, p.limitPerOrder ? p.limitPerOrder - inCart(o) : Infinity); f.qty.max = max === Infinity ? '' : Math.max(1, max); mRoot.querySelector('#sfStockHint').textContent = a === Infinity ? 'Produzido sob encomenda' : a === 0 ? 'Esgotado' : a <= 5 ? `Só ${a} disponível(is)` : `${a} disponíveis`; };
-    hint(); f.querySelectorAll('[name="opt"]').forEach(r => r.addEventListener('change', hint));
+    const hint=()=>{const color=f.elements.color?.value||p.colors?.[0]||'';const radios=[...f.querySelectorAll('[name="opt"]')];for(const r of radios){const a=avail(r.value,color);r.disabled=a<=0;r.closest('label').classList.toggle('off',r.disabled);}if(!radios.some(r=>r.checked&&!r.disabled)){const r=radios.find(r=>!r.disabled);if(r)r.checked=true;else radios.forEach(r=>r.checked=false);}const o=radios.find(r=>r.checked)?.value,a=o?avail(o,color):0,max=Math.min(a,p.limitPerOrder?p.limitPerOrder-totalInCart():Infinity);f.qty.max=max===Infinity?'':Math.max(1,max);f.querySelector('[type="submit"]').disabled=max<=0;const photo=variantOf(p,o,color)?.photo;const main=mRoot.querySelector('#sfGalMain');if(main)main.src=photo||imgs[0]||'';mRoot.querySelector('#sfStockHint').textContent=a===Infinity?'Produzido sob encomenda':a===0?'Esgotado nesta cor':a<=5?'Só '+a+' disponível(is)':a+' disponíveis';};
+    hint();f.querySelectorAll('[name="opt"],[name="color"]').forEach(r=>r.addEventListener('change',hint));
     mRoot.querySelectorAll('[data-gal]').forEach(b => b.addEventListener('click', () => { mRoot.querySelector('#sfGalMain').src = imgs[+b.dataset.gal]; mRoot.querySelectorAll('[data-gal]').forEach(x => x.classList.toggle('active', x === b)); }));
     mRoot.querySelector('#sfBeSocio')?.addEventListener('click', (e) => { e.preventDefault(); closeModal(); openMemberAreaModal(); });
     mRoot.querySelector('#sfShareProd').addEventListener('click', () => { const url = `${location.origin}/?produto=${p.id}`; navigator.clipboard?.writeText(url).then(() => toast('Link copiado!'), () => toast(url)); });
@@ -182,11 +182,11 @@ function openProductModal(prodId) {
       if (!opt) { toast('Escolha um tamanho.'); return; }
       const color = fd.get('color') || (p.colors?.[0] || '');
       const qty = parseInt(fd.get('qty'), 10) || 1;
-      if (qty > avail(opt)) { toast(`Só restam ${avail(opt)} unidade(s) de ${opt}.`); return; }
-      if (p.limitPerOrder && qty + inCart(opt) > p.limitPerOrder) { toast(`Limite de ${p.limitPerOrder} por pedido.`); return; }
+      if (qty > avail(opt,color)) { toast(`Só restam ${avail(opt,color)} unidade(s) de ${opt}.`); return; }
+      if (p.limitPerOrder && qty + totalInCart() > p.limitPerOrder) { toast(`Limite de ${p.limitPerOrder} por pedido.`); return; }
       const existing = cart.find(it => it.id === p.id && it.option === opt && it.color === color);
       if (existing) existing.qty += qty;
-      else cart.push({ id: p.id, name: p.name, img: prodImg(p), option: opt, color, price: pi.final, qty });
+      else cart.push({ id: p.id, name: p.name, img: variantOf(p,opt,color)?.photo||prodImg(p), option: opt, color, price: pi.final, qty });
       saveCart(); updateHeaderUI(); closeModal();
       toast(`${p.name} adicionado ao carrinho!`);
       openCartDrawer();
@@ -207,7 +207,7 @@ function openCartDrawer() {
       <button style="font-size:20px;" id="closeCartBtn">✕</button>
     </div>
     <div class="sf-drawer-body">
-      ${cart.length === 0 ? `<div style="text-align:center;padding:40px 10px;color:var(--text-light);"><p style="margin-bottom:14px;">Seu carrinho está vazio.</p><button class="sf-btn sf-btn-navy sf-btn-sm" id="cartGoShop">Explorar a loja</button></div>` : cart.map((it, idx) => { const p = state.products.find(x => x.id === it.id); const up = unitPrice(p); const st = stockOf(p, it.option); return `
+      ${cart.length === 0 ? `<div style="text-align:center;padding:40px 10px;color:var(--text-light);"><p style="margin-bottom:14px;">Seu carrinho está vazio.</p><button class="sf-btn sf-btn-navy sf-btn-sm" id="cartGoShop">Explorar a loja</button></div>` : cart.map((it, idx) => { const p = state.products.find(x => x.id === it.id); const up = unitPrice(p); const st = stockOf(p,it.option,hasVariantStock(p)?it.color:undefined);const matching=cart.filter(x=>x.id===it.id&&x.option===it.option&&(!hasVariantStock(p)||x.color===it.color)).reduce((n,x)=>n+x.qty,0);const totalQty=cart.filter(x=>x.id===it.id).reduce((n,x)=>n+x.qty,0); return `
         <div style="display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border);padding-bottom:12px;">
           ${it.img ? `<img src="${esc(it.img)}" alt="${esc(it.name)}" style="width:62px;height:62px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />` : `<div class="sf-prod-noimg" style="width:62px;height:62px;font-size:26px;">${p.emoji || '🦁'}</div>`}
           <div style="flex:1;min-width:0;">
@@ -218,7 +218,7 @@ function openCartDrawer() {
               <div style="display:flex;align-items:center;gap:6px;">
                 <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" data-cart-dec="${idx}">-</button>
                 <span class="tabular" style="font-weight:700;">${it.qty}</span>
-                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" data-cart-inc="${idx}" ${it.qty >= st || (p.limitPerOrder && it.qty >= p.limitPerOrder) ? 'disabled' : ''}>+</button>
+                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" data-cart-inc="${idx}" ${matching >= st || (p.limitPerOrder && totalQty >= p.limitPerOrder) ? 'disabled' : ''}>+</button>
               </div>
             </div>
           </div>
@@ -319,8 +319,8 @@ function openCheckoutModal() {
       } catch (err) { toast(err.message); return; }
       const proofFile = fd.get('proof');
       if (proofFile && proofFile.size) order.proof = /^image\//.test(proofFile.type) ? await compressImage(proofFile, 1200) : await readFileAsDataUrl(proofFile);
+      try{commitShopOrder(state,order,1);}catch(err){toast(err.message);return;}
       if (!pending) {
-        commitShopOrder(state, order, 1);
         const acc = state.accounts.find(a => a.id === sc.receivingAccountId) || state.accounts[0];
         if (acc) acc.balance = Math.round((Number(acc.balance) + Number(order.total)) * 100) / 100;
         (state.transactions = state.transactions || []).unshift({ id: 'tx-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), desc: `Lojinha #${order.code} — ${order.buyer}`, account: acc?.name || '', accountId: acc?.id || '', category: 'Vendas Lojinha', type: 'Receita', amount: order.total });

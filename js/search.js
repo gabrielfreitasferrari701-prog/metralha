@@ -30,6 +30,7 @@ const PAGES = [
   ['Meu Site: rodapé e contatos', 'site', 'rodape', 'editar whatsapp e-mail instagram redes sociais contato'],
   ['Meu Site: políticas', 'site', 'politicas', 'editar entrega trocas privacidade termos reembolso'],
   ['Histórico de auditoria', 'historico', null, 'log quem mudou alterações registro auditoria segurança'],
+  ['Estoque e fornecedores','lojinha','estoque','inventário movimentações compras encomendas reposição sku'],
   ['Produtos da lojinha', 'lojinha', 'produtos', 'loja estoque kit promoção'],
   ['Pedidos da lojinha', 'lojinha', 'pedidos', 'vendas aprovar exportar produção'],
   ['Retirada de produtos', 'lojinha', 'retirada', 'entrega retirar'],
