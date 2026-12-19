@@ -23,3 +23,10 @@ Modo demonstração: dados fictícios, estado JSON local e opção de sincroniza
 8. Deploy: previews em homologação, aprovação do responsável, migrações e backup prévios, teste de fumaça pós-deploy, rollback documentado. Só depois liberar produção e pagamentos.
 
 A entrega é funcional para demonstração, não certifica segurança, conformidade legal, processamento financeiro ou disponibilidade.
+
+## Fase 21 — homologação integrada do protótipo
+- `node integration.test.mjs`: dez cenários isolados (cópia temporária, sem chamadas ao Supabase): estoque e retirada parcial, lotes/combos e QR transferido, transferência e deduplicação financeira, comprovante sem baixa automática, PDV e fechamento, vagas e assentos de viagem, validade de plano, fórmulas/CSV, datas e restauração editorial.
+- `node management.test.mjs` e `node build.cjs`: regressão de gestão e build. Os testes não substituem homologação de interface, concorrência real, autenticação ou autorização de servidor.
+- Reserva de ingresso idempotente; validação de lote e combo antes da baixa; estorno de ingresso utilizado bloqueado. Pedidos antigos aprovados mantém a presunção de estoque anteriormente baixado.
+- Comprovante anexado ao pedido não equivale a pagamento aprovado: a diretoria confere e confirma; links de parcela são demonstrativos. Registro presencial de pagamento informado pelo operador continua simulado.
+- Transferência entre contas inválidas é rejeitada antes de alterar saldo. Plano de validade fixa expirado não aceita novas adesões; lista de espera não consome assentos; datas inválidas não sofrem normalização silenciosa.
