@@ -1,3 +1,4 @@
+import {doorEligibility,doorHistory} from './events-core.js';
 import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
@@ -10,7 +11,7 @@ import { tripsHtml, bindTrips, getTripFromUrl } from './public-trips.js';
 import { eventStatus, eventDateLabel, currentLot, ticketUrl, ticketSig, ticketState, parseTicketScan, findTicket, orderFinance } from './events-core.js';
 import { pixCheckoutCardHtml, bindPixCheckoutCard, recordSalePayment } from './sales-extras.js';
 import { tripStatus, tripDateLabel, salesOpen, pkgPrice } from './trips-core.js';
-import { memberStatus, findMemberByCard, planLabel, perksList, isBanned, activateMembership, postTx } from './members-core.js';
+import { memberStatus, findMemberByCard, planLabel, perksList, isBanned, membershipPlanIssue, activateMembership, postTx } from './members-core.js';
 import { navItems, findPage, homeOrder, extraOf, blocksHtml, isBuiltinTab } from './site-pages.js';
 import { sc as SCV, applySiteContent, IS_PREVIEW, mk, stext, slist, lmk, emk, fxImg, fxKey } from './site-content.js';
 import { sessionMember, discountActive, openAccount, openLogin, loginAs } from './public-account.js';
@@ -672,6 +673,8 @@ function render() {
         const file = fd.get('proof'); let proof = '';
         if (file && file.size) { if (file.size > 6 * 1048576) { toast('Arquivo acima de 6 MB.'); return; } proof = file.type.startsWith('image/') ? await compressImage(file, 1200) : await readFileAsDataUrl(file); }
         let m = state.members.find(x => String(x.email || '').toLowerCase() === email);
+        const issue=membershipPlanIssue(state,m,pl); if(issue) return toast(issue,'error');
+        if(m && memberStatus(m)==='Ativo' && pl.requireApproval!==false) return toast('Sua associação ainda está ativa. Peça a renovação antecipada à diretoria.');
         const base = { name: String(fd.get('name')).trim(), email, phone: String(fd.get('phone')).trim(), turma: String(fd.get('turma') || '').trim(), cpf: String(fd.get('cpf') || '').trim() };
         if (!m) { m = { id: 'm-' + Date.now(), roles: ['Membro'], role: 'Membro', socio: false, history: [], isAdmin: false, ...base }; state.members.unshift(m); } else Object.assign(m, base);
         Object.assign(m, { planId: pl.id, plan: pl.name, requestedAt: new Date().toISOString().slice(0, 10), payMethod: fd.get('pay'), paid: true, proof, rejectReason: '' });
@@ -830,7 +833,7 @@ function openDoorReader(param) {
           <button type="button" class="sf-btn sf-btn-primary" id="sfConfirmDoorIn" style="width:100%;margin-top:10px;background:#059669;">✓ Confirmar presença e dar baixa</button>
         </div>`;
       m.querySelector('#sfConfirmDoorIn')?.addEventListener('click', () => {
-        t.checkedInAt = new Date().toISOString(); t.checkedBy = staff.name; saveState(state);
+        const err=doorEligibility(ev,o,t);if(err)return show(false,err);t.checkedInAt=new Date().toISOString();t.checkedBy=staff.name;doorHistory(ev,t,'Entrada',staff.name);if(!saveState(state)){t.checkedInAt='';t.checkedBy='';ev.doorLog.shift();return show(false,'Não foi possível salvar. Recarregue.');}
         show(true, `${t.holder} • ${t.typeName} (${t.lotName}) — Baixa registrada!`);
       });
     };

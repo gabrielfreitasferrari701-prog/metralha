@@ -74,6 +74,14 @@ export function findMemberByCard(state, code) {
   return (state.members || []).find(m => m.cardCode && m.cardCode.toUpperCase() === c) || null;
 }
 /* Ativa (ou renova) a associação: valida até o fim do plano, gera carteirinha. */
+export function membershipPlanIssue(state,m,plan){
+  if(!plan) return 'Selecione um plano.';
+  const same=m?.planId===plan.id && memberStatus(m)==='Ativo';
+  if(plan.active===false && !same) return 'Plano inativo.';
+  const cap=Number(plan.maxMembers||0);
+  if(cap>0 && !same && (state.members||[]).filter(x=>x!==m && x.planId===plan.id && memberStatus(x)==='Ativo').length>=cap) return 'Plano sem vagas disponíveis.';
+  return '';
+}
 export function activateMembership(state, m, plan, { startIso = todayIso(), by = '' } = {}) {
   m.socio = true; m.planId = plan?.id || m.planId; m.plan = plan?.name || m.plan;
   const base = m.validUntil && m.validUntil > startIso ? m.validUntil : startIso;

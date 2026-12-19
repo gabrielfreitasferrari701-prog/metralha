@@ -60,7 +60,7 @@ export function comboAvailable(ev, combo) {
 /* ---------- Situação Bancária / Quitação de um Pedido (separa Aprovado vs. Parcelas a Pagar) ---------- */
 export function orderFinance(o, today = todayIso()) {
   const total = r2(o?.total || 0);
-  const fee = r2(o?.fee || 0);
+  const fee = r2(Number(o?.fee||0)+Number(o?.mdrFee||0));
   const netTotal = Math.max(0, r2(total - fee));
   const insts = o?.installments || [];
   const isInstallment = insts.length > 0;
@@ -199,25 +199,18 @@ export function promoterStats(ev, p) {
 
 /* Cria um pedido. items: [{ kind: 'lot', typeId, qty } | { kind: 'combo', comboId, qty }] */
 export function buildOrder(ev, { items, buyer, cpf = '', email = '', phone = '', isSocio = false, channel = 'Online', payment = 'Pix', promoterId = '', sellerName = '', holders = [], status = 'Aprovado', courtesy = false }) {
-  const lines = []; const tickets = [];
-  const chan = channel === 'Online' ? 'online' : 'presencial';
-  let holderIdx = 0;
-  const addTicket = (type, lot) => { const h = holders[holderIdx++] || {}; tickets.push({ id: uid('tk'), code: 'MTR-' + shortCode(), holder: h.name || buyer, cpf: h.cpf || cpf, typeName: type.name, lotName: lot.name, typeId: type.id, lotId: lot.id, checkedInAt: '', courtesy }); };
-  for (const it of items) {
-    if (!it.qty) continue;
-    if (it.kind === 'combo') {
-      const c = ev.combos.find(x => x.id === it.comboId); if (!c) continue;
-      lines.push({ kind: 'combo', refId: c.id, name: c.name, qty: it.qty, unit: courtesy ? 0 : c.price });
-      for (let n = 0; n < it.qty; n++) for (const ci of c.items) { const t = ev.ticketTypes.find(x => x.id === ci.typeId); const l = t && currentLot(t, chan); if (!l) continue; for (let k = 0; k < ci.qty; k++) addTicket(t, l); }
-    } else {
-      const t = ev.ticketTypes.find(x => x.id === it.typeId); if (!t) continue;
-      const lot = currentLot(t, chan); if (!lot) throw new Error(`${t.name} sem lote disponível`);
-      if (!lot.infinite && lot.sold + it.qty > lot.qty) throw new Error(`Só restam ${lot.qty - lot.sold} ingressos em ${t.name}`);
-      lines.push({ kind: 'lot', refId: lot.id, typeId: t.id, name: `${t.name} — ${lot.name}`, qty: it.qty, unit: courtesy ? 0 : lotPrice(lot, isSocio) });
-      for (let k = 0; k < it.qty; k++) addTicket(t, lot);
-    }
+  const lines=[],tickets=[],demand=new Map(),comboCounts=new Map();
+  const chan=['Online','Promoter'].includes(channel)?'online':'presencial';
+  if(ev.cancelled)throw Error('Evento cancelado.');
+  let holderIdx=0;
+  const add=(type,n)=>{const lot=type&&currentLot(type,chan);if(!lot)throw Error('Sem lote disponível: '+(type?.name||'ingresso'));const count=(demand.get(lot.id)||0)+n;demand.set(lot.id,count);if(!lot.infinite&&Number(lot.sold||0)+count>Number(lot.qty))throw Error('Quantidade superior ao lote '+lot.name);for(let k=0;k<n;k++){const h=holders[holderIdx++]||{};tickets.push({id:uid('tk'),code:'MTR-'+shortCode(),holder:h.name||buyer,cpf:h.cpf||cpf,typeName:type.name,lotName:lot.name,typeId:type.id,lotId:lot.id,checkedInAt:'',courtesy});}return lot;};
+  for(const it of items||[]){const n=Number(it.qty);if(!n)continue;if(!Number.isSafeInteger(n)||n<1)throw Error('Quantidade inválida.');
+   if(it.kind==='combo'){const c=ev.combos.find(x=>x.id===it.comboId&&x.active!==false);if(!c||!c.items?.length)throw Error('Combo indisponível.');const count=(comboCounts.get(c.id)||0)+n;comboCounts.set(c.id,count);if(c.limit&&Number(c.sold||0)+count>c.limit)throw Error('Limite do combo atingido.');for(const ci of c.items){const t=ev.ticketTypes.find(x=>x.id===ci.typeId);add(t,n*Number(ci.qty));}lines.push({kind:'combo',refId:c.id,name:c.name,qty:n,unit:courtesy?0:c.price});}
+   else{const t=ev.ticketTypes.find(x=>x.id===it.typeId),lot=add(t,n);lines.push({kind:'lot',refId:lot.id,typeId:t.id,name:t.name+' — '+lot.name,qty:n,unit:courtesy?0:lotPrice(lot,isSocio)});}
   }
-  if (!lines.length) throw new Error('Escolha pelo menos um ingresso');
+  if(!tickets.length)throw Error('Escolha pelo menos um ingresso.');
+  if(ev.maxPerOrder&&tickets.length>ev.maxPerOrder)throw Error('Máximo de '+ev.maxPerOrder+' ingressos por pedido.');
+  if(ev.capacity&&eventReserved(ev)+tickets.length>ev.capacity)throw Error('Capacidade total do evento atingida.');
   const subtotal = sum(lines, l => l.unit * l.qty);
   const feePct = Number(ev.serviceFeePct || 0);
   const fee = channel === 'Online' && ev.passFeeToBuyer && !courtesy ? Math.round(subtotal * feePct) / 100 : 0;
@@ -225,8 +218,8 @@ export function buildOrder(ev, { items, buyer, cpf = '', email = '', phone = '',
 }
 /* Aplica o pedido ao estoque (só quando aprovado). */
 export function commitOrder(ev, order, sign = 1) {
-  for (const t of order.tickets) { const type = ev.ticketTypes.find(x => x.id === t.typeId); const lot = type?.lots.find(l => l.id === t.lotId); if (lot) lot.sold = Math.max(0, lot.sold + sign); }
-  for (const l of order.items.filter(i => i.kind === 'combo')) { const c = ev.combos.find(x => x.id === l.refId); if (c) c.sold = Math.max(0, c.sold + sign * l.qty); }
+  for (const t of order.tickets) { const type = ev.ticketTypes.find(x => x.id === t.typeId); const lot = type?.lots.find(l => l.id === t.lotId); if (lot) lot.sold = Math.max(0, Number(lot.sold||0) + sign); }
+  for (const l of order.items.filter(i => i.kind === 'combo')) { const c = ev.combos.find(x => x.id === l.refId); if (c) c.sold = Math.max(0, Number(c.sold||0) + sign * l.qty); }
 }
 
 /* ---------- Migração do modelo antigo (lotes soltos + ticketSales) ---------- */
@@ -302,3 +295,12 @@ export function findTicket(events, param) {
   for (const ev of events || []) for (const o of ev.orders || []) for (const t of o.tickets || []) if (String(t.code).toUpperCase() === code) return { ev, o, t, badSig: !!sig && sig !== ticketSig(ev, t.code), noSig: !sig };
   return null;
 }
+
+export const eventReserved=ev=>(ev.orders||[]).filter(o=>o.status==='Aprovado'||o.status==='Pendente'&&o.reserved).reduce((s,o)=>s+(o.tickets||[]).length,0);
+export function validateEventReservation(ev,o){
+ const demand=new Map();for(const t of o.tickets||[]){const l=ev.ticketTypes.find(x=>x.id===t.typeId)?.lots.find(l=>l.id===t.lotId);if(!l)throw Error('Lote original não encontrado.');const n=(demand.get(l.id)||0)+1;demand.set(l.id,n);if(!l.infinite&&Number(l.sold||0)+n>l.qty)throw Error('Lote sem vagas para aprovar este pedido.');}if(ev.capacity&&eventReserved(ev)+(o.tickets||[]).length>ev.capacity)throw Error('Capacidade total atingida.');
+}
+export function doorEligibility(ev,o,t){if(!o||!t||o.status!=='Aprovado')return 'Pagamento não aprovado ou ingresso cancelado.';if(t.checkedInAt)return 'Ingresso já utilizado.';if(ev.cancelled)return 'Evento cancelado.';if(ev.blockOverdueAtDoor&&orderFinance(o).overdueCount>0)return 'Existem parcelas atrasadas. Encaminhe para a tesouraria.';return '';}
+export function doorHistory(ev,t,action,by){(ev.doorLog||=[]).unshift({at:new Date().toISOString(),code:t.code,holder:t.holder,action,by});}
+export function transferTicket(ev,o,t,name,cpf,by){if(o.status!=='Aprovado'||t.checkedInAt)throw Error('Só é possível transferir ingresso aprovado e não utilizado.');if(!String(name).trim())throw Error('Informe o titular.');const old=t.code;t.holder=String(name).trim();t.cpf=String(cpf||'').trim();t.code='MTR-'+shortCode();(o.history||=[]).unshift({at:new Date().toISOString(),text:'Titular transferido; código anterior '+old+' invalidado.',by});return t;}
+export function duplicateEvent(src){const c=structuredClone(src);c.id=uid('ev');c.name=src.name+' (cópia)';c.orders=[];c.transactions=[];c.waitlist=[];c.doorLog=[];c.budget=[];c.salesEnabled=false;c.cancelled=false;const ids={};for(const t of c.ticketTypes){const id=t.id;t.id=uid('tt');ids[id]=t.id;for(const l of t.lots){l.id=uid('lot');l.sold=0;}}for(const combo of c.combos||[]){combo.id=uid('cb');combo.sold=0;for(const i of combo.items)i.typeId=ids[i.typeId];}c.promoters=[];c.doorStaff=[];return c;}

@@ -37,7 +37,24 @@ export function pkgLeft(trip, pkg) { return pkg.capacity ? Math.max(0, pkg.capac
 export function busSeatsTaken(trip, busId) { return activeRegs(trip).filter(r => r.busId === busId).length; }
 export function needsBus(trip, r) { return !!pkgOf(trip, r)?.includesBus; }
 /* Hospedagem e quartos saíram do módulo (cada um se organiza por fora). */
-export function needsRoom() { return false; }
+export function needsRoom(trip,r) { return !!trip.manageLodging && !!pkgOf(trip,r)?.includesLodging; }
+export function seatIssue(trip,r) {
+  if (!needsBus(trip,r)) return '';
+  const b=(trip.buses||[]).find(b=>b.id===r.busId), n=Number(r.seat);
+  if(!b || !Number.isInteger(n) || n<1 || n>Number(b.seats)) return 'Assento pendente';
+  if(activeRegs(trip).some(x=>x!==r && x.status!=='Lista de espera' && x.busId===r.busId && Number(x.seat)===n)) return 'Assento duplicado';
+  return '';
+}
+export function tripReadiness(trip,r) {
+ const issues=[];
+ if(r.status!=='Confirmada') issues.push('Inscrição não confirmada');
+ if(regDue(r)>0) issues.push('Pagamento pendente');
+ if(docStatus(trip,r)!=='Aprovado') issues.push('Documentos: '+docStatus(trip,r));
+ if(trip.kind==='Intermed' && r.committeeStatus!=='Confirmado pela comissão') issues.push('Comissão pendente');
+ const seat=seatIssue(trip,r); if(seat) issues.push(seat);
+ if(needsRoom(trip,r)){const room=(trip.rooms||[]).find(x=>x.id===r.roomId);if(!room) issues.push('Quarto pendente');else if(activeRegs(trip).filter(x=>x.roomId===room.id).length>Number(room.capacity)) issues.push('Quarto lotado');}
+ return {issues,ready:!issues.length};
+}
 export function addonPrice(trip, ids = []) { return ids.reduce((s, id) => s + Number((trip.addons || []).find(a => a.id === id)?.price || 0), 0); }
 export function pkgPrice(pkg, isSocio) { return isSocio && Number(pkg.socioPrice) > 0 ? Number(pkg.socioPrice) : Number(pkg.price || 0); }
 
@@ -77,18 +94,24 @@ export function newRegCode(trip) { return `${(trip.slug || 'VG').slice(0, 4).toU
 
 /* Cria a inscrição. Se o pacote está lotado, entra na lista de espera. */
 export function buildRegistration(trip, data, { isSocio = false, channel = 'Site' } = {}) {
-  const pkg = (trip.packages || []).find(p => p.id === data.packageId) || trip.packages?.[0];
+  const pkg = (trip.packages || []).find(p => p.id === data.packageId);
+  if(!pkg || pkg.active===false) throw new Error('Pacote indisponível.');
+  const cpf=String(data.cpf||'').replace(/\D/g,'');
+  if(cpf && activeRegs(trip).some(r=>String(r.cpf||'').replace(/\D/g,'')===cpf)) throw new Error('CPF já inscrito nesta viagem.');
+  if(pkgLeft(trip,pkg)<=0 && trip.allowWaitlist===false) throw new Error('Pacote lotado.');
   const full = pkg && pkgLeft(trip, pkg) <= 0;
   const amount = pkg ? pkgPrice(pkg, isSocio) + addonPrice(trip, data.addons || []) : 0;
   return {
     id: uid('reg'), code: newRegCode(trip), createdAt: new Date().toISOString(), channel,
     name: '', cpf: '', rg: '', birth: '', email: '', whatsapp: '', turma: '', gender: '', shirtSize: '', emergencyName: '', emergencyPhone: '', healthNotes: '', modalities: [],
     ...data, packageId: pkg?.id || '', addons: data.addons || [], socio: !!isSocio, amount: Math.round(amount * 100) / 100,
-    installments: Math.max(1, Number(data.installments) || 1), payments: data.payments || [], docs: data.docs || {},
+    installments: Math.min(Math.max(1,Number(trip.maxInstallments)||1), Math.max(1, Math.floor(Number(data.installments)||1))), payments: data.payments || [], docs: data.docs || {},
     status: full ? 'Lista de espera' : (data.status || 'Pendente'), committeeStatus: 'Não enviado', busId: '', seat: '', roomId: '', checkin: {}, notes: data.notes || '', history: []
   };
 }
 export function addPayment(r, { amount, method = 'Pix', date = todayIso(), note = '' }) {
+  const value=Math.round(Number(amount)*100)/100;
+  if(['Cancelada','Lista de espera'].includes(r.status) || !Number.isFinite(value) || value<=0 || value>regDue(r)) throw new Error('Pagamento inválido ou acima do saldo da inscrição.');
   (r.payments = r.payments || []).push({ id: uid('pay'), amount: Math.round(Number(amount) * 100) / 100, method, date, note });
   if (regDue(r) <= 0.009 && r.status === 'Pendente') r.status = 'Confirmada';
 }

@@ -128,12 +128,12 @@ function signupModal(api, t, pkgId) {
       if (step === 3 && (t.requiredDocs || []).some(doc => doc.required && !d.docs[doc.id]) && !f.dataset.warned) { f.dataset.warned = '1'; return toast('Faltam documentos obrigatórios. Clique em Continuar de novo para enviar depois.', 'error'); }
       if (step < 4) { step++; return draw(root); }
       const pay = f.querySelector('input[name=pay]:checked')?.value || 'Pix';
-      const r = buildRegistration(t, { ...d, card: undefined }, { isSocio: d.socio, channel: 'Site' });
+      let r; try {if(!salesOpen(t)) throw new Error('Inscrições fechadas.'); r = buildRegistration(t, { ...d, card: undefined }, { isSocio: d.socio, channel: 'Site' });}catch(err){return toast(err.message,'error');}
       delete r.card; delete r.socio; r.socio = !!d.socio;
       logReg(r, r.status === 'Lista de espera' ? 'Entrou na lista de espera pelo site' : 'Inscrição feita pelo site');
       if (r.status !== 'Lista de espera') {
         const now = Math.round(r.amount / r.installments * 100) / 100;
-        addPayment(r, { amount: now, method: pay, note: r.installments > 1 ? `Parcela 1/${r.installments}` : '' });
+        if(now>0) addPayment(r, { amount: now, method: pay, note: r.installments > 1 ? `Parcela 1/${r.installments}` : '' });
         if (r.installments > 1) r.status = 'Pendente';
         logReg(r, `Pagamento de ${fmtBRL(now)} via ${pay} (simulado)`);
         const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id; if (acc) postTx(state, { desc: `Viagem ${t.name} — ${r.name}`, category: 'Viagens', accountId: acc, amount: now, kind: 'in', origin: `trip:${t.id}` });
@@ -176,7 +176,7 @@ function bindMine(root, api) {
   root.querySelectorAll('[data-pay-next]').forEach(b => b.addEventListener('click', () => {
     const [tid, rid] = b.dataset.payNext.split(':'); const t = state.trips.find(x => x.id === tid); const r = t?.registrations.find(x => x.id === rid); const v = Number(b.dataset.amount);
     openModal('Pagar parcela', `<p>Valor: <strong>${fmtBRL(v)}</strong></p><div style="display:flex;gap:8px;"><button class="sf-btn sf-btn-primary" data-m="Pix" style="flex:1;">Pagar com Pix</button><button class="sf-btn sf-btn-outline" data-m="Cartão" style="flex:1;">Cartão</button></div><p class="sf-small" style="margin-top:8px;">Pagamento de demonstração (Mercado Pago simulado).</p>`, (m) => m.querySelectorAll('[data-m]').forEach(x => x.addEventListener('click', () => {
-      const n = (r.payments || []).length + 1; addPayment(r, { amount: v, method: x.dataset.m, note: r.installments > 1 ? `Parcela ${n}/${r.installments}` : '' }); logReg(r, `Pagamento de ${fmtBRL(v)} via ${x.dataset.m} (simulado)`);
+      const n = (r.payments || []).length + 1; try {addPayment(r, { amount: v, method: x.dataset.m, note: r.installments > 1 ? `Parcela ${n}/${r.installments}` : '' });}catch(err){return toast(err.message,'error');} logReg(r, `Pagamento de ${fmtBRL(v)} via ${x.dataset.m} (simulado)`);
       const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id; if (acc) postTx(state, { desc: `Viagem ${t.name} — ${r.name}`, category: 'Viagens', accountId: acc, amount: v, kind: 'in', origin: `trip:${t.id}` });
       saveState(state); closeModal(); toast(regDue(r) <= 0 ? 'Quitado! Inscrição confirmada ✓' : 'Parcela paga!'); render();
     })));

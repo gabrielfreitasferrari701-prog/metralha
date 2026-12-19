@@ -1,3 +1,6 @@
+import {renderEventOps} from './views-operacao.js';
+import {postTx} from './members-core.js';
+import {duplicateEvent,validateEventReservation,doorEligibility,doorHistory,transferTicket} from './events-core.js';
 /* Eventos: tipos de ingresso com lotes em ordem e virada automática, combos, pedidos com comprovante e titulares,
    portaria por ingresso, PDV em 3 passos, promoters, financeiro do evento e configurações com prévia. */
 import { visibleEvents, eventScope } from './members-core.js';
@@ -20,7 +23,7 @@ let pdvBuyer = null;
 let pdvDone = '';
 let extDone = '', extDraft = {}, extProof = '';
 
-const TABS = [['lista', 'Todos os eventos'], ['geral', 'Visão geral'], ['ingressos', 'Ingressos'], ['pedidos', 'Pedidos'], ['porta', 'Portaria'], ['pdv', 'Ponto de venda'], ['promoters', 'Promoters'], ['financeiro', 'Financeiro'], ['config', 'Configurações']];
+const TABS = [['lista', 'Todos os eventos'], ['geral', 'Visão geral'], ['ingressos', 'Ingressos'], ['pedidos', 'Pedidos'], ['porta', 'Portaria'], ['pdv', 'Ponto de venda'], ['promoters', 'Promoters'], ['financeiro', 'Financeiro'], ['operacao','Operação e pós-evento'], ['config', 'Configurações']];
 
 export function renderEventos(ctx) {
   const { state, navigate } = ctx;
@@ -28,7 +31,7 @@ export function renderEventos(ctx) {
   if (subtab === 'externa') subtab = 'pdv';
   const vis = visibleEvents(state); const ev = vis.find(e => e.id === state.activeEventId) || vis[0];
   if (!ev) subtab = 'lista';
-  const views = { lista: viewList, geral: viewOverview, ingressos: viewTickets, pedidos: viewOrders, porta: viewDoor, pdv: (c, e) => viewPdvEventos(c, e?.id), promoters: viewPromoters, financeiro: viewFinance, config: viewConfig };
+  const views = { lista: viewList, geral: viewOverview, ingressos: viewTickets, pedidos: viewOrders, porta: viewDoor, pdv: (c, e) => viewPdvEventos(c, e?.id), promoters: viewPromoters, financeiro: viewFinance, operacao:renderEventOps, config: viewConfig };
   const v = (views[subtab] || viewOverview)(ctx, ev);
   const st = ev ? eventStatus(ev) : '';
   const hero = subtab === 'lista' || !ev
@@ -65,14 +68,11 @@ function viewList(ctx) {
       root.querySelectorAll('[data-open-ev]').forEach(b => b.addEventListener('click', () => { state.activeEventId = b.dataset.openEv; persist(); navigate('eventos', 'geral'); }));
       root.querySelectorAll('[data-dup-ev]').forEach(b => b.addEventListener('click', () => {
         const src = state.events.find(e => e.id === b.dataset.dupEv);
-        const c = JSON.parse(JSON.stringify(src)); c.id = uid('ev'); c.name = src.name + ' (cópia)'; c.orders = []; c.transactions = []; c.cancelled = false; c.salesEnabled = false;
-        c.ticketTypes.forEach(t => { t.id = uid('tt'); t.lots.forEach(l => { l.id = uid('lot'); l.sold = 0; }); });
-        c.combos = []; c.promoters.forEach(p => { p.id = uid('pr'); });
-        state.events.unshift(c); persist(); toast('Evento duplicado (sem pedidos e sem combos).'); ctx.rerender();
+        const c=duplicateEvent(src);state.events.unshift(c);persist();toast('Evento duplicado com lotes e combos, sem vendas ou acessos antigos.');ctx.rerender();
       }));
       root.querySelectorAll('[data-del-ev]').forEach(b => b.addEventListener('click', () => {
         const e = state.events.find(x => x.id === b.dataset.delEv);
-        confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar evento', `Apagar "${e.name}" com todos os pedidos e ingressos? Isso não pode ser desfeito.`, () => { state.events = state.events.filter(x => x.id !== e.id); if (state.activeEventId === e.id) state.activeEventId = state.events[0]?.id; persist(); toast('Evento apagado.'); ctx.rerender(); }, 'Apagar');
+        if(e.orders?.length||e.transactions?.length){toast('Evento com histórico: use cancelar ou fechar vendas.');return;}confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar evento', `Apagar "${e.name}" com todos os pedidos e ingressos? Isso não pode ser desfeito.`, () => { state.events = state.events.filter(x => x.id !== e.id); if (state.activeEventId === e.id) state.activeEventId = state.events[0]?.id; persist(); toast('Evento apagado.'); ctx.rerender(); }, 'Apagar');
       }));
     }
   };
@@ -212,11 +212,10 @@ export function openOrderDrawer(ctx, ev, o) {
     root.querySelector('#odViewProofThumb')?.addEventListener('click', showMainProof);
     root.querySelector('#odViewProofBtn')?.addEventListener('click', showMainProof);
     root.querySelectorAll('[data-tk]').forEach(b => b.addEventListener('click', () => ticketModal(ctx, ev, o.tickets.find(t => t.id === b.dataset.tk), o)));
-    root.querySelector('#odSaveHolders').addEventListener('click', () => { o.tickets.forEach(t => { t.holder = root.querySelector(`[data-holder="${t.id}"]`).value || t.holder; t.cpf = root.querySelector(`[data-holder-cpf="${t.id}"]`).value; }); persist(); toast('Titulares salvos!'); });
+    root.querySelector('#odSaveHolders').addEventListener('click', () => { o.tickets.forEach(t => { if(t.checkedInAt||o.status!=='Aprovado')return;const name=root.querySelector(`[data-holder="${t.id}"]`).value.trim()||t.holder;const cpf=root.querySelector(`[data-holder-cpf="${t.id}"]`).value;if(name!==t.holder||cpf!==(t.cpf||''))transferTicket(ev,o,t,name,cpf,state.user.name); }); persist();toast('Titulares salvos; ingressos alterados receberam novo QR.');openOrderDrawer(ctx,ev,o); });
     root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; const rel = attachProof(state, o, await compressImage(f, 1200), { ev }); persist(); toast(rel ? 'Comprovante anexado: entrada lançada no caixa e ingresso liberado!' : 'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
     root.querySelector('#odApprove')?.addEventListener('click', () => {
-      o.status = 'Aprovado'; o.reason = '';
-      if (!o.reserved) commitOrder(ev, o);
+      if(!o.reserved){try{validateEventReservation(ev,o);commitOrder(ev,o);o.reserved=true;}catch(e){toast(e.message);return;}}o.status='Aprovado';o.reason='';
       if (o.installments?.length) {
         const i0 = o.installments[0];
         if (i0 && i0.status !== 'Pago') {
@@ -225,23 +224,23 @@ export function openOrderDrawer(ctx, ev, o) {
         }
       } else {
         o.awaitingCredit = false;
-        recordSalePayment(state, { pay: o.payment || 'Pix', amount: o.total - (o.fee || 0), desc: `Ingresso — ${ev.name} #${o.code} (${o.buyer})`, category: 'Eventos', origin: `ev:${ev.id}:${o.id}`, proof: o.proof || '' });
+        recordSalePayment(state, { pay: o.payment || 'Pix', amount: orderFinance(o).paidNet, desc: `Ingresso — ${ev.name} #${o.code} (${o.buyer})`, category: 'Eventos', origin: `ev:${ev.id}:${o.id}`, proof: o.proof || '' });
       }
       persist();
       toast(o.installments?.length ? `1ª parcela lançada no caixa e ingresso aprovado (restam ${o.installments.filter(i => i.status !== 'Pago').length} a pagar).` : 'Pagamento aprovado e lançado no Extrato!');
       closeDrawer(); rerender();
     });
     root.querySelector('#odReject')?.addEventListener('click', () => ctx.openModal('Rejeitar pedido', `<div class="form-group"><label class="form-label">Motivo (o comprador vê)</label><select class="select" id="rjSel"><option>Comprovante inválido</option><option>Valor diferente do pedido</option><option>Pagamento não identificado</option><option>Pedido duplicado</option><option value="">Outro…</option></select><input class="input" id="rjTxt" placeholder="Escreva o motivo" style="margin-top:6px;"/></div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Voltar</button><button class="btn btn-danger" id="rjOk">Rejeitar</button></div>`, (m) => m.querySelector('#rjOk').addEventListener('click', () => { if (o.reserved && o.status === 'Pendente') { commitOrder(ev, o, -1); o.reserved = false; } o.status = 'Rejeitado'; o.reason = m.querySelector('#rjTxt').value || m.querySelector('#rjSel').value || 'Rejeitado pela diretoria'; persist(); ctx.closeModal(); closeDrawer(); toast('Pedido rejeitado.'); rerender(); })));
-    root.querySelector('#odRefund')?.addEventListener('click', () => confirmDialog(ctx.openModal, ctx.closeModal, 'Estornar pedido', `Estornar ${fmtBRL(o.total)} de ${o.buyer}? Os ingressos são cancelados e o lote volta a ter vaga.`, () => { refundOrder(state, ev, o, 'Estorno solicitado'); persist(); closeDrawer(); toast('Pedido estornado (simulado).'); rerender(); }, 'Estornar'));
+    root.querySelector('#odRefund')?.addEventListener('click', () => confirmDialog(ctx.openModal, ctx.closeModal, 'Estornar pedido', `Estornar ${fmtBRL(o.total)} de ${o.buyer}? Os ingressos são cancelados e o lote volta a ter vaga.`, () => { try{refundOrder(state,ev,o,'Estorno solicitado');}catch(e){toast(e.message);return;}persist(); closeDrawer(); toast('Pedido estornado (simulado).'); rerender(); }, 'Estornar'));
   }, 480);
 }
 function refundOrder(state, ev, o, reason) {
-  commitOrder(ev, o, -1);
-  o.status = 'Estornado'; o.reason = reason;
-  if (o.total > 0) {
-    ev.transactions.unshift({ id: uid('et'), date: todayIso(), desc: `Estorno pedido #${o.code} — ${o.buyer}`, category: 'Estornos', kind: 'out', accountId: state.storeConfig?.receivingAccountId || 'acc-1', toAccountId: '', amount: o.total, attachment: '' });
-    (state.refunds = state.refunds || []).unshift({ id: uid('rf'), date: todayIso(), origin: `Evento: ${ev.name}`, ref: o.code, name: o.buyer, amount: o.total, reason, status: 'Concluído' });
-  }
+  if(o.status!=='Aprovado'||o.tickets.some(t=>t.checkedInAt))throw Error('Não estorne ingresso já utilizado.');
+  const prefix='ev:'+ev.id+':'+o.id,credits=state.transactions.filter(t=>Number(t.amount)>0&&(t.origin===prefix||t.origin?.startsWith(prefix+':p'))),amount=sum(credits,t=>Number(t.amount));
+  commitOrder(ev,o,-1);o.reserved=false;o.status='Estornado';o.reason=reason;
+  for(const tx of credits)postTx(state,{accountId:tx.accountId,amount:tx.amount,kind:'out',desc:'Estorno simulado #'+o.code,category:'Estornos',origin:'ev-refund:'+o.id+':'+tx.id});
+  (state.refunds||=[]).unshift({id:uid('rf'),date:todayIso(),origin:'Evento: '+ev.name,ref:o.code,name:o.buyer,amount,reason,status:'Concluído'});
+
 }
 
 /* ---------------- Portaria ---------------- */
@@ -308,9 +307,10 @@ function viewDoor(ctx, ev) {
   };
   const list = tickets.filter(matchList);
   const checkIn = (t) => {
+    const o=ev.orders.find(o=>o.tickets.some(x=>x.id===t.id)),err=doorEligibility(ev,o,t);if(err){toast(err);beepDoor(false);return false;}
     if (t.checkedInAt) { toast(`${t.holder} já compareceu às ${fmtDate(t.checkedInAt, true).slice(-5)}.`); beepDoor(false); return false; }
     t.checkedInAt = new Date().toISOString();
-    t.checkedBy = state.user.name;
+    t.checkedBy = state.user.name;doorHistory(ev,t,'Entrada',state.user.name);
     persist();
     beepDoor(true);
     toast(`✓ Presença confirmada e baixa realizada: ${t.holder} (${t.typeName})`);
@@ -342,7 +342,7 @@ function viewDoor(ctx, ev) {
     html: `<div class="card"><div class="card-header"><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm ${doorMode === 'lista' ? 'btn-primary' : 'btn-secondary'}" data-dmode="lista">Fila de entrada (${waiting})</button><button class="btn btn-sm ${doorMode === 'equipe' ? 'btn-primary' : 'btn-secondary'}" data-dmode="equipe">Equipe de porta (${ev.doorStaff.length})</button></div><button class="btn btn-primary btn-sm" id="drScan">📷 Ler / Validar QR Code</button></div>
     ${doorMode === 'lista' ? `<div style="padding:16px;background:var(--bg-elevated);border-radius:12px;margin-bottom:16px;"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;"><div class="kpi-value tabular">${inn} <span class="text-muted" style="font-size:15px;">compareceram de ${tickets.length} (${pct(inn, tickets.length)}%)</span></div><span class="badge badge-accent">${waiting} aguardando na fila</span></div><div class="progress-bar" style="margin-top:8px;"><div class="progress-fill green" style="width:${pct(inn, tickets.length)}%"></div></div><div class="text-dim" style="font-size:12px;margin-top:8px;">${ev.ticketTypes.map(tt => { const all = tickets.filter(x => x.t.typeId === tt.id); return `${esc(tt.name)}: ${all.filter(x => x.t.checkedInAt).length}/${all.length}`; }).join(' • ')}</div></div>
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center;"><input class="input" id="drQ" placeholder="Buscar nome, CPF ou MTR-…" value="${esc(doorSearch)}" style="max-width:280px;"/>${filterDefs.map(([id, lbl]) => `<button class="btn btn-sm ${doorFilter === id ? 'btn-primary' : 'btn-secondary'}" data-dfilter="${id}">${lbl}</button>`).join('')}</div>
-      <div class="stack-16">${list.slice(0, 200).map(({ t, o }) => {
+      <div class="stack-16">${list.map(({ t, o }) => {
         const fin = orderFinance(o);
         return `<div class="product-item" style="justify-content:space-between;flex-wrap:wrap;gap:10px;"><div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(t.holder)}</strong>${badge(t.typeName, 'neutral')}${t.courtesy ? badge('Cortesia', 'accent') : ''}${fin.hasDebt ? badge(`⚠️ ${fin.finLabel}`, fin.finTone) : ''}</div><div class="text-dim" style="font-size:12px;">${esc(t.code)}${t.cpf ? ' • CPF ' + esc(t.cpf) : ''} • pedido #${esc(o.code)} (${esc(o.buyer)})${t.checkedInAt ? ` • <strong class="text-success">compareceu às ${fmtDate(t.checkedInAt, true).slice(-5)}</strong>${t.checkedBy ? ' (' + esc(t.checkedBy) + ')' : ''}` : ''}</div></div><div style="display:flex;gap:6px;"><button class="btn btn-secondary btn-sm" data-qr="${o.id}|${t.id}">QR</button><button class="btn btn-sm ${t.checkedInAt ? 'btn-secondary' : 'btn-success'}" data-ci="${o.id}|${t.id}">${t.checkedInAt ? 'Desfazer baixa' : 'Confirmar presença ✓'}</button></div></div>`;
       }).join('') || emptyState(doorFilter === 'Aguardando' ? '🎉' : '🔎', doorFilter === 'Aguardando' && !doorSearch ? 'Fila zerada — todos já entraram!' : 'Ninguém encontrado neste filtro', doorFilter === 'Aguardando' && !doorSearch ? 'Veja quem já entrou na aba "Já compareceram".' : 'Tente outro nome, CPF ou código MTR.')}</div>` :
@@ -361,7 +361,7 @@ function viewDoor(ctx, ev) {
       const getPair = (v) => { const [oid, tid] = v.split('|'); const o = ev.orders.find(x => x.id === oid); return { o, t: o?.tickets.find(x => x.id === tid) }; };
       root.querySelectorAll('[data-ci]').forEach(b => b.addEventListener('click', () => {
         const { t } = getPair(b.dataset.ci); if (!t) return;
-        if (t.checkedInAt) { t.checkedInAt = ''; t.checkedBy = ''; persist(); toast('Baixa desfeita: voltou para a fila Aguardando.'); }
+        if(t.checkedInAt){confirmDialog(ctx.openModal,ctx.closeModal,'Desfazer entrada','Confirme a reversão de '+t.holder+'.',()=>{t.checkedInAt='';t.checkedBy='';doorHistory(ev,t,'Reversão',state.user.name);persist();rerender();},'Desfazer');return;}
         else checkIn(t);
         rerender();
       }));
@@ -398,7 +398,7 @@ function viewDoor(ctx, ev) {
             if (st.key === 'pending') { beepDoor(false); showMsg(false, `⏳ <strong>${esc(t.holder)}</strong>: pagamento ainda pendente (#${esc(o.code)}). Confirme o pagamento em Pedidos antes.`); return; }
             if (st.key === 'cancelled') { beepDoor(false); showMsg(false, `✕ <strong>${esc(t.holder)}</strong>: ingresso cancelado (${esc(o.status)}).`); return; }
             if (st.key === 'used') { beepDoor(false); showMsg(false, `✕ JÁ UTILIZADO: <strong>${esc(t.holder)}</strong> já entrou às ${fmtDate(t.checkedInAt, true).slice(-5)}${t.checkedBy ? ` (por ${esc(t.checkedBy)})` : ''}.`); return; }
-            if (doorAutoConfirm) { finalizeCheckIn(t, o); return; }
+            const block=doorEligibility(ev,o,t);if(block){showMsg(false,esc(block));return;}if (doorAutoConfirm) { finalizeCheckIn(t, o); return; }
             const fin = orderFinance(o);
             m.querySelector('#scanResult').innerHTML = `
               <div class="card" style="background:var(--bg-elevated);border:2px solid ${fin.hasDebt ? 'var(--gold)' : '#10b981'};padding:14px;">
@@ -419,7 +419,7 @@ function viewDoor(ctx, ev) {
           m.querySelector('#qrForm').addEventListener('submit', (e) => { e.preventDefault(); handle(new FormData(e.target).get('q')); e.target.reset(); });
           m.querySelector('#camOn').addEventListener('click', async () => {
             try {
-              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+              if(!('BarcodeDetector' in window)){showMsg(false,'Leitor de câmera indisponível; use o código manual.');return;}stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
               const v = m.querySelector('#qrV'); v.srcObject = stream; await v.play(); v.classList.remove('hidden'); m.querySelector('#qrR').classList.remove('hidden'); m.querySelector('#qrPh').classList.add('hidden');
               if (!('BarcodeDetector' in window)) { showMsg(false, 'Este navegador não suporta leitura direta por vídeo (Safari). Digite o código MTR, CPF ou nome abaixo.'); return; }
               const det = new window.BarcodeDetector({ formats: ['qr_code'] }); let last = '';
