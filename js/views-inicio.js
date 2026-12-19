@@ -246,8 +246,7 @@ export function renderDashboard(ctx) {
           <div class="card-header">
             <div><div class="card-title">Votação 🗳️</div><div class="card-subtitle">${poll ? `${esc(poll.audience || 'Toda a turma')} • ${pollOpen(poll) ? 'aberta' : 'encerrada'}` : 'Urna da Metralha'}</div></div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              ${poll ? `<button class="btn btn-secondary btn-xs" id="btnEditPoll">Editar</button>${pollOpen(poll) ? '<button class="btn btn-secondary btn-xs" id="btnClosePoll">Encerrar</button>' : ''}<button class="btn btn-danger btn-xs" id="btnDelPoll">Apagar</button>` : ''}
-              <button class="btn btn-ghost btn-xs" id="btnPollHistory">Histórico (${state.polls.length})</button>
+              <details class="act-menu"><summary class="btn btn-secondary btn-xs">⋯ Opções</summary><div class="act-menu-pop">${poll ? `<button type="button" class="btn btn-ghost btn-xs" id="btnEditPoll">✏️ Editar</button>${pollOpen(poll) ? '<button type="button" class="btn btn-ghost btn-xs" id="btnClosePoll">🔒 Encerrar</button>' : ''}<button type="button" class="btn btn-danger btn-xs" id="btnDelPoll">🗑️ Apagar</button>` : ''}<button type="button" class="btn btn-ghost btn-xs" id="btnPollHistory">📜 Histórico (${state.polls.length})</button></div></details>
               ${state.polls.some(pollOpen) ? '<button class="btn btn-secondary btn-xs" id="btnNewPoll" title="Encerre a votação ativa para criar outra">🔒 Criação bloqueada</button>' : '<button class="btn btn-primary btn-xs" id="btnNewPoll">+ Nova</button>'}
             </div>
           </div>

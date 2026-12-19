@@ -294,8 +294,20 @@ function renderSidebar() {
   nav.querySelectorAll('[data-route]').forEach(btn => btn.addEventListener('click', () => { navigate(btn.dataset.route); closeMobileMenu(); }));
   renderAuthBanner();
   renderNavigationTools(allowed);
+  syncAdminDock();
 }
 
+function syncAdminDock() {
+  const dock=document.getElementById('adminMobileDock'); if(!dock)return;
+  const allowed=allowedRoutes(state, sessionStorage.getItem('metralha_view_as')||'');
+  let n=1;
+  dock.querySelectorAll('[data-dock-r]').forEach(b=>{
+    const r=b.dataset.dockR; b.hidden=!allowed.has(r);if(!b.hidden)n++;
+    const active=r===currentRoute; b.classList.toggle('active',active);
+    if(active&&!b.hidden)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+  dock.style.gridTemplateColumns='repeat('+n+', minmax(0,1fr))';
+}
 function navigate(route, subtab = null) {
   const changed = route !== currentRoute || subtab !== currentSubtab;
   currentRoute = route; currentSubtab = subtab;
@@ -341,7 +353,7 @@ function render() {
   /* Abas que não cabem: mostra a ativa e um degradê indicando que dá para arrastar. */
   main.querySelectorAll('.subtabs').forEach(bar => {
     const act = bar.querySelector('.subtab-btn.active');
-    if (act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, act.offsetLeft - bar.clientWidth / 2 + act.offsetWidth / 2);
+    if (act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, bar.scrollLeft + act.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - act.offsetWidth) / 2);
     const upd = () => { bar.classList.toggle('more-right', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4); bar.classList.toggle('more-left', bar.scrollLeft > 4); };
     upd(); bar.addEventListener('scroll', upd, { passive: true });
   });
@@ -459,3 +471,106 @@ auditBaseline(state);
 render();
 initDirectorGate();
 initCloud();
+
+/* === Mobile Native UX + Offline Pill + Native Dropdown Closer + Global Error Shield (Admin) === */
+(function initAdminMobileUX() {
+  window.addEventListener('unhandledrejection', (ev) => {
+    console.warn('[Metralha Admin] Async error caught:', ev.reason);
+  });
+
+
+  if (!document.getElementById('adminMobileDock')) {
+    const dock = document.createElement('nav');
+    dock.id = 'adminMobileDock';
+    dock.className = 'admin-mobile-dock';
+    dock.setAttribute('aria-label', 'Acesso rápido mobile');
+    dock.innerHTML = `
+      <button type="button" data-dock-r="dashboard" data-dock-s=""><span class="dock-ic" aria-hidden="true">${ICONS.dashboard}</span><span>Início</span></button>
+      <button type="button" data-dock-r="maquininha" data-dock-s="cobrar"><span class="dock-ic" aria-hidden="true">${ICONS.maquininha}</span><span>PDV</span></button>
+      <button type="button" data-dock-r="eventos" data-dock-s="porta"><span class="dock-ic" aria-hidden="true">${ICONS.eventos}</span><span>Portaria</span></button>
+      <button type="button" data-dock-r="financeiro" data-dock-s="extrato"><span class="dock-ic" aria-hidden="true">${ICONS.financeiro}</span><span>Caixa</span></button>
+      <button type="button" data-dock-menu="1"><span class="dock-ic" aria-hidden="true">☰</span><span>Menu</span></button>
+    `;
+    document.body.appendChild(dock);
+    const syncDock = syncAdminDock;
+    dock.addEventListener('click', (e) => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      if (btn.dataset.dockMenu) { document.getElementById('mobileMenuBtn')?.click(); return; }
+      const r = btn.dataset.dockR, sub = btn.dataset.dockS || null;
+      if (!allowedRoutes(state, sessionStorage.getItem('metralha_view_as')||'').has(r)) return;
+      closeMobileMenu();
+      if (typeof navigate === 'function') navigate(r, sub);
+      else location.hash = sub ? `#/${r}/${sub}` : `#/${r}`;
+      syncDock();
+    });
+    window.addEventListener('hashchange', syncDock);
+    syncDock();
+  }
+
+
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.act-menu[open]').forEach(d => {
+      if (!d.contains(e.target)) d.removeAttribute('open');
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('details.act-menu[open]').forEach(d => d.removeAttribute('open'));
+  });
+
+
+  const sb = document.getElementById('sidebar');
+  if (sb && !sb.dataset.swipeBound) {
+    sb.dataset.swipeBound = '1';
+    let sx = 0, sy = 0;
+    sb.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    sb.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = Math.abs(e.changedTouches[0].clientY - sy);
+      if (dx < -55 && dy < 70 && sb.classList.contains('open')) document.getElementById('mobileMenuBtn')?.click();
+    }, { passive: true });
+  }
+
+
+  if (!document.getElementById('adminTopBtn')) {
+    const topBtn = document.createElement('button');
+    topBtn.id = 'adminTopBtn';
+    topBtn.type = 'button';
+    topBtn.className = 'smart-top-btn';
+    topBtn.setAttribute('aria-label', 'Voltar ao topo');
+    topBtn.textContent = '↑';
+    document.body.appendChild(topBtn);
+    topBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    window.addEventListener('scroll', () => { topBtn.classList.toggle('show', window.scrollY > 460); }, { passive: true });
+  }
+
+
+  if (!document.getElementById('netStatusPill')) {
+    const pill = document.createElement('div');
+    pill.id = 'netStatusPill';
+    pill.className = 'net-status-pill';
+    pill.setAttribute('role', 'status');
+    document.body.appendChild(pill);
+    let hideT = 0;
+    const showNet = (offline) => {
+      clearTimeout(hideT);
+      pill.textContent = offline ? 'Sem internet · confira se os dados foram salvos' : '🟢 Conexão restabelecida';
+      pill.classList.toggle('is-offline', offline);
+      pill.classList.add('show');
+      if (!offline) hideT = setTimeout(() => pill.classList.remove('show'), 2800);
+    };
+    window.addEventListener('offline', () => showNet(true));
+    window.addEventListener('online', () => showNet(false));
+    if (!navigator.onLine) showNet(true);
+  }
+
+
+  const markWideTables = () => {
+
+    document.querySelectorAll('.table-wrap').forEach(tw => {
+      tw.classList.toggle('is-scrollable', window.innerWidth <= 768 && tw.scrollWidth > tw.clientWidth + 8);
+    });
+  };
+  new MutationObserver(() => requestAnimationFrame(markWideTables)).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', markWideTables, { passive: true });
+  setTimeout(markWideTables, 300);
+})();

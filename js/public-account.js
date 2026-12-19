@@ -24,7 +24,7 @@ export function sessionMember(state) {
 }
 export const discountActive = (state) => { const m = sessionMember(state); return !!m && memberStatus(m) === 'Ativo'; };
 export function logout() { localStorage.removeItem(KEY); }
-export function loginAs(m) { localStorage.setItem(KEY, JSON.stringify({ memberId: m.id, at: new Date().toISOString() })); }
+export function loginAs(m) { try { localStorage.setItem(KEY, JSON.stringify({ memberId: m.id, at: new Date().toISOString() })); return true; } catch { return false; } }
 
 /* Confere identificação (carteirinha ou e-mail) + WhatsApp (últimos 8 dígitos). */
 export function tryLogin(state, ident, phone) {
@@ -33,7 +33,7 @@ export function tryLogin(state, ident, phone) {
   const m = id.includes('@') ? (state.members || []).find(x => low(x.email) === low(id)) : findMemberByCard(state, id);
   if (!m || digits(m.phone).slice(-8) !== ph.slice(-8)) return { error: 'Não encontramos um cadastro com esses dados. Confira o código e o WhatsApp informado na associação.' };
   if (m.status === 'Recusado') return { error: 'Seu pedido de associação foi recusado. Fale com a diretoria pelo WhatsApp.' };
-  loginAs(m); return { member: m };
+  if (!loginAs(m)) return { error: 'Não foi possível salvar sua sessão neste navegador. Confira o armazenamento e tente novamente.' }; return { member: m };
 }
 
 const sameBuyer = (m, o) => !!m && ((m.email && low(o.email) === low(m.email)) || (m.cpf && digits(o.cpf) && digits(o.cpf) === digits(m.cpf)) || (digits(m.phone).length >= 8 && digits(o.whatsapp || o.phone).replace(/^55(?=\d{10,11}$)/,'') === digits(m.phone).replace(/^55(?=\d{10,11}$)/,'')));

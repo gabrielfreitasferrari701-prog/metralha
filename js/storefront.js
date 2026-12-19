@@ -95,15 +95,29 @@ const cartLines = () => cart.map(it => ({ productId: it.id, option: it.option, c
 const cartReview=()=>reviewCart(state,cart,isMemberLogged);
 const cartSubtotal=()=>cartReview().subtotal;
 
+function syncStoreDock(count) {
+  const dock=document.getElementById('sfMobileDock');if(!dock)return;
+  dock.querySelectorAll('[data-md-tab]').forEach(b=>{
+    const active=b.dataset.mdTab===currentTab;b.classList.toggle('active',active);
+    if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+  const badge=dock.querySelector('#sfDockCount'),cartButton=dock.querySelector('[data-md-cart]');
+  if(!badge)return;
+  const prior=Number(badge.textContent||0);
+  badge.textContent=String(count);badge.hidden=count<=0;
+  cartButton?.setAttribute('aria-label','Sacola ('+count+' itens)');
+  if(count>prior){badge.classList.remove('pop');void badge.offsetWidth;badge.classList.add('pop');}
+}
 function updateHeaderUI() {
   document.querySelectorAll('.sf-nav-link').forEach(b => {
     b.classList.toggle('active', b.dataset.sfTab === currentTab);
   });
   const count = cart.reduce((s, it) => s + it.qty, 0);
+  syncStoreDock(count);
   document.getElementById('sfCartCount').textContent = count;
   const stripBtn = document.getElementById('stripSocioToggle');
   const me = sessionMember(state);
-  stripBtn.textContent = me ? (isMemberLogged ? `✓ Olá, ${String(me.name).split(' ')[0]} • desconto de associado ativo` : `Olá, ${String(me.name).split(' ')[0]} • associação ${memberStatus(me).toLowerCase()}`) : 'Sou associado: entrar para ativar desconto';
+  stripBtn.textContent = me ? (isMemberLogged ? `✓ Olá, ${String(me.name).split(' ')[0]} • desconto de associado ativo` : `Olá, ${String(me.name).split(' ')[0]} • associação ${memberStatus(me).toLowerCase()}`) : 'Entrar como associado';
   stripBtn.classList.toggle('active', isMemberLogged);
 document.getElementById('sfAccountLabel').textContent = me ? String(me.name).split(' ')[0] + (isMemberLogged ? ' ✓' : '') : 'Entrar';
   const pc = state.storeConfig?.primaryColor; if (pc) document.documentElement.style.setProperty('--red', pc);
@@ -199,7 +213,7 @@ function openProductModal(prodId) {
     });
   });
 }
-function saveCart() { try { localStorage.setItem('metralha_cart', JSON.stringify(cart)); } catch {} }
+function saveCart() { try { localStorage.setItem('metralha_cart', JSON.stringify(cart)); } catch { toast('Sua sacola está disponível nesta página, mas não pôde ser salva neste navegador.'); } }
 
 function openCartDrawer() {
   const backdrop = document.getElementById('sfCartBackdrop');
@@ -268,7 +282,7 @@ function openCheckoutModal() {
     <form id="sfCheckoutForm">
       <div class="sf-checkout-steps"><span class="active" data-step="1">1. Seus dados</span><span data-step="2">2. Pagamento</span></div><div class="sf-demo-notice">Ambiente de demonstração. Nenhum valor será cobrado.</div>
       <div style="background:var(--surface);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;">
-        <strong>Resumo (${cart.reduce((s, i) => s + i.qty, 0)} itens)${isMemberLogged ? ' • preço de associado' : ''}:</strong>
+        <strong>Resumo (${(() => { const n = cart.reduce((s, i) => s + i.qty, 0); return `${n} ${n === 1 ? "item" : "itens"}`; })()})${isMemberLogged ? ' • preço de associado' : ''}:</strong>
         <div style="margin-top:6px;color:var(--text-muted);">${cart.map(it => `${it.qty}x ${esc(it.name)} (${esc(it.option)}${it.color?' • '+esc(it.color):''}) — ${fmtBRL(unitPrice(state.products.find(x => x.id === it.id)) * it.qty)}`).join('<br/>')}</div>
         <div style="margin-top:8px;display:flex;justify-content:space-between;"><span>Subtotal</span><span class="tabular">${fmtBRL(subtotal)}</span></div>
         <div id="sfCpLine" style="display:${couponState.ok ? 'flex' : 'none'};justify-content:space-between;color:#15803d;"><span>Cupom</span><span class="tabular">− ${fmtBRL(couponState.discount)}</span></div>
@@ -591,9 +605,17 @@ function render() {
             <h2>${S('socio.title')}</h2>
             <p>${S('socio.sub')}</p>
           </div>
+          ${(() => {
+            const visiblePlans = state.plans.filter(pl => pl.active !== false && pl.showOnStore !== false && pl.published !== false);
+            const cats = [...new Set(visiblePlans.map(pl => pl.category || 'Associado'))];
+            return cats.length > 1 ? `<div class="sf-plan-filters" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px;">
+              <button type="button" class="sf-btn sf-btn-primary" data-plan-cat="Todos" style="padding:8px 14px;font-size:12.5px;">Todos (${visiblePlans.length})</button>
+              ${cats.map(c => `<button type="button" class="sf-btn sf-btn-outline" data-plan-cat="${esc(c)}" style="padding:8px 14px;font-size:12.5px;">${esc(c)}</button>`).join('')}
+            </div>` : '';
+          })()}
           <div class="sf-grid-3">
             ${state.plans.filter(pl => pl.active !== false && pl.showOnStore !== false && pl.published !== false).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map(pl => { const full = pl.maxMembers && state.members.filter(m => m.planId === pl.id && memberStatus(m) === 'Ativo').length >= pl.maxMembers; return `
-              <div class="sf-plan-card" id="plan-${pl.id}"${emk('plan', pl.id)}>
+              <div class="sf-plan-card" data-plan-cat-card="${esc(pl.category || 'Associado')}" id="plan-${pl.id}"${emk('plan', pl.id)}>
                 ${pl.img ? `<img src="${esc(pl.img)}" alt="${esc(pl.name)}"${fxImg({ pos: pl.imagePos, fit: pl.imageFit })} />` : ''}
                 <div class="sf-plan-body">
                   <span style="font-size:11px;font-weight:700;color:var(--red);text-transform:uppercase;">${esc(pl.category || 'Associado')}${pl.recurring ? ' • recorrente' : ''}</span>
@@ -648,7 +670,12 @@ function render() {
   main.querySelector('#sfCatSelect')?.addEventListener('change', e => { selectedCat = e.target.value; render(); });
   main.querySelector('#sfPriceSelect')?.addEventListener('change', e => { priceRange = e.target.value; render(); });
 
-  main.querySelector('#sfOpenValidate')?.addEventListener('click', () => openValidation(''));
+  main.querySelectorAll('[data-plan-cat]').forEach(btn => btn.addEventListener('click', () => {
+        const cat = btn.dataset.planCat;
+        main.querySelectorAll('[data-plan-cat]').forEach(x => { x.classList.toggle('sf-btn-primary', x === btn); x.classList.toggle('sf-btn-outline', x !== btn); });
+        main.querySelectorAll('[data-plan-cat-card]').forEach(c => { c.style.display = (cat === 'Todos' || c.dataset.planCatCard === cat) ? '' : 'none'; });
+      }));
+      main.querySelector('#sfOpenValidate')?.addEventListener('click', () => openValidation(''));
   main.querySelectorAll('[data-join-plan]').forEach(b => b.addEventListener('click', () => {
     const pl = state.plans.find(x => x.id === b.dataset.joinPlan); if (!pl) return;
     openModal(`Associação — ${pl.name}`, `
@@ -684,8 +711,8 @@ function render() {
         Object.assign(m, { planId: pl.id, plan: pl.name, requestedAt: new Date().toISOString().slice(0, 10), payMethod: fd.get('pay'), paid: true, proof, rejectReason: '' });
         const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id;
         try { postTx(state, { desc: `Associação ${pl.name} — ${m.name} (site)`, category: 'Sócios', accountId: acc, amount: pl.price, origin: 'socio:' + m.id }); } catch {}
-        if (pl.requireApproval === false) { activateMembership(state, m, pl, { by: 'site' }); loginAs(m); refreshMember(); }
-        else { loginAs(m); m.status = 'Pendente'; (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: `Pedido de associação pelo site (${pl.name})`, by: 'site' }); }
+        if (pl.requireApproval === false) { activateMembership(state, m, pl, { by: 'site' }); if(!loginAs(m)) toast('Cadastro realizado, mas não foi possível manter a sessão neste navegador.'); refreshMember(); }
+        else { if(!loginAs(m)) toast('Não foi possível manter a sessão neste navegador.'); m.status = 'Pendente'; (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: `Pedido de associação pelo site (${pl.name})`, by: 'site' }); }
         saveState(state); updateHeaderUI();
         logFormResponse(`plan-${pl.id}`, `Associação ${pl.name}`, { ...base, pagamento: fd.get('pay') });
         closeModal();
@@ -1070,3 +1097,41 @@ if (IS_PREVIEW) {
   }, true);
   parent.postMessage({ type: 'sc-ready' }, location.origin);
 } else if (!NEEDS_CLOUD_FIRST) bootCloud();
+
+/* === Mobile Native Bottom Dock + Badge Pop + Smart Scroll-to-Top + Error Shield (Site Público) === */
+(function initSfMobileUX() {
+  window.addEventListener('unhandledrejection', (ev) => {
+    console.warn('[Metralha Store] Async error caught:', ev.reason);
+  });
+  if (!document.getElementById('sfMobileDock')) {
+    const dock = document.createElement('nav');
+    dock.id = 'sfMobileDock';
+    dock.className = 'sf-mobile-dock';
+    dock.setAttribute('aria-label', 'Navegação rápida');
+    dock.innerHTML = `
+      <button type="button" data-md-tab="inicio"><span class="dock-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span><span>Início</span></button>
+      <button type="button" data-md-tab="loja"><span class="dock-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span><span>Loja</span></button>
+      <button type="button" data-md-tab="eventos"><span class="dock-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg></span><span>Eventos</span></button>
+      <button type="button" data-md-tab="associado"><span class="dock-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>Sócio</span></button>
+      <button type="button" data-md-cart="1"><span class="dock-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><em id="sfDockCount" class="dock-badge" hidden>0</em></span><span>Sacola</span></button>
+    `;
+    document.body.appendChild(dock);
+    dock.addEventListener('click', (e) => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      if (btn.dataset.mdCart) { document.getElementById('sfCartBtn')?.click(); return; }
+      if (btn.dataset.mdTab) { setTab(btn.dataset.mdTab); }
+    });
+    syncStoreDock(cart.reduce((n,i)=>n+i.qty,0));
+  }
+  if (!document.getElementById('sfTopBtn')) {
+    const topBtn = document.createElement('button');
+    topBtn.id = 'sfTopBtn';
+    topBtn.type = 'button';
+    topBtn.className = 'sf-top-btn';
+    topBtn.setAttribute('aria-label', 'Voltar ao topo');
+    topBtn.textContent = '↑';
+    document.body.appendChild(topBtn);
+    topBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    window.addEventListener('scroll', () => { topBtn.classList.toggle('show', window.scrollY > 480); }, { passive: true });
+  }
+})();

@@ -2,20 +2,88 @@
   "buildCommand": "node build.cjs",
   "outputDirectory": "public",
   "images": {
-    "sizes": [640, 1080, 1920],
+    "sizes": [
+      640,
+      1080,
+      1920
+    ],
     "remotePatterns": [
-      {"protocol":"https","hostname":"www.atleticametralha.com.br","pathname":"/wp-content/uploads/**"},
-      {"protocol":"https","hostname":"atleticametralha.com.br","pathname":"/wp-content/uploads/**"}
+      {
+        "protocol": "https",
+        "hostname": "www.atleticametralha.com.br",
+        "pathname": "/wp-content/uploads/**"
+      },
+      {
+        "protocol": "https",
+        "hostname": "atleticametralha.com.br",
+        "pathname": "/wp-content/uploads/**"
+      }
     ],
     "minimumCacheTTL": 2678400,
-    "formats": ["image/webp"]
+    "formats": [
+      "image/webp"
+    ]
   },
   "rewrites": [
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/admin/(.*)", "destination": "/admin.html" },
-    { "source": "/diretoria", "destination": "/admin.html" },
-    { "source": "/diretoria/(.*)", "destination": "/admin.html" },
-    { "source": "/loja", "destination": "/index.html" },
-    { "source": "/loja/(.*)", "destination": "/index.html" }
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/(.*)",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/diretoria",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/diretoria/(.*)",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/loja",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/(.*\\.(?:html|js|css))$",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
   ]
 }
