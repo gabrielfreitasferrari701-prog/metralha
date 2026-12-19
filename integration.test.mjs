@@ -141,5 +141,18 @@ try{
  s.finObligations.push({id:'existing',title:'Parcela',party:'Pat QA',kind:'in',amount:40,due:'2026-12-21',payments:[]});assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{...data,amount:40,due:'2026-12-21'}));ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'});assert.equal(ops.partnershipSources(s).find(x=>x.id==='c').allocated,100);assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'}));assert.throws(()=>ops.linkPartnershipCommitment(s,'purchase','p',data));assert.equal(ops.linkPartnershipCommitment(s,'purchase','p',{kind:'out',amount:80,due:'2026-12-22'}).approved,false);assert.equal(s.transactions.length,0);
  });
  for(const subtab of ['diretorias','prestacao','parcerias']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
+ test('Navegação financeira: seleção móvel preserva os 13 destinos e limita transparência',()=>{
+  const v=finance.renderFinanceiro({state:sample,subtab:'planejamento'});
+  assert(v.html.includes('id="finMobileSection"'));assert(v.html.includes('value="planejamento" selected'));
+  const options=v.html.match(/<select class="select" id="finMobileSection">([\s\S]*?)<\/select>/)[1];
+  assert.equal((options.match(/<option /g)||[]).length,13);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Saldo do orçamento"'));
+  sessionStorage.setItem('metralha_view_as','Produtos');const limited=finance.renderFinanceiro({state:sample,subtab:'planejamento'});assert(!limited.html.includes('id="finMobileSection"'));assert(limited.html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');
+ });
+ const pubAccount=await imp('public-account');
+ test('Sessão do associado: falha de armazenamento é informada',()=>{
+  const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];
+  const set=localStorage.setItem;try{localStorage.setItem=()=>{throw Error('QuotaExceededError');};assert(pubAccount.tryLogin(s,'qa@example.test','65999999999').error);assert.equal(pubAccount.getSession(),null);}finally{localStorage.setItem=set;}
+  assert.equal(pubAccount.tryLogin(s,'qa@example.test','65999999999').member.id,'m');assert.equal(pubAccount.getSession().memberId,'m');pubAccount.logout();
+ });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}
