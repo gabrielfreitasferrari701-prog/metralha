@@ -1669,3 +1669,12 @@ details.act-menu .act-menu-pop .btn {
 .ops-tools>.select{flex:1 1 120px;min-width:0}
 .ops-badges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
 @media(max-width:600px){.ops-tools>*{flex:1 1 100%!important}.ops-row>div:first-child{flex-basis:100%}.ops-badges{justify-content:flex-start}.ops-row .btn{min-height:38px}}
+
+.dir-kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.dir-task{border:1px solid var(--border-subtle);padding:12px;border-radius:10px;margin-bottom:10px;overflow-wrap:anywhere}
+.dir-task .ops-badges{justify-content:flex-start;margin-top:8px}
+.dir-task .ops-tools{margin-bottom:0}
+@media(max-width:800px){.dir-kanban{grid-template-columns:1fr}}
+
+.form-section{margin:20px 0 12px;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
+[data-form-field][hidden]{display:none!important}
