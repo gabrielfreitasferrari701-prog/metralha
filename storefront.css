@@ -924,3 +924,9 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
  .sf-modal { max-height:calc(100dvh - 16px); }
  body:has(input:focus,textarea:focus,select:focus) .sf-mobile-dock { display:none; }
 }
+
+@media(max-width:600px){
+ .sf-filter-bar{grid-template-columns:1fr!important}
+ .sf-filter-bar .sf-select{width:100%!important}
+ .sf-whatsapp-float{max-width:44px;white-space:nowrap;overflow:hidden;padding-inline:12px!important}
+}
