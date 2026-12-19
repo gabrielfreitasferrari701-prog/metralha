@@ -292,7 +292,7 @@ export function renderHistorico(ctx) {
       root.querySelector('#auDays').addEventListener('change', (e) => { histDays = e.target.value; histN = 60; rerender(); });
       root.querySelector('#auQ').addEventListener('input', (e) => { histQ = e.target.value; histN = 60; rerender(); const i = document.getElementById('auQ'); i.focus(); i.setSelectionRange(histQ.length, histQ.length); });
       root.querySelector('#auMore')?.addEventListener('click', () => { histN += 120; rerender(); });
-      root.querySelector('#auCsv').addEventListener('click', () => { downloadCsvRows(`historico-metralha-${new Date().toISOString().slice(0, 10)}.csv`, ['Data', 'Responsável', 'Categoria', 'Ação', 'Detalhe'], rows.map(a => [new Date(a.at).toLocaleString('pt-BR'), a.by, a.cat, a.action, a.text])); toast('Histórico exportado.'); });
+      root.querySelector('#auCsv').addEventListener('click', () => { downloadCsvRows(`historico-metralha-${new Date().toISOString().slice(0, 10)}.csv`, ['Data', 'Responsável', 'Categoria', 'Ação', 'Detalhe'], rows.map(a => [new Date(a.at).toLocaleString('pt-BR'), a.by, a.cat, a.action, a.text]));  });
     }
   };
 }

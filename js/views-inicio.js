@@ -524,7 +524,7 @@ export function renderAgenda(ctx) {
       root.querySelector('#addAgendaBtn').addEventListener('click', () => agendaForm(ctx, null, agCursor === today.slice(0, 7) ? today : monthFrom));
       root.querySelector('#agIcs').addEventListener('click', () => {
         const future = agendaItems(state, today, addDays(today, 365), { trainings: false }).filter(i => agCats.has(i.cat) && !(i.src === 'trip' && !i.main) && i.vis !== 'Privado (Diretoria)');
-        downloadText('agenda-metralha.ics', icsFor(future), 'text/calendar;charset=utf-8'); toast(`${future.length} compromissos exportados. Abra o arquivo para adicionar à sua agenda.`);
+        if(downloadText('agenda-metralha.ics', icsFor(future), 'text/calendar;charset=utf-8')) toast(`${future.length} compromissos exportados. Abra o arquivo para adicionar à sua agenda.`);
       });
       const openItem = (src, ref) => {
         if (src === 'agenda') {const a=state.agenda.find(a=>a.id===ref);if(a?.meetingId){closeModal();return navigate('agenda','reunioes');}return agendaForm(ctx,a);} if(src==='task'){closeModal();return navigate('agenda','tarefas');}

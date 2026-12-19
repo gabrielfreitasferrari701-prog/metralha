@@ -911,10 +911,11 @@ function openTicketPage(param) {
 /* Link de cobrança de uma parcela do Pix parcelado: ?parcela=<evento>.<pedido>.<n> */
 async function openInstallmentPage(tok) {
   const [evId, ordId, n] = String(tok).split('.');
-  const ev = (state.events || []).find(e => e.id === evId);
-  const o = ev?.orders?.find(x => x.id === ordId);
+  const shop = evId === 'shop';
+  const ev = shop ? {id:'shop',name:'Lojinha Metralha'} : (state.events || []).find(e => e.id === evId);
+  const o = shop ? (state.orders||[]).find(x=>x.id===ordId) : ev?.orders?.find(x => x.id === ordId);
   const inst = o?.installments?.find(i => i.n === Number(n));
-  if (!inst) {
+  if (!inst || ev?.cancelled || !['Aprovado','Pendente'].includes(o.status)) {
     openModal('Parcela não encontrada', '<div class="sf-card" style="text-align:center;padding:24px;"><div style="font-size:34px;">❓</div><p class="sf-small" style="margin-top:8px;">Não encontramos esta parcela. Confira se o link está completo ou chame a Atlética pelo WhatsApp.</p></div>');
     return;
   }
@@ -927,7 +928,7 @@ async function openInstallmentPage(tok) {
   }
   const fin = orderFinance(o);
   const wa = BRAND.whatsappLink || 'https://wa.me/556599646528';
-  const name = String(o.buyer || '').split(' ')[0] || 'Comprador';
+  const name = String(o.buyer || o.customer || '').split(' ')[0] || 'Comprador';
   const due = fmtDate(inst.due);
   const txid = `MTR${String(o.code || '').replace(/[^A-Z0-9]/gi, '')}P${inst.n}`;
 
@@ -976,8 +977,8 @@ async function openInstallmentPage(tok) {
           const notes = String(new FormData(e.target).get('notes') || '').trim();
           const { error } = await submitPaymentProof({
             targetKey,
-            scope: 'evento',
-            eventId: ev.id,
+            scope: shop?'link':'evento',
+            eventId: shop?null:ev.id,
             orderId: o.id,
             installmentN: inst.n,
             payerName: o.buyer,

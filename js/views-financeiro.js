@@ -1,3 +1,4 @@
+import {openReceiptReview} from './receipt-review.js';
 import {renderAging} from './views-aging.js';
 import {commitLocal} from './local-commit.js';
 import {viewCostAllocation,viewViability,viewConsolidated} from './views-finance-costs.js';
@@ -6,7 +7,7 @@ import {commitShopOrder} from './shop-core.js';
 import { fmtBRL, esc } from './store.js';
 import { uid, todayIso, parseDate, fmtDate, shortCode, copyText, sum, badge, statusBadge, kpi, filterChips, emptyState, confirmDialog, compressImage, readFileAsDataUrl, downloadCsvRows, printDocument, lineChart, barChart, donutChart, hbars, progress, toggle, waLink, openProofModal } from './ui.js';
 import { ACCOUNT_TYPES, accountType, txDate, txKind, accById, accOfTx, postTx, undoTx, monthlySeries, canSeeBalance, queueSalesRecon, parseStatement, guessCategory, round2, addMonths, daysBetween, currentMember, memberRoles, permsForRoles, allowedRoutes } from './members-core.js';
-import { installmentLink, paymentLinkUrl, recordSalePayment, pixCheckoutCardHtml, bindPixCheckoutCard } from './sales-extras.js';
+import { installmentLink, paymentLinkUrl, pixCheckoutCardHtml, bindPixCheckoutCard } from './sales-extras.js';
 import { orderFinance, commitOrder } from './events-core.js';
 import { updatePaymentProofStatus } from './supabase.js';
 
@@ -52,7 +53,7 @@ export function collectReceivables(state, today = todayIso()) {
             amount: Number(inst.amount || 0),
             due: inst.due || '',
             status: inst.status === 'Pago' ? 'Pago' : inst.status === 'Em análise' ? 'Em análise' : late ? 'Atrasado' : 'A vencer',
-            proof: inst.proof || '',
+            proof: inst.proof || (inst.n===1?o.proof||'':''),
             paidAt: inst.paidAt || '',
             link: installmentLink(ev, o, inst.n),
             ev, o, inst
@@ -76,9 +77,9 @@ export function collectReceivables(state, today = todayIso()) {
           amount: Number(inst.amount || 0),
           due: inst.due || '',
           status: inst.status === 'Pago' ? 'Pago' : inst.status === 'Em análise' ? 'Em análise' : late ? 'Atrasado' : 'A vencer',
-          proof: inst.proof || '',
+          proof: inst.proof || (inst.n===1?o.proof||'':''),
           paidAt: inst.paidAt || '',
-          link: paymentLinkUrl(o.code),
+          link: location.origin+'/?parcela=shop.'+encodeURIComponent(o.id)+'.'+inst.n,
           o, inst
         });
       }
@@ -283,7 +284,7 @@ function viewLedger(ctx) {
         if(!writable||!chosenTx.size)return;
         openModal('Editar lançamentos selecionados',`<form id="bulkTx"><p class="text-muted">${chosenTx.size} lançamento(s). Valores e saldos não serão alterados.</p><div class="form-group"><label class="form-label">Categoria</label><select class="select" name="cat"><option value="">Manter atual</option>${catOpts(state)}</select></div><div class="form-group"><label class="form-label">Centro de custos</label><select class="select" name="center"><option value="">Manter atual</option>${centerOpts(state,'')}</select></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Aplicar à seleção</button></div></form>`,m=>m.querySelector('#bulkTx').addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(e.target);for(const t of list.filter(t=>chosenTx.has(t.id))){if(fd.get('cat')&&txKind(t)!=='transfer')t.category=fd.get('cat');if(fd.get('center'))t.center=fd.get('center');(t.history ||= []).unshift({at:new Date().toISOString(),by:state.user?.name||'Diretoria',text:'Classificação em lote'});}chosenTx.clear();persist();closeModal();rerender();toast('Classificação atualizada.');}));
       });
-      root.querySelectorAll('[data-info-tx]').forEach(b=>b.addEventListener('click',()=>{const t=list.find(x=>x.id===b.dataset.infoTx);if(!t)return;openModal('Detalhes do lançamento',`<p><strong>${esc(t.desc)}</strong></p><p>${fmtDate(txDate(t))} · ${fmtBRL(t.amount)}</p><p>Origem: ${esc(originLabel(t))} · ${esc(t.origin||'Manual')}</p><p>Centro de custos: ${esc(t.center||'Geral')}</p><p>Conta: ${esc(accOfTx(state,t)?.name||t.account||'—')}</p><p>${esc(t.notes||'Sem observações')}</p><h3>Histórico</h3>${(t.history||[]).slice(0,20).map(h=>`<p>${fmtDate(h.at,true)} · ${esc(h.by)} · ${esc(h.text)}</p>`).join('')||'<p class="text-dim">Nenhuma edição registrada.</p>'}`);}));
+      root.querySelectorAll('[data-info-tx]').forEach(b=>b.addEventListener('click',()=>{const t=list.find(x=>x.id===b.dataset.infoTx);if(!t)return;openModal('Detalhes do lançamento',`<p><strong>${esc(t.desc)}</strong></p><p>${fmtDate(txDate(t))} · ${fmtBRL(t.amount)}</p><p>Origem: ${esc(originLabel(t))} · ${esc(t.origin||'Manual')}</p><p>Centro de custos: ${esc(t.center||'Geral')}</p><p>Conta: ${esc(accOfTx(state,t)?.name||t.account||'—')}</p><p>${esc(t.notes||'Sem observações')}</p> ${t.receiptReview?`<h3>Conferência bancária</h3><p>Titular: <strong>${esc(t.receiptReview.expectedPayer)}</strong></p><p>Pagador efetivo: ${esc(t.receiptReview.payer)}</p><p>Referência: ${esc(t.receiptReview.ref)} · ${fmtDate(t.receiptReview.date)}</p><p>${esc(t.receiptReview.reason||'Pagador identificado')}</p><p class="text-dim">Conferido por ${esc(t.receiptReview.by)} · ${fmtDate(t.receiptReview.at,true)}</p>`:''}<h3>Histórico</h3>${(t.history||[]).slice(0,20).map(h=>`<p>${fmtDate(h.at,true)} · ${esc(h.by)} · ${esc(h.text)}</p>`).join('')||'<p class="text-dim">Nenhuma edição registrada.</p>'}`);}));
       root.querySelectorAll('[data-fk]').forEach(b => b.addEventListener('click', () => { f.kind = b.dataset.fk; rerender(); }));
       root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => ctx.navigate('financeiro', b.dataset.go)));
       root.querySelector('#fTransfer')?.addEventListener('click', () => txForm(ctx, null, 'transfer'));
@@ -292,7 +293,7 @@ function viewLedger(ctx) {
       root.querySelectorAll('[data-etx]').forEach(b => b.addEventListener('click', () => txForm(ctx, state.transactions.find(t => t.id === b.dataset.etx))));
       root.querySelectorAll('[data-dtx]').forEach(b => b.addEventListener('click', () => { const t = state.transactions.find(x => x.id === b.dataset.dtx); confirmDialog(openModal, closeModal, 'Apagar transação', `Apagar "${t.desc}"? O saldo da conta volta ao que era.`, () => { undoTx(state, t); state.transactions = state.transactions.filter(x => x.id !== t.id); persist(); toast('Transação apagada e saldo ajustado.'); rerender(); }, 'Apagar'); }));
       const exportRows = () => list.filter(t=>!chosenTx.size||chosenTx.has(t.id)).map(t => [fmtDate(txDate(t)), t.desc, txKind(t) === 'transfer' ? 'Transferência' : t.amount >= 0 ? 'Entrada' : 'Saída', accOfTx(state, t)?.name || t.account || '', t.toAccount || '', t.category, String(t.amount).replace('.', ','), t.notes || '', originLabel(t), t.center||'Geral']);
-      root.querySelector('#fCsv')?.addEventListener('click', () => { downloadCsvRows(`extrato-metralha-${todayIso()}.csv`, ['Data', 'Descrição', 'Tipo', 'Conta', 'Conta destino', 'Categoria', 'Valor', 'Observação', 'Origem', 'Centro de custos'], exportRows()); toast('CSV exportado.'); });
+      root.querySelector('#fCsv')?.addEventListener('click', () => { downloadCsvRows(`extrato-metralha-${todayIso()}.csv`, ['Data', 'Descrição', 'Tipo', 'Conta', 'Conta destino', 'Categoria', 'Valor', 'Observação', 'Origem', 'Centro de custos'], exportRows());  });
       root.querySelector('#fPdf')?.addEventListener('click', () => printDocument('Extrato — Atlética Metralha', `<h1>Extrato financeiro</h1><p>Atlética Metralha • A.A.A.P.H.K. • ${fmtDate(from === '0000-01-01' ? '' : from)} a ${fmtDate(to === '9999-12-31' ? todayIso() : to)}</p><p>Entradas ${fmtBRL(inSum)} • Saídas ${fmtBRL(outSum)} • Resultado ${fmtBRL(inSum - outSum)} • ${canSeeBalance(state) ? 'Saldo atual ' + fmtBRL(bal) : ''}</p><table><thead><tr><th>Data</th><th>Descrição</th><th>Conta</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>${list.map(t => `<tr><td>${fmtDate(txDate(t))}</td><td>${esc(t.desc)}</td><td>${esc(accOfTx(state, t)?.name || '')}</td><td>${esc(t.category)}</td><td style="text-align:right">${fmtBRL(t.amount)}</td></tr>`).join('')}</tbody></table>`));
     }
   };
@@ -426,7 +427,7 @@ function viewReceivables(ctx) {
           <td data-label="Ações"><div class="pill-btns" style="justify-content:flex-end;flex-wrap:wrap;">
             ${it.status === 'Pago'
               ? (it.proof ? `<button type="button" class="btn btn-ghost btn-xs" data-rcv-view="${esc(it.key)}">📎 Ver</button>` : '<span class="text-dim" style="font-size:11.5px;">Quitado</span>')
-              : `${it.status === 'Em análise' ? `<button type="button" class="btn btn-success btn-xs" data-rcv-ok="${esc(it.key)}">✔ Aprovar</button><button type="button" class="btn btn-danger btn-xs" data-rcv-no="${esc(it.key)}" title="Recusar comprovante">✕</button>` : `<button type="button" class="btn btn-ghost btn-xs" data-rcv-copy="${esc(it.link)}" title="Copiar link de pagamento com QR Pix">🔗 Link</button><a class="btn btn-secondary btn-xs" target="_blank" rel="noopener" href="${waLink(it.phone, `Oi ${String(it.payer).split(' ')[0]}! 🦁 Segue o link de demonstração da Atlética Metralha referente a ${it.title} (${fmtBRL(it.amount)}, vencimento ${fmtDate(it.due)}):\n${it.link}`)}" style="text-decoration:none;">📲 Cobrar</a><button type="button" class="btn btn-success btn-xs" data-rcv-ok="${esc(it.key)}">✔ Baixa</button>`}
+              : `${it.status === 'Em análise' ? `<button type="button" class="btn btn-success btn-xs" data-rcv-ok="${esc(it.key)}">Conferir</button><button type="button" class="btn btn-danger btn-xs" data-rcv-no="${esc(it.key)}" title="Recusar comprovante">✕</button>` : `<button type="button" class="btn btn-ghost btn-xs" data-rcv-copy="${esc(it.link)}" title="Copiar link de pagamento com QR Pix">🔗 Link</button><a class="btn btn-secondary btn-xs" target="_blank" rel="noopener" href="${waLink(it.phone, `Oi ${String(it.payer).split(' ')[0]}! 🦁 Segue o link de demonstração da Atlética Metralha referente a ${it.title} (${fmtBRL(it.amount)}, vencimento ${fmtDate(it.due)}):\n${it.link}`)}" style="text-decoration:none;">📲 Cobrar</a><button type="button" class="btn btn-success btn-xs" data-rcv-ok="${esc(it.key)}">Conferir baixa</button>`}
                  ${it.kind === 'pay_link' ? `<button type="button" class="btn btn-ghost btn-xs" data-rcv-edit="${esc(it.lk.id)}" title="Editar link">✏️</button><button type="button" class="btn btn-ghost btn-xs" data-rcv-del="${esc(it.lk.id)}" title="Apagar link">🗑</button>` : ''}`}
           </div></td>
         </tr>`).join('')}
@@ -469,47 +470,16 @@ function viewReceivables(ctx) {
         persist(); toast('Comprovante recusado. Cobrança voltou para Em aberto.'); rerender();
       }));
       root.querySelectorAll('[data-rcv-ok]').forEach(b => b.addEventListener('click', () => {
-        const it = all.find(x => x.key === b.dataset.rcvOk); if (!it) return;
-        const doApprove = (proofData = '') => {
-          if(it.lk ? !['Pendente','Em análise'].includes(it.lk.status) : !['Pendente','Aprovado'].includes(it.o?.status)||it.inst?.status==='Pago'||it.ev?.cancelled){toast('Cobrança indisponível ou já liquidada.');return;}
-          if(it.o?.status==='Pendente'&&it.inst?.n!==1){toast('Confirme a entrada antes das demais parcelas.');return;}
-          if(!Number.isFinite(it.amount)||it.amount<=0||!state.accounts?.length){toast('Revise o valor e a conta de recebimento.');return;}
-          if (it.kind === 'event_inst') {
-            if(it.o.status==='Pendente'&&!it.o.reserved){try{commitOrder(it.ev,it.o);}catch(err){toast(err.message);return;}}
-            if (proofData) it.inst.proof = proofData;
-            it.inst.status = 'Pago'; it.inst.paidAt = new Date().toISOString();
-            recordSalePayment(state, { pay: 'Pix', amount: it.inst.amount, desc: `Parcela ${it.inst.n}/${it.o.installments.length} — ${it.ev.name} #${it.o.code} (${it.o.buyer})`, category: 'Eventos', origin: `ev:${it.ev.id}:${it.o.id}:p${it.inst.n}`, proof: it.inst.proof || '' });
-            if (it.inst.n === 1 && it.o.status === 'Pendente') { it.o.status = 'Aprovado'; it.o.reason = ''; it.o.proof ||= it.inst.proof || ''; }
-            if (it.inst.proofId) updatePaymentProofStatus(it.inst.proofId, 'Aprovado');
-          } else if (it.kind === 'shop_inst') {
-            if(it.inst.n===1&&it.o.status==='Pendente'){try{commitShopOrder(state,it.o,1);}catch(err){toast(err.message);return;}}
-            if (proofData) it.inst.proof = proofData;
-            it.inst.status = 'Pago'; it.inst.paidAt = new Date().toISOString();
-            const nm = it.o.buyer || it.o.customer || 'Cliente';
-            recordSalePayment(state, { pay: 'Pix', amount: it.inst.amount, desc: `Parcela ${it.inst.n}/${it.o.installments.length} — Lojinha #${it.o.code} (${nm})`, category: 'Vendas Lojinha', origin: `shop:${it.o.id}:p${it.inst.n}`, proof: it.inst.proof || '' });
-            if (it.inst.n === 1 && it.o.status === 'Pendente') { it.o.status = 'Aprovado'; it.o.reason = ''; it.o.proof ||= it.inst.proof || ''; }
-            if (it.inst.proofId) updatePaymentProofStatus(it.inst.proofId, 'Aprovado');
-          } else if (it.lk) {
-            if (proofData) it.lk.proof = proofData;
-            it.lk.status = 'Pago'; it.lk.paidAt = new Date().toISOString();
-            recordSalePayment(state, { pay: 'Pix', amount: it.lk.amount, desc: `Link Pix #${it.lk.code} — ${it.lk.title}${it.lk.payerName ? ` (${it.lk.payerName})` : ''}`, category: it.lk.category || 'Outras receitas', origin: `link:${it.lk.code}`, proof: it.lk.proof || '' });
-            if (it.lk.proofId) updatePaymentProofStatus(it.lk.proofId, 'Aprovado');
-          }
-          persist(); closeModal(); toast(`Baixa confirmada: ${fmtBRL(it.amount)} creditado no Caixa e lançado no Extrato!`); rerender();
-        };
-        if (it.proof) {
-          const isPdf = /^data:application\/pdf/i.test(it.proof) || /\.pdf(\?|$)/i.test(it.proof);
-          openModal(`Confirmar recebimento — ${fmtBRL(it.amount)}`, `<p class="text-muted" style="font-size:13px;margin-bottom:10px;"><strong>${esc(it.payer)}</strong> • ${esc(it.title)}</p><div style="background:#0a0f1f;border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center;margin-bottom:12px;">${isPdf ? `<div style="padding:18px;color:#cbd5e1;">📄 Arquivo PDF anexado</div>` : `<img src="${esc(it.proof)}" alt="Comprovante" style="max-height:320px;max-width:100%;border-radius:10px;object-fit:contain;background:#fff;"/>`}</div><div class="modal-footer" style="justify-content:space-between;"><button type="button" class="btn btn-ghost btn-sm" id="btnExpandProof">🔍 Ampliar / Baixar</button><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button type="button" class="btn btn-success" id="btnConfirmProofNow">✔ Confirmar no Caixa e Extrato</button></div></div>`, (m) => {
-            m.querySelector('#btnExpandProof')?.addEventListener('click', () => openProofModal(openModal, it.proof, { title: `Comprovante — ${it.title}`, subtitle: `${it.payer} • ${fmtBRL(it.amount)}` }));
-            m.querySelector('#btnConfirmProofNow')?.addEventListener('click', () => doApprove());
-          }, true);
-        } else {
-          openModal(`Dar baixa em ${esc(it.title)}`, `<form id="manualRcvForm"><p class="text-muted" style="font-size:13px;margin-bottom:10px;">Pagador: <strong>${esc(it.payer)}</strong> • Valor: <strong>${fmtBRL(it.amount)}</strong></p><div class="form-group"><label class="form-label">Anexar comprovante (opcional)</label><input class="input" type="file" id="rcvProofIn" accept="image/*,application/pdf"/></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-success">✔ Confirmar recebimento e lançar no Extrato</button></div></form>`, (m) => {
-            let pr = '';
-            m.querySelector('#rcvProofIn')?.addEventListener('change', async (evIn) => { const fl = evIn.target.files[0]; if (fl) pr = fl.type.startsWith('image/') ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl); });
-            m.querySelector('#manualRcvForm').addEventListener('submit', (e) => { e.preventDefault(); doApprove(pr); });
-          });
-        }
+        const it = all.find(x => x.key === b.dataset.rcvOk); if(!it)return;
+        const target=it.inst||it.lk;
+        const origin=it.ev?`ev:${it.ev.id}:${it.o.id}:p${it.inst.n}`:it.o?`shop:${it.o.id}:p${it.inst.n}`:'link:'+it.lk.code;
+        const category=it.ev?'Eventos':it.o?'Vendas Lojinha':it.lk.category||'Outras receitas';
+        openReceiptReview(ctx,{origin,payer:it.payer,amount:it.amount,proof:it.proof,desc:it.title+' #'+it.code+' — '+it.payer,category},proof=>{
+          if(it.lk?!['Pendente','Em análise'].includes(it.lk.status):!['Pendente','Aprovado'].includes(it.o?.status)||it.inst?.status==='Pago'||it.ev?.cancelled)throw Error('Cobrança indisponível ou já liquidada.');
+          if(it.o?.status==='Pendente'&&it.inst?.n!==1)throw Error('Confirme a entrada antes das demais parcelas.');
+          if(it.o?.status==='Pendente'){if(it.ev)commitOrder(it.ev,it.o);else commitShopOrder(state,it.o,1);it.o.status='Aprovado';it.o.reason='';it.o.proof ||= proof;}
+          target.proof=proof;target.status='Pago';target.paidAt=new Date().toISOString();
+        },async()=>{if(target.proofId){const {error}=await updatePaymentProofStatus(target.proofId,'Aprovado');if(error)toast('Baixa local salva, mas a sincronização do comprovante falhou.');}rerender();});
       }));
     }
   };
@@ -647,7 +617,7 @@ function viewReports(ctx) {
     <div class="grid-2"><div class="card"><div class="card-header"><div class="card-title">Insights</div></div><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;">${insights.map(i => `<li>${i}</li>`).join('')}</ul></div><div class="card"><div class="card-header"><div class="card-title">Resultado por evento</div><div class="card-subtitle">Histórico completo de cada evento, receitas líquidas registradas menos despesas.</div></div>${resultList(evRes)}</div></div><div class="card" style="margin-top:14px;"><div class="card-title">Resultado por centro de custos · período selecionado</div>${resultList(centerResults)}</div><div class="card" style="margin-top:14px;"><div class="card-header"><div><div class="card-title">Produtos · volume e margem bruta</div><div class="card-subtitle">Pedidos aprovados no período. Margem só aparece quando há preço de venda e custo unitário registrados; não inclui despesas indiretas.</div></div></div>${productTable.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Unidades</th><th>Margem bruta estimada</th></tr></thead><tbody>${productTable.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${p.complete?fmtBRL(p.rev-p.cost):'Dados de custo/preço ausentes'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="text-dim">Nenhum pedido com itens detalhados no período.</p>'}</div>`,
     bind(root) {
       root.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { repMonths = +b.dataset.rm; ctx.rerender(); }));
-      root.querySelector('#repCsv')?.addEventListener('click', () => { downloadCsvRows('relatorio-financeiro-metralha.csv', ['Mês', 'Receitas', 'Despesas', 'Resultado', ...(canSeeBalance(state)?['Patrimônio']:[])], s.map(m => [m.key, m.revenue, m.expense, m.net, ...(canSeeBalance(state)?[m.equity]:[])].map(v => String(v).replace('.', ',')))); toast('CSV exportado.'); });
+      root.querySelector('#repCsv')?.addEventListener('click', () => { downloadCsvRows('relatorio-financeiro-metralha.csv', ['Mês', 'Receitas', 'Despesas', 'Resultado', ...(canSeeBalance(state)?['Patrimônio']:[])], s.map(m => [m.key, m.revenue, m.expense, m.net, ...(canSeeBalance(state)?[m.equity]:[])].map(v => String(v).replace('.', ','))));  });
       root.querySelector('#repPdf')?.addEventListener('click', () => printDocument('Relatório financeiro — Metralha', `<h1>Relatório financeiro</h1><p>Atlética Metralha • últimos ${repMonths} meses • gerado em ${fmtDate(todayIso())}</p><p>Receitas ${fmtBRL(rev)} • Despesas ${fmtBRL(exp)} • Resultado ${fmtBRL(net)} (margem ${margin}%) • ${canSeeBalance(state) ? 'Patrimônio ' + fmtBRL(totalBal(state)) : ''}</p><h2>Por mês</h2><table><thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Resultado</th></tr></thead><tbody>${s.map(m => `<tr><td>${m.label}</td><td>${fmtBRL(m.revenue)}</td><td>${fmtBRL(m.expense)}</td><td>${fmtBRL(m.net)}</td></tr>`).join('')}</tbody></table><h2>Receitas por origem</h2><table>${revCats.map(c => `<tr><td>${esc(c.label)}</td><td>${fmtBRL(c.value)}</td></tr>`).join('')}</table><h2>Gastos por categoria</h2><table>${expCats.map(c => `<tr><td>${esc(c.label)}</td><td>${fmtBRL(c.value)}</td></tr>`).join('')}</table><h2>Insights</h2><ul>${insights.map(i => `<li>${i}</li>`).join('')}</ul>`));
     }
   };
@@ -783,7 +753,7 @@ function viewPlanning(ctx){
 
  root.querySelector('#plCenter').onclick=()=>openModal('Novo centro de custos','<form id="plc"><label class="form-label">Nome</label><input class="input" name="c" required maxlength="80"/><div class="modal-footer"><button class="btn btn-primary">Criar</button></div></form>',m=>m.querySelector('#plc').onsubmit=e=>{e.preventDefault();const c=String(new FormData(e.target).get('c')).trim();if(!c||groups.includes(c)||['__proto__','constructor','prototype'].includes(c)){toast('Centro inválido ou já cadastrado.');return;}(state.finCenters||=[]).push(c);persist();closeModal();rerender();});
  root.querySelector('#plCloseDetails').onclick=()=>openModal('Conferência do mês — '+month,`<div class="grid-2">${kpi('Lançamentos',snap.count)}${kpi('Transferências',fmtBRL(snap.transfers),'Fora do resultado')}${kpi('Conciliações pendentes',snap.pending)}${kpi('Inconsistências de conta/valor',snap.exceptions)}</div>${close?'<p>Versão '+(close.version||1)+' · '+fmtDate(close.at,true)+'</p>':''}${close&&!close.entries?'<p class="text-warning">Fechamento legado: registre nova versão para comparar por lançamento.</p>':''}${close?.entries?`<h3>Alterações desde o fechamento</h3><p>${comparison.added.length} incluídos · ${comparison.removed.length} removidos · ${comparison.edited.length} editados</p>${[...comparison.added.map(t=>['Incluído',t]),...comparison.removed.map(t=>['Removido',t]),...comparison.edited.map(t=>['Editado',t])].map(([l,t])=>`<p>${l} · ${esc(t.desc)} · ${fmtBRL(t.cents/100)}</p>`).join('')}`:''}${close?.previous?.length?'<h3>Versões anteriores</h3>'+close.previous.map(v=>`<p>V${v.version} · ${fmtDate(v.at,true)} · ${esc(v.by)} · ${esc(v.note||'')}</p>`).join(''):''}`);
- root.querySelector('#plCloseCsv').onclick=()=>{const data=close?.entries?close:snap;downloadCsvRows('fechamento-'+month+(close?.entries?'-v'+close.version:'-atual')+'.csv',['Data','Descrição','Tipo','Valor','Conta ID','Destino ID','Categoria','Centro','Origem'],data.entries.map(t=>[t.date,t.desc,t.kind,t.cents/100,t.accountId,t.toAccountId,t.category,t.center,t.origin]));toast(close?.entries?'Versão registrada exportada.':'Extrato mensal atual exportado.');};
+ root.querySelector('#plCloseCsv').onclick=()=>{const data=close?.entries?close:snap;downloadCsvRows('fechamento-'+month+(close?.entries?'-v'+close.version:'-atual')+'.csv',['Data','Descrição','Tipo','Valor','Conta ID','Destino ID','Categoria','Centro','Origem'],data.entries.map(t=>[t.date,t.desc,t.kind,t.cents/100,t.accountId,t.toAccountId,t.category,t.center,t.origin]));};
  root.querySelector('#plClose').onclick=()=>openModal('Registrar fechamento',`<form id="closeMonthForm"><p>${snap.count} lançamentos · ${snap.pending} conciliações pendentes · ${snap.exceptions} inconsistências indicativas.</p><p class="text-muted">Cria uma versão de conferência, sem bloquear o mês ou movimentar caixa.</p><label class="form-label">Observação ${snap.pending||snap.exceptions?'*':'(opcional)'}</label><textarea class="textarea" name="note" ${snap.pending||snap.exceptions?'required':''}></textarea><div class="modal-footer"><button class="btn btn-secondary" type="button" data-close-modal>Cancelar</button><button class="btn btn-primary">Registrar versão</button></div></form>`,m=>m.querySelector('#closeMonthForm').onsubmit=e=>{e.preventDefault();const note=String(new FormData(e.target).get('note')||'').trim();if((snap.pending||snap.exceptions)&&!note){toast('Informe a observação sobre as pendências.');return;}saveMonthClosing(state,month,note);persist();closeModal();rerender();toast('Fechamento registrado.');});
  root.querySelector('#plCsv').onclick=()=>downloadCsvRows('orcamento-'+month+'.csv',['Centro','Orçamento','Entradas','Saídas','A pagar','Disponível após compromissos'],rows.map(r=>[r.center,r.budget??'',r.income,r.expense,r.payable,r.available??'']));
  root.querySelector('#plPdf').onclick=()=>printDocument('Orçamento — Metralha',`<h1>Orçamento e fechamento · ${esc(month)}</h1><p>Receitas ${fmtBRL(rev)} · Despesas ${fmtBRL(exp)}. Disponível após compromissos em centros com orçamento.</p><table><thead><tr><th>Centro</th><th>Orçamento</th><th>Entradas</th><th>Saídas</th><th>A pagar</th><th>Disponível</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.center)}</td><td>${val(r.budget)}</td><td>${fmtBRL(r.income)}</td><td>${fmtBRL(r.expense)}</td><td>${fmtBRL(r.payable)}</td><td>${bold(r.available)}</td></tr>`).join('')}</tbody></table>`);
@@ -817,7 +787,7 @@ function viewTransparency(ctx){
  return {html:`<div class="card" style="margin-bottom:14px;"><div class="card-header fin-flex"><div><div class="card-title">Prestação de contas mensal</div><div class="card-subtitle">Relatório interno agregado, sem saldos bancários, descrições de lançamentos, comprovantes ou dados de associados.</div></div>${monthInput('transMonth','Mês da prestação de contas',month)}</div><div class="fin-flex">${filterChips([{id:'current',label:'Extrato atual'},...(report.hasClosing?[{id:'closed',label:'Fechamento registrado'}]:[])],report.source,'data-trans-source')}<div class="pill-btns"><button class="btn btn-secondary btn-sm" id="transCsv">Exportar CSV</button><button class="btn btn-primary btn-sm" id="transPdf">Imprimir / PDF</button></div></div><p class="text-dim">${esc(source)}${report.source==='current'&&report.changed?' · Houve alterações após o fechamento':''}</p><div class="grid-3">${kpi('Receitas',fmtBRL(report.income),'Entradas lançadas','success')}${kpi('Despesas',fmtBRL(report.expense),'Saídas lançadas','danger')}${kpi('Resultado',fmtBRL(report.net),report.count+' lançamentos, sem transferências',report.net>=0?'success':'danger')}</div></div><div class="stack-16">${table('Receitas e despesas por categoria',report.categories)}${table('Resultado por diretoria / centro',report.centers)}</div><p class="text-dim" style="margin-top:14px;">Prestação demonstrativa baseada exclusivamente no extrato. Não publica informações no site público nem certifica os dados contábeis.</p>`,bind(root){
   root.querySelector('#transMonth').onchange=e=>{if(e.target.value){transparencyMonth=e.target.value;rerender();}};
   root.querySelectorAll('[data-trans-source]').forEach(b=>b.onclick=()=>{transparencySource=b.dataset.transSource;rerender();});
-  root.querySelector('#transCsv').onclick=()=>{downloadCsvRows('prestacao-de-contas-'+month+'-'+report.source+'.csv',['Mês','Fonte','Agrupamento','Nome','Receitas','Despesas','Resultado'],[[month,source,'Total','Total',report.income,report.expense,report.net],...report.categories.map(r=>[month,source,'Categoria',r.name,r.income,r.expense,r.net]),...report.centers.map(r=>[month,source,'Centro',r.name,r.income,r.expense,r.net])]);toast('Relatório agregado exportado.');};
+  root.querySelector('#transCsv').onclick=()=>{downloadCsvRows('prestacao-de-contas-'+month+'-'+report.source+'.csv',['Mês','Fonte','Agrupamento','Nome','Receitas','Despesas','Resultado'],[[month,source,'Total','Total',report.income,report.expense,report.net],...report.categories.map(r=>[month,source,'Categoria',r.name,r.income,r.expense,r.net]),...report.centers.map(r=>[month,source,'Centro',r.name,r.income,r.expense,r.net])]);};
   root.querySelector('#transPdf').onclick=()=>printDocument('Prestação de contas '+month,intro+table('Categorias',report.categories)+table('Centros de custos',report.centers));
  }};
 }

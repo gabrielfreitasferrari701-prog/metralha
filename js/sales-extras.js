@@ -1,3 +1,4 @@
+import {openReceiptReview} from './receipt-review.js';
 /* Venda presencial, externa, motor Pix EMV BRCode oficial do Banco Central, links de cobrança e controle bancário de parcelas.
    Usado pelo PDV, Venda externa, Pedidos, Gestão Financeira e página pública (?parcela= / ?pagar=). */
 import { esc, fmtBRL, renderQrSvg } from './store.js';
@@ -307,26 +308,13 @@ export function installmentsHtml(ev, o) {
 export function bindInstallments(root, ctx, ev, o, reopen) {
   const { state, persist, toast } = ctx;
   const approveInst = (inst, proofData = '') => {
-    if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago'){toast('Parcela já paga ou pedido indisponível.');return false;}
-    if(o.status==='Pendente'&&inst.n!==1){toast('Confirme a entrada antes das demais parcelas.');return false;}
-    if(o.status==='Pendente'&&!o.reserved){try{commitOrder(ev,o);}catch(e){toast(e.message);return false;}}
-    if (proofData) inst.proof = proofData;
-    inst.status = 'Pago';
-    inst.paidAt = new Date().toISOString();
-    recordSalePayment(state, {
-      pay: 'Pix',
-      amount: inst.amount,
-      desc: `Parcela ${inst.n}/${o.installments.length} — ${ev.name} #${o.code} (${o.buyer})`,
-      category: 'Eventos',
-      origin: `ev:${ev.id}:${o.id}:p${inst.n}`,
-      proof: inst.proof || ''
-    });
-    if (inst.n === 1) {
-      o.proof ||= inst.proof || '';
-      if (o.status === 'Pendente') { o.status = 'Aprovado'; o.reason = ''; }
-    }
-    if (inst.proofId) updatePaymentProofStatus(inst.proofId, 'Aprovado');
-    return true;
+    openReceiptReview(ctx,{origin:'ev:'+ev.id+':'+o.id+':p'+inst.n,payer:o.buyer,amount:inst.amount,proof:proofData||inst.proof||'',desc:ev.name+' #'+o.code+' — parcela '+inst.n,category:'Eventos'},proof=>{
+      if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago')throw Error('Parcela já paga ou pedido indisponível.');
+      if(o.status==='Pendente'&&inst.n!==1)throw Error('Confirme a entrada antes das demais parcelas.');
+      if(o.status==='Pendente')commitOrder(ev,o);
+      inst.proof=proof;inst.status='Pago';inst.paidAt=new Date().toISOString();
+      if(inst.n===1){o.proof ||= proof;if(o.status==='Pendente'){o.status='Aprovado';o.reason='';}}
+    },async()=>{if(inst.proofId){const {error}=await updatePaymentProofStatus(inst.proofId,'Aprovado');if(error)toast('Baixa salva, mas não sincronizada.');}reopen();});
   };
 
   root.querySelectorAll('[data-inst]').forEach(row => {
@@ -347,10 +335,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
       window.open(waLink(o.phone || '', msg), '_blank');
     });
     row.querySelector('[data-se-iapprove]')?.addEventListener('click', () => {
-      if(!approveInst(inst))return;
-      persist();
-      toast(`Parcela ${inst.n}/${o.installments.length} aprovada e lançada no Extrato!`);
-      reopen();
+      approveInst(inst);
     });
     row.querySelector('[data-se-ireject]')?.addEventListener('click', () => {
       if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago')return;
@@ -363,10 +348,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
     row.querySelector('[data-se-ipay]')?.addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
       const pr = /^image\//.test(f.type) ? await compressImage(f, 1200) : await readFileAsDataUrl(f);
-      if(!approveInst(inst, pr))return;
-      persist();
-      toast(`Parcela ${inst.n}/${o.installments.length} baixada e lançada no Extrato!`);
-      reopen();
+      approveInst(inst, pr);
     });
   });
 }

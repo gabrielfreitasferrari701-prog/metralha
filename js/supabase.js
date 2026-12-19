@@ -163,12 +163,23 @@ export function hydrateIncomingProofs(state, rows = []) {
           inst.proofId = row.id;
           inst.submittedAt = row.created_at;
           inst.notes = row.notes || '';
+          inst.submittedPayer = row.payer_name || '';
           changed++;
         } else if (row.status === 'Recusado' && inst.proofId === row.id && inst.status === 'Em análise') {
           inst.status = 'Pendente';
           changed++;
         }
       }
+    }
+  }
+  for(const o of state.orders||[]) {
+    if(!['Pendente','Aprovado'].includes(o.status))continue;
+    for(const inst of o.installments||[]){
+      const row=byKey.get('shop.'+o.id+'.'+inst.n);
+      if(!row||inst.status==='Pago')continue;
+      if(row.status==='Em análise'&&(inst.proofId!==row.id||inst.status!=='Em análise')){
+        Object.assign(inst,{status:'Em análise',proof:row.proof_data_url,proofName:row.proof_name||'',proofId:row.id,submittedAt:row.created_at,submittedPayer:row.payer_name||'',notes:row.notes||''});changed++;
+      }else if(row.status==='Recusado'&&inst.proofId===row.id&&inst.status==='Em análise'){inst.status='Pendente';changed++;}
     }
   }
   for (const lk of state.paymentLinks || []) {
@@ -180,7 +191,8 @@ export function hydrateIncomingProofs(state, rows = []) {
       lk.proofName = row.proof_name || '';
       lk.proofId = row.id;
       lk.submittedAt = row.created_at;
-      lk.payerName = row.payer_name || lk.payerName || '';
+      lk.submittedPayer = row.payer_name || '';
+      lk.payerName ||= row.payer_name || '';
       lk.payerWhatsapp = row.payer_whatsapp || lk.payerWhatsapp || '';
       lk.notes = row.notes || lk.notes || '';
       changed++;
