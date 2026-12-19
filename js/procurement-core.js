@@ -1,3 +1,4 @@
+import {fulfillmentRows} from './fulfillment-core.js';
 /* Fases 41–43: planejamento, custos de aquisição e recebimentos em memória. */
 import {stockRows,stockMin,unitCost,pendingDemand,hasVariantStock,variantOf,optionList,changeStock,stockLog} from './shop-core.js';
 import {todayIso} from './ui.js';
@@ -13,12 +14,13 @@ export function purchaseSummary(po){
  return {ordered,received,pending:Math.max(0,ordered-received),knownOrder:knownOrder/100,knownReceived:knownReceived/100,unknownOrder,unknownReceived};
 }
 export function reorderPlan(s){
- const incoming=new Map();
+ const incoming=new Map(),produced=new Map(),byOption=new Map();
+ for(const r of fulfillmentRows(s)){const n=Math.max(0,r.produced-r.picked),k=key(r.li.productId,r.li.option,r.li.color),o=key(r.li.productId,r.li.option);produced.set(k,(produced.get(k)||0)+n);byOption.set(o,(byOption.get(o)||0)+n);}
  for(const po of (s.purchaseOrders||[]).filter(open))for(const i of po.items||[]){
   const k=key(i.productId,i.option,i.color),r=incoming.get(k)||{draft:0,ordered:0};r[po.status==='Rascunho'?'draft':'ordered']+=Math.max(0,(Number(i.qty)||0)-(Number(i.received)||0));incoming.set(k,r);
  }
  return (s.products||[]).flatMap(p=>stockRows(p).map(v=>{
-  const made=p.stockControl===false,c=hasVariantStock(p)?v.color:undefined,demand=pendingDemand(s,p,v.option,c),r=incoming.get(key(p.id,v.option,v.color))||{draft:0,ordered:0};
+  const made=p.stockControl===false,c=hasVariantStock(p)?v.color:undefined,demand=Math.max(0,pendingDemand(s,p,v.option,c)-(made?((c===undefined?byOption.get(key(p.id,v.option)):produced.get(key(p.id,v.option,c)))||0):0)),r=incoming.get(key(p.id,v.option,v.color))||{draft:0,ordered:0};
   const need=Math.max(0,Math.ceil(demand+(made?0:stockMin(p))-(made?0:v.qty)-r.ordered-r.draft)),cost=unitCost(p);
   return {product:p.id,name:p.name,supplier:p.supplierId||'',option:v.option,color:v.color,made,available:made?null:v.qty,demand,minimum:made?0:stockMin(p),...r,need,estimate:cost===null?null:Math.round(need*cost*100)/100};
  }));
