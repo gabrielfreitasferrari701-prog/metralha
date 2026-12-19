@@ -12,6 +12,13 @@ function auto(s,t,targets){
   if(x.type==='event'&&(o.startsWith('ev:'+id+':')||(s.events||[]).find(e=>e.id===id)?.orders?.some(a=>a.id&&o.startsWith('ev-refund:'+a.id+':'))))return x.key;
   if(x.type==='trip'&&(o==='trip:'+id||o.startsWith('trip:'+id+':')))return x.key;
  }
+ // A baixa de compromisso de compra pode ser atribuída automaticamente apenas se houver um único produto.
+ if(txKind(t)==='out'&&o.startsWith('obrigacao:')){
+  const obligation=(s.finObligations||[]).find(a=>a.sourceLink?.type==='purchase'&&(a.payments||[]).some(p=>o==='obrigacao:'+a.id+':'+p.id));
+  const purchase=(s.purchaseOrders||[]).find(p=>p.id===obligation?.sourceLink?.id);
+  const productIds=[...new Set((purchase?.items||[]).map(i=>i.productId))];
+  if(productIds.length===1&&targets.some(x=>x.key==='product:'+productIds[0]))return 'product:'+productIds[0];
+ }
  const order=(s.orders||[]).find(a=>a.id&&['shop:','shop-refund:'].some(p=>o===p+a.id||o.startsWith(p+a.id+':')));
  const ids=[...new Set((order?.lineItems||[]).map(l=>l.productId))];
  return ids.length===1&&targets.some(x=>x.key==='product:'+ids[0])?'product:'+ids[0]:'';
