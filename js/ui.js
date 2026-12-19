@@ -300,3 +300,17 @@ export function openProofModal(openModal, src, { title = 'Comprovante de pagamen
     </div>
   `, null, true);
 }
+
+/* Diálogos: focus inicial, Tab contido no diálogo e retorno ao acionador. */
+export function modalA11y(root,box,close){
+ if(!root||!box)return;
+ root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');
+ const heading=box.querySelector('h3,.modal-header strong');if(heading){heading.id=root.id+'-title';root.setAttribute('aria-labelledby',heading.id);}
+ const previous=root.__modalFocus||document.activeElement;root.__modalFocus=previous;
+ const visible=()=>[...box.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length>0&&!el.closest('[hidden]'));
+ box.tabIndex=-1;if(!box.contains(document.activeElement))box.focus({preventScroll:true});
+ root.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();close();return;}if(e.key==='Tab'){const els=visible();if(!els.length){e.preventDefault();return;}const first=els[0],last=els[els.length-1],active=document.activeElement;if(e.shiftKey&&(active===first||!box.contains(active)||active===box)){e.preventDefault();last.focus();}else if(!e.shiftKey&&(active===last||active===box||!box.contains(active))){e.preventDefault();first.focus();}}};
+}
+export function releaseModalFocus(root){
+ const prev=root?.__modalFocus;if(root){delete root.__modalFocus;root.onkeydown=null;}if(prev?.isConnected)prev.focus({preventScroll:true});
+}

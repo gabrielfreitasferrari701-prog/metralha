@@ -1,3 +1,4 @@
+import {modalA11y,releaseModalFocus} from './ui.js';
 import {doorEligibility,doorHistory} from './events-core.js';
 import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
@@ -73,18 +74,19 @@ function toast(msg) {
 function closeModal() {
   const root = document.getElementById('sfModalRoot');
   root.classList.add('hidden');
-  root.innerHTML = '';
+  root.innerHTML = '';releaseModalFocus(root);
 }
 
 let modalSck = '';
 function openModal(title, html, onBind) {
   const root = document.getElementById('sfModalRoot');
+  if(!root.__modalFocus&&!root.contains(document.activeElement))root.__modalFocus=document.activeElement;
   root.innerHTML = `<div class="sf-modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><h3 style="font-family:var(--font-display);color:var(--navy);font-size:19px;">${title}</h3><button style="font-size:20px;color:#525252;" data-close-modal>✕</button></div><div>${html}</div></div>`;
   root.classList.remove('hidden');
   if (IS_PREVIEW && modalSck) root.querySelector('.sf-modal')?.setAttribute('data-sck', modalSck); modalSck = '';
   root.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeModal));
   root.onclick = (e) => { if (e.target === root) closeModal(); };
-  if (onBind) onBind(root);
+  if (onBind) onBind(root);modalA11y(root,root.querySelector('.sf-modal'),closeModal);
 }
 
 function unitPrice(p) { return priceInfo(p, isMemberLogged).final; }
@@ -1040,8 +1042,8 @@ if (IS_PREVIEW) {
   let lastSig = '';
   window.addEventListener('message', (e) => {
     const d = e.data;
-    if (e.origin !== location.origin || !d || typeof d !== 'object') return;
-    if (d.type === 'sc-set') { const sig = JSON.stringify(d); if (sig === lastSig) return; lastSig = sig; state.siteContent = d.siteContent || {}; state.siteLists = d.siteLists || undefined; ['siteNav', 'sitePages', 'siteExtra', 'siteHome'].forEach(c => { state[c] = d[c] || undefined; }); ['products', 'plans', 'sports', 'trips', 'events'].forEach(c => { if (Array.isArray(d[c])) state[c] = d[c]; }); render(); }
+    if (e.origin !== location.origin || e.source!==window.parent || !d || typeof d !== 'object') return;
+    if (d.type === 'sc-set') { const sig = JSON.stringify(d); if (sig === lastSig) return; lastSig = sig; state.siteContent = d.siteContent || {}; state.siteLists = d.siteLists || undefined; ['siteNav', 'sitePages', 'siteExtra', 'siteHome','siteCampaigns'].forEach(c => { state[c] = d[c] || undefined; }); ['products', 'plans', 'sports', 'trips', 'events'].forEach(c => { if (Array.isArray(d[c])) state[c] = d[c]; }); render(); }
     if (d.type === 'sc-goto') { closeModal(); if (d.policy) openInfoModal(d.policy); else if (d.tab && d.tab !== currentTab) { openEventId = ''; openTripId = ''; openModalidade = ''; setTab(d.tab); } }
     if (d.type === 'sc-focus') flash(d.key);
     if (d.type === 'sc-scroll') window.scrollTo({ top: d.foot ? document.body.scrollHeight : 0, behavior: 'smooth' });

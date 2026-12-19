@@ -129,6 +129,6 @@ export function bindEvents(main, api) {
 
 /* Atualiza o status salvo no aparelho com o que a diretoria aprovou/rejeitou. */
 function refreshMine(state) {
-  const list = myTickets().map(t => { const ev = state.events.find(e => e.id === t.eventId); const o = ev?.orders.find(x => x.id === t.orderId); return o ? { ...t, status: o.status, holder: o.tickets.find(k => k.code === t.code)?.holder || t.holder } : t; });
+  const list = myTickets().flatMap(t => { const ev = state.events.find(e => e.id === t.eventId); const o = ev?.orders.find(x => x.id === t.orderId); const k=o?.tickets?.find(k=>k.code===t.code);return o&&k?[{...t,status:o.status,holder:k.holder}]:[]; });
   saveMine(list);
 }

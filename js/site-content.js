@@ -1,3 +1,4 @@
+import {activeCampaign} from './site-revision.js';
 /* Textos editáveis do site público ("Meu Site"). Cada campo tem um padrão (o texto que já estava no código);
    o que a diretoria escrever no painel fica em state.siteContent[chave] e vence o padrão. Vazio = volta ao padrão. */
 import { ABOUT, POLICIES, BATERIA, DIRETORIA_IMAGES } from './content.js';
@@ -97,8 +98,8 @@ export function applySiteContent(state) {
   const $ = (s) => document.querySelector(s);
   const strip = $('.top-strip');
   if (strip) {
-    strip.style.display = sc(state, 'strip.on') ? '' : 'none';
-    const span = strip.querySelector(':scope > span'); if (span) span.innerHTML = richLine(sc(state, 'strip.text'));
+    const campaign=activeCampaign(state);strip.style.display = campaign||sc(state, 'strip.on') ? '' : 'none';
+    const span = strip.querySelector(':scope > span'); if (span) span.innerHTML = richLine(campaign?.text||sc(state, 'strip.text'));
     const b = $('#stripSocioToggle'); if (b) b.textContent = sc(state, 'strip.btn');
   }
   const logo = sc(state, 'brand.logo');

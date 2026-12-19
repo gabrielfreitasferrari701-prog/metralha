@@ -7,8 +7,8 @@ import { esc, fmtBRL, renderQrSvg, saveState } from './store.js';
 import { memberStatus, findMemberByCard, perksList, planLabel } from './members-core.js';
 import { myTickets } from './public-events.js';
 import { myTripRegs } from './public-trips.js';
-import { regDue, regPaid, tripDateLabel } from './trips-core.js';
-import { eventDateLabel } from './events-core.js';
+import { regDue, regPaid, tripDateLabel, docStatus } from './trips-core.js';
+import { eventDateLabel, orderFinance } from './events-core.js';
 
 const KEY = 'metralha_member_session';
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -36,21 +36,21 @@ export function tryLogin(state, ident, phone) {
   loginAs(m); return { member: m };
 }
 
-const sameBuyer = (m, o) => !!m && ((m.email && low(o.email) === low(m.email)) || (m.cpf && digits(o.cpf) && digits(o.cpf) === digits(m.cpf)) || (digits(m.phone).length >= 8 && digits(o.whatsapp || o.phone).slice(-8) === digits(m.phone).slice(-8)));
+const sameBuyer = (m, o) => !!m && ((m.email && low(o.email) === low(m.email)) || (m.cpf && digits(o.cpf) && digits(o.cpf) === digits(m.cpf)) || (digits(m.phone).length >= 8 && digits(o.whatsapp || o.phone).replace(/^55(?=\d{10,11}$)/,'') === digits(m.phone).replace(/^55(?=\d{10,11}$)/,'')));
 
 export function myShopOrders(state, m) {
   const ids = new Set(myOrderIds());
-  return (state.orders || []).filter(o => ids.has(o.id) || sameBuyer(m, o)).sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+  return (state.orders || []).filter(o => m ? sameBuyer(m,o) : ids.has(o.id)).sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
 }
 export function myEventTickets(state, m) {
-  const seen = new Set(); const out = [];
-  for (const t of myTickets()) { seen.add(t.code); const ev = (state.events || []).find(e => e.id === t.eventId); const o = ev?.orders?.find(x => x.id === t.orderId); const tk = o?.tickets?.find(x => x.code === t.code); out.push({ ...t, status: o?.status || t.status, checkedInAt: tk?.checkedInAt || '', evStatus: ev ? eventDateLabel(ev) : t.eventDate }); }
-  if (m) for (const ev of state.events || []) for (const o of ev.orders || []) if (sameBuyer(m, o)) for (const tk of o.tickets || []) if (!seen.has(tk.code)) { seen.add(tk.code); out.push({ orderId: o.id, eventId: ev.id, eventName: ev.name, eventDate: eventDateLabel(ev), code: tk.code, holder: tk.holder, typeName: tk.typeName, lotName: tk.lotName, status: o.status, checkedInAt: tk.checkedInAt || '' }); }
+  const seen = new Set(); const out = [];const holder=(tk)=>!!m?.cpf&&digits(tk.cpf)===digits(m.cpf);const permitted=(o,tk)=>tk.transferredAt?holder(tk):sameBuyer(m,o)||holder(tk);
+  for (const t of myTickets()) { seen.add(t.code); const ev = (state.events || []).find(e => e.id === t.eventId); const o = ev?.orders?.find(x => x.id === t.orderId); const tk = o?.tickets?.find(x => x.code === t.code); if(!tk||!o||(m&&!permitted(o,tk)))continue;out.push({ ...t, status: o?.status || t.status, checkedInAt: tk?.checkedInAt || '', evStatus: ev ? eventDateLabel(ev) : t.eventDate }); }
+  if (m) for (const ev of state.events || []) for (const o of ev.orders || []) for (const tk of o.tickets || []) if (!seen.has(tk.code)&&permitted(o,tk)) { seen.add(tk.code); out.push({ orderId: o.id, eventId: ev.id, eventName: ev.name, eventDate: eventDateLabel(ev), code: tk.code, holder: tk.holder, typeName: tk.typeName, lotName: tk.lotName, status: o.status, checkedInAt: tk.checkedInAt || '' }); }
   return out;
 }
 export function myTrips(state, m) {
   const out = []; const seen = new Set();
-  for (const x of myTripRegs()) { const t = (state.trips || []).find(y => y.id === x.tripId); const r = t?.registrations?.find(y => y.id === x.regId); if (t && r && !seen.has(r.id)) { seen.add(r.id); out.push({ t, r }); } }
+  for (const x of myTripRegs()) { const t = (state.trips || []).find(y => y.id === x.tripId); const r = t?.registrations?.find(y => y.id === x.regId); if (t && r && (!m||sameBuyer(m,r)) && !seen.has(r.id)) { seen.add(r.id); out.push({ t, r }); } }
   if (m) for (const t of state.trips || []) for (const r of t.registrations || []) if (!seen.has(r.id) && sameBuyer(m, r)) { seen.add(r.id); out.push({ t, r }); }
   return out;
 }
@@ -140,14 +140,35 @@ function dataHtml(m) {
   </form>`;
 }
 
+const accRow=(title,detail,action='')=>`<div class="sf-acc-row"><div style="min-width:0;flex:1"><strong>${esc(title)}</strong><div class="sf-small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(detail)}</div></div>${action}</div>`;
+const athleteMatches=(state,m)=>(state.athletes||[]).filter(a=>sameBuyer(m,a));
+export function portalSummary(state,m){
+ const orders=myShopOrders(state,m), tickets=myEventTickets(state,m), trips=myTrips(state,m);
+ const payments=[...orders.filter(o=>['Aprovado','Pendente'].includes(o.status)&&orderBalance(o)>0).map(o=>({title:'Pedido #'+(o.code||o.id),due:orderBalance(o),tab:'compras'})),...(state.events||[]).flatMap(e=>(e.orders||[]).filter(o=>sameBuyer(m,o)&&['Aprovado','Pendente'].includes(o.status)&&orderFinance(o).remaining>0).map(o=>({title:e.name,due:orderFinance(o).remaining,url:'/?evento='+encodeURIComponent(e.id)}))),...trips.filter(({r})=>['Confirmada','Pendente'].includes(r.status)&&regDue(r)>0).map(({t,r})=>({title:t.name,due:regDue(r),url:'/?viagem='+encodeURIComponent(t.id)}))];
+ const athlete=athleteMatches(state,m),teams=(state.sports||[]).filter(t=>athlete.some(a=>a.teamIds?.includes(t.id))),today=new Date().toLocaleDateString('sv-SE');
+ const notices=(state.institution?.notices||[]).filter(n=>n.status==='Publicado'&&(!n.start||n.start<=today)&&(!n.end||n.end>=today)&&(n.audience==='Todos cadastrados'||n.audience==='Sócios ativos'&&memberStatus(m)==='Ativo'||n.audience==='Atletas'&&athlete.length)).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+ return {orders,tickets,trips,payments,teams,athlete,notices};
+}
+function portalHtml(state,m,tab){
+ const p=portalSummary(state,m);
+ const jump=(tab,label)=>`<button class="sf-btn sf-btn-outline sf-btn-sm" data-acc-tab="${tab}">${label}</button>`;
+ const payRows=p.payments.map(x=>accRow(x.title,'Saldo pendente: '+fmtBRL(x.due),x.url?`<a class="sf-btn sf-btn-outline sf-btn-sm" href="${esc(x.url)}">Abrir</a>`:jump(x.tab,'Abrir')));
+ const docs=p.trips.filter(({r})=>r.status!=='Cancelada').flatMap(({t,r})=>(t.requiredDocs||[]).map(d=>accRow(t.name+' — '+d.label,(r.docs?.[d.id]?.status||'Não enviado')+(d.required?' • obrigatório':''),`<a class="sf-btn sf-btn-outline sf-btn-sm" href="/?viagem=${encodeURIComponent(t.id)}">Ver viagem</a>`)));
+ if(tab==='pagamentos')return `<div class="sf-acc-note">Saldo registrado no ambiente de demonstração: <strong>${fmtBRL(p.payments.reduce((s,x)=>s+x.due,0))}</strong>. Nenhuma cobrança real.</div>${payRows.join('')||'<div class="sf-acc-empty">Nenhum saldo pendente.</div>'}`;
+ if(tab==='documentos')return docs.join('')||'<div class="sf-acc-empty">Nenhuma exigência documental nas suas inscrições.</div>';
+ if(tab==='treinos')return p.teams.map(t=>{const days=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],ids=p.athlete.map(a=>a.id),train=(t.trainings||[]).filter(x=>!x.cancelled&&x.attendanceRecorded!==false&&x.date<=new Date().toLocaleDateString('sv-SE')),present=train.filter(x=>x.presentIds?.some(id=>ids.includes(id))).length;return accRow(t.name,(t.schedule||[]).map(s=>days[s.weekday]+' '+s.start+'–'+(s.end||'')).join(' • ')+'\n'+(t.location||'Local a confirmar')+' • '+(train.length?present+'/'+train.length+' presenças registradas':'Sem chamadas'),`<button class="sf-btn sf-btn-outline sf-btn-sm" data-acc-tab-go="modalidades">Modalidades</button>`);}).join('')||'<div class="sf-acc-empty">Você ainda não está inscrito em uma modalidade. <button class="sf-btn sf-btn-primary sf-btn-sm" data-acc-tab-go="modalidades">Ver modalidades</button></div>';
+ if(tab==='comunicados')return p.notices.map(n=>accRow(n.name,n.text||'')).join('')||'<div class="sf-acc-empty">Nenhum comunicado disponível.</div>';
+ return `<div class="sf-portal-grid">${[['Carteirinha',memberStatus(m),'carteirinha'],['Compras',p.orders.length,'compras'],['Ingressos',p.tickets.length,'ingressos'],['Viagens',p.trips.length,'viagens'],['Pagamentos',p.payments.length+' pendência(s)','pagamentos'],['Documentos',p.trips.filter(({t,r})=>docStatus(t,r)!=='Aprovado'&&r.status!=='Cancelada').length+' viagem(ns)','documentos'],['Modalidades',p.teams.length,'treinos'],['Comunicados',p.notices.length,'comunicados']].map(([l,v,k])=>`<button class="sf-portal-tile" data-acc-tab="${k}"><span>${esc(l)}</span><strong>${esc(v)}</strong></button>`).join('')}</div>${p.notices.length?`<h4 class="sf-acc-h">Comunicados recentes</h4>${p.notices.slice(0,3).map(n=>accRow(n.name,n.text)).join('')}`:''}`;
+}
+
 /* api: { state, openModal, closeModal, toast, onChange, setTab } */
-export function openAccount(api, tab = 'carteirinha') {
+export function openAccount(api, tab = 'resumo') {
   const { state, openModal, closeModal, toast, onChange, setTab } = api;
   const m = sessionMember(state);
   if (!m) return tab==='compras'?openGuest(api,'compras'):openLogin(api);
   const nOrders = myShopOrders(state, m).length, nT = myEventTickets(state, m).length, nTr = myTrips(state, m).length;
-  const tabs = [['carteirinha', 'Carteirinha'], ['compras', `Compras${nOrders ? ` (${nOrders})` : ''}`], ['ingressos', `Ingressos${nT ? ` (${nT})` : ''}`], ['viagens', `Viagens${nTr ? ` (${nTr})` : ''}`], ['dados', 'Meus dados']];
-  const body = tab === 'compras' ? ordersHtml(state, m) : tab === 'ingressos' ? ticketsHtml(state, m) : tab === 'viagens' ? tripsHtml(state, m) : tab === 'dados' ? dataHtml(m) : cardHtml(state, m);
+  const tabs = [['resumo','Início'],['carteirinha', 'Carteirinha'], ['compras', `Compras${nOrders ? ` (${nOrders})` : ''}`], ['ingressos', `Ingressos${nT ? ` (${nT})` : ''}`], ['viagens', `Viagens${nTr ? ` (${nTr})` : ''}`], ['pagamentos','Pagamentos'],['documentos','Documentos'],['treinos','Treinos'],['comunicados','Comunicados'],['dados', 'Meus dados']];
+  const body = tab === 'compras' ? ordersHtml(state, m) : tab === 'ingressos' ? ticketsHtml(state, m) : tab === 'viagens' ? tripsHtml(state, m) : tab === 'dados' ? dataHtml(m) : tab==='carteirinha'?cardHtml(state,m):portalHtml(state,m,tab);
   openModal(`Olá, ${esc(String(m.name).split(' ')[0])} 👋`, `
     <div class="sf-acc-tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-acc-tab="${k}">${l}</button>`).join('')}</div>
     <div class="sf-acc-body">${body}</div>
@@ -160,9 +181,9 @@ export function openAccount(api, tab = 'carteirinha') {
     r.querySelector('#accLogout').addEventListener('click', () => { logout(); closeModal(); onChange(); toast('Você saiu da área do associado.'); });
     r.querySelector('#accDataForm')?.addEventListener('submit', (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
-      m.name = String(fd.get('name')).trim() || m.name; m.turma = String(fd.get('turma') || '').trim(); m.email = low(fd.get('email')) || m.email;
+      const email=low(fd.get('email'));if((state.members||[]).some(x=>x!==m&&low(x.email)===email))return toast('E-mail já cadastrado.');const old={name:m.name,turma:m.turma,email:m.email,history:[...(m.history||[])]};m.name = String(fd.get('name')).trim() || m.name; m.turma = String(fd.get('turma') || '').trim(); m.email = low(fd.get('email')) || m.email;
       (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: 'Atualizou os próprios dados pelo site', by: 'site' });
-      saveState(state); onChange(); toast('Dados atualizados.'); openAccount(api, 'dados');
+      if(!saveState(state)){Object.assign(m,old);return toast('Não foi possível salvar. Recarregue e tente novamente.');} onChange(); toast('Dados atualizados.'); openAccount(api, 'dados');
     });
   });
 }

@@ -4,7 +4,7 @@ import { parseDate, todayIso, uid, shortCode, MONTHS_SHORT } from './ui.js';
 
 export const MODULES = [
   ['dashboard', 'Início'], ['agenda', 'Agenda'], ['lojinha', 'Lojinha & Estoque'], ['eventos', 'Eventos & Ingressos'], ['maquininha', 'Maquininha'],
-  ['portaria', 'Portaria (QR)'], ['viagens', 'Minhas Viagens'], ['membros', 'Membros & Sócios'], ['financeiro', 'Gestão Financeira'], ['esportes', 'Esportes & Treinos'], ['formularios','Formulários e seleções'], ['site', 'Meu Site'], ['historico', 'Histórico de auditoria']
+  ['portaria', 'Portaria (QR)'], ['viagens', 'Minhas Viagens'], ['membros', 'Membros & Sócios'], ['financeiro', 'Gestão Financeira'], ['esportes', 'Esportes & Treinos'], ['formularios','Formulários e seleções'], ['institucional','Administração institucional'], ['site', 'Meu Site'], ['historico', 'Histórico de auditoria']
 ];
 const ALL_ON = Object.fromEntries(MODULES.map(([k]) => [k, true]));
 /* Cargos = os mesmos da diretoria da atlética. "Tesouraria" e "Presidência" são os únicos que veem o saldo. */
@@ -12,7 +12,7 @@ export const BASE_ROLES = {
   'Presidência': { ...ALL_ON },
   'Vice-presidência': { ...ALL_ON },
   'Tesouraria': { dashboard: true, agenda: true, lojinha: true, eventos: true, financeiro: true, membros: true },
-  'Secretaria': { dashboard: true, agenda: true, membros: true, formularios:true },
+  'Secretaria': { dashboard: true, agenda: true, membros: true, formularios:true, institucional:true },
   'Produtos': { dashboard: true, agenda: true, lojinha: true },
   'Eventos': { dashboard: true, agenda: true, eventos: true, portaria: true, viagens: true },
   'Esportes': { dashboard: true, agenda: true, esportes: true, viagens: true },

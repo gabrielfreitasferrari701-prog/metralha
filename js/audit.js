@@ -18,13 +18,13 @@ const COLS = [
   ['accounts', 'Conta', 'Financeiro', (a) => a.name],
   ['reimbursements', 'Reembolso', 'Financeiro', (r) => r.desc],
   ['agenda', 'Compromisso', 'Agenda', (a) => a.title],
-  ['polls', 'Votação', 'Agenda', (p) => p.question]
+  ['polls', 'Votação', 'Agenda', (p) => p.question], ['boardTasks','Tarefa','Agenda',t=>t.title], ['boardMeetings','Reunião','Agenda',m=>m.title], ['sportAssets','Material','Esporte',a=>a.name], ['sportGames','Competição','Esporte',g=>g.title], ['siteCampaigns','Campanha','Site',c=>c.title]
 ];
-export const AUDIT_CATS = ['Lojinha', 'Pedido', 'Plano', 'Membro', 'Evento', 'Viagem', 'Esporte', 'Financeiro', 'Agenda', 'Site', 'Cargos', 'Configuração'];
+export const AUDIT_CATS = ['Lojinha', 'Pedido', 'Plano', 'Membro', 'Evento', 'Viagem', 'Esporte', 'Financeiro', 'Agenda', 'Site', 'Cargos', 'Configuração','Institucional'];
 const SINGLES = [
   ['storeConfig', 'Configurações da loja editadas', 'Configuração'],
   ['finSettings', 'Configurações financeiras editadas', 'Financeiro'],
-  ['rolePerms', 'Permissões dos cargos alteradas', 'Cargos']
+  ['rolePerms', 'Permissões dos cargos alteradas', 'Cargos'], ['institution','Registros institucionais alterados','Institucional']
 ];
 
 const ser = (v) => { try { return JSON.stringify(v); } catch { return ''; } };
