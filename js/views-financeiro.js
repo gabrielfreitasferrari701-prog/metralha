@@ -1,3 +1,4 @@
+import {renderAging} from './views-aging.js';
 import {commitLocal} from './local-commit.js';
 import {viewCostAllocation,viewViability,viewConsolidated} from './views-finance-costs.js';
 import {reconcileCandidates,reconcileIssue,resolveReconciliation,ignoreReconciliation,monthClosing,saveMonthClosing,closingChanges,refundTransition,validFinDate,departmentFinance,transparencyReport,partnershipSources,linkPartnershipCommitment,budgetOverview,CASH_SCENARIOS,cashProjection,financialPerformance,saveFinancialGoals} from './finance-ops.js';
@@ -10,7 +11,7 @@ import { orderFinance, commitOrder } from './events-core.js';
 import { updatePaymentProofStatus } from './supabase.js';
 
 const FIN_GROUPS=[
- ['Visão geral',[['rotina','Rotina da Tesouraria'],['projecao','Projeção de caixa']]],
+ ['Visão geral',[['rotina','Rotina da Tesouraria'],['projecao','Projeção de caixa'],['vencimentos','Vencimentos por idade']]],
  ['Movimentações',[['extrato','Extrato'],['receber','A receber'],['pagar','A pagar']]],
  ['Conferência',[['conciliacao','Conciliação'],['reembolsos','Reembolsos']]],
  ['Gestão',[['planejamento','Planejamento'],['diretorias','Diretorias'],['prestacao','Prestação de contas'],['parcerias','Parcerias'],['relatorios','Relatórios'],['metas','Metas e resultados'],['custos','Custos por operação'],['viabilidade','Rentabilidade'],['consolidado','Consolidado']]],
@@ -109,7 +110,7 @@ export function renderFinanceiro(ctx) {
   const { state, navigate } = ctx;
   const writable = finWritable(state);
   const subtab = !writable?'prestacao':TABS.some(([id])=>id===ctx.subtab)?ctx.subtab:!ctx.subtab?'rotina':'extrato';
-  const views = { custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
+  const views = { vencimentos:c=>renderAging(c,financeRoutine(c.state).rows),custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
   const v = (views[subtab] || viewLedger)(ctx);
   const pendRec = (state.reconciliations || []).filter(r => r.status === 'Pendente').length;
   const pendRb = (state.reimbursements || []).filter(r => r.status === 'Pendente' || r.status === 'Aprovado').length;

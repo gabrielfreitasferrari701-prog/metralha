@@ -1,3 +1,4 @@
+import {renderShopService} from './views-shop-service.js';
 import {renderCommerce} from './views-commerce.js';
 import {commitLocal} from './local-commit.js';
 import {renderPickup,renderProduction,focusPickup,matchesOrder} from './views-pedidos-operacao.js';
@@ -15,12 +16,12 @@ let prodFilter = 'Todos', prodSearch = '';
 let ordFilter = 'Todos', ordSearch = '', ordStage='Todos';
 let pdvCart = []; let pdvSearch = ''; let pdvSocio = false;
 
-const TABS = [['produtos', 'Produtos'], ['estoque','Estoque'], ['pedidos', 'Pedidos'], ['comercial','Desempenho'], ['encomendas','Encomendas'], ['retirada', 'Retirada'], ['pdv', 'Ponto de venda'], ['cupons', 'Cupons'], ['formularios', 'Formulários'], ['pagina', 'Prévia da página'], ['config', 'Configurações']];
+const TABS = [['produtos', 'Produtos'], ['estoque','Estoque'], ['pedidos', 'Pedidos'], ['comercial','Desempenho'], ['encomendas','Encomendas'], ['retirada', 'Retirada'], ['posvenda','Pós-venda'], ['pdv', 'Ponto de venda'], ['cupons', 'Cupons'], ['formularios', 'Formulários'], ['pagina', 'Prévia da página'], ['config', 'Configurações']];
 
 export function renderLojinha(ctx) {
   const { state, navigate } = ctx;
   const subtab = ctx.subtab || 'produtos';
-  const views = { produtos: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial:renderCommerce, encomendas: renderProduction, retirada: renderPickup, pdv: viewPdvLojinha, cupons: viewCoupons, formularios: viewForms, pagina: viewPage, config: viewConfig };
+  const views = { produtos: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial:renderCommerce, encomendas: renderProduction, retirada: renderPickup, posvenda:renderShopService, pdv: viewPdvLojinha, cupons: viewCoupons, formularios: viewForms, pagina: viewPage, config: viewConfig };
   const v = (views[subtab] || viewProducts)(ctx);
   const pend = state.orders.filter(o => o.status === 'Pendente').length;
   const toPick = state.orders.filter(o => o.status === 'Aprovado' && pickupStatus(o) !== 'Concluído').length;

@@ -1,3 +1,4 @@
+import {makePdf,reportBlocks} from './report-export.js';
 /* Componentes e utilidades compartilhados do painel e da loja pública. */
 import { esc, fmtBRL } from './store.js';
 
@@ -124,23 +125,53 @@ export async function compressImage(file, max = 1000, quality = 0.8) {
 export function fileSizeLabel(bytes) { if (bytes > 1048576) return (bytes / 1048576).toFixed(1) + ' MB'; return Math.max(1, Math.round(bytes / 1024)) + ' KB'; }
 export function dataUrlBytes(d) { return d ? Math.round((String(d).length - String(d).indexOf(',') - 1) * 0.75) : 0; }
 
-export function downloadText(filename, text, mime = 'text/plain;charset=utf-8') {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
-  a.download = filename; a.click();
+function exportNotice(message,error=false){
+ if(typeof document==='undefined')return;
+ const root=document.getElementById('toastRoot')||document.body;
+ const n=document.createElement('div');n.className='toast';n.setAttribute('role',error?'alert':'status');n.textContent=message;
+ if(root===document.body)n.style.cssText='position:fixed;bottom:24px;left:16px;right:16px;z-index:99999;background:#19233e;color:#fff;padding:12px;border-radius:8px;';
+ root.appendChild(n);setTimeout(()=>n.remove(),4200);
 }
-export function csvLine(arr) { return arr.map(v => `"${String(v ?? '').replace(/^[=+@\-\t\r]/, m=>"'"+m).replace(/"/g, '""')}"`).join(';'); }
-export function downloadCsvRows(filename, header, rows) { downloadText(filename, '\ufeff' + [csvLine(header), ...rows.map(csvLine)].join('\n'), 'text/csv;charset=utf-8'); }
-/* "PDF": abre uma janela formatada para impressão / salvar como PDF. */
-export function printDocument(title, bodyHtml) {
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Inter,Arial,sans-serif;color:#111;padding:28px;font-size:12.5px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f3f4f6}.muted{color:#666}.right{text-align:right}</style></head><body><div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><img src="https://www.atleticametralha.com.br/wp-content/uploads/2025/01/cropped-favicon-duas-estrelas-180x180.png" style="width:42px;height:42px"/><div><h1>${esc(title)}</h1><div class="muted">Atlética Metralha • A.A.A.P.H.K. • gerado em ${new Date().toLocaleString('pt-BR')}</div></div></div>${bodyHtml}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+export function downloadText(filename,text,mime='text/plain;charset=utf-8'){
+ try{
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime}));
+  a.href=url;a.download=String(filename||'metralha').replace(/[\\/:*?"<>|]/g,'-');a.style.display='none';
+  document.body.appendChild(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+  return true;
+ }catch(e){exportNotice('Não foi possível baixar o arquivo. Tente novamente em outro navegador.',true);return false;}
 }
-export async function copyText(text, toast) {
-  try { await navigator.clipboard.writeText(text); toast?.('Copiado!'); }
-  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast?.('Copiado!'); }
+export function csvLine(arr){
+ return arr.map(v=>{
+  const numeric=typeof v==='number'&&Number.isFinite(v);
+  let str=numeric?String(v).replace('.',','):String(v??'');
+  // Preserve real negative numeric values; prevent formulas in textual cells.
+  if(!numeric&&/^\s*[=+@-]|^[\t\r\n]/.test(str)&&!/^[-+]?[0-9]+(?:[.,][0-9]+)?$/.test(str))str="'"+str;
+  return '"'+str.replace(/"/g,'""')+'"';
+ }).join(';');
+}
+export function serializeCsv(header,rows){
+ if(!Array.isArray(header)||!Array.isArray(rows)||rows.some(r=>!Array.isArray(r)||r.length!==header.length))throw Error('O número de colunas do relatório não corresponde ao cabeçalho.');
+ return '\ufeff'+[csvLine(header),...rows.map(csvLine)].join('\r\n')+'\r\n';
+}
+export function downloadCsvRows(filename,header,rows){
+ try{const ok=downloadText(filename,serializeCsv(header,rows),'text/csv;charset=utf-8');if(ok)exportNotice('CSV preparado · '+rows.length+' registro(s).');return ok;}
+ catch(e){exportNotice('CSV não gerado: '+e.message,true);return false;}
+}
+/* PDF real, sem depender de janela de impressão ou rede. */
+export function printDocument(title,bodyHtml){
+ try{
+  const blocks=reportBlocks(bodyHtml);const pdf=makePdf(title,blocks,{created:new Date().toLocaleString('pt-BR',{timeZone:'America/Cuiaba'})});
+  const file=String(title).normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,100)||'metralha';
+  const ok=downloadText(file+'.pdf',pdf,'application/pdf');if(ok)exportNotice('PDF preparado para download.');return ok;
+ }catch(e){exportNotice('Não foi possível gerar o PDF: '+e.message,true);return false;}
+}
+export async function copyText(text,toast){
+ try{await navigator.clipboard.writeText(text);toast?.('Copiado!');return true;}
+ catch{
+  const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();
+  let ok=false;try{ok=document.execCommand('copy');}catch{}finally{t.remove();}
+  if(ok)toast?.('Copiado!');else toast?.('Não foi possível copiar automaticamente. Confira as permissões do navegador.');return ok;
+ }
 }
 
 /* ---------- Gráficos SVG simples ---------- */

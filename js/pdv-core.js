@@ -71,6 +71,7 @@ export function shiftSummary(state,operator){
 export function closePdvShift(state,operator,cash,card,note=''){
  const t=shiftSummary(state,operator);if(!t.sales.length)throw Error('Não há vendas abertas neste turno.');
  if(cash===''||card===''||!Number.isFinite(Number(cash))||!Number.isFinite(Number(card))||Number(cash)<0||Number(card)<0)throw Error('Informe os totais conferidos, inclusive zero.');
+ if((cents(cash)!==cents(t.cash)||cents(card)!==cents(t.card))&&!String(note||'').trim())throw Error('Informe o motivo da diferença antes de fechar o turno.');
  const c={id:uid('turno'),at:new Date().toISOString(),operator,saleIds:t.sales.map(s=>s.id),count:t.sales.length,expectedCash:t.cash,physicalCash:Number(cash),cashDiff:brl(cents(cash)-cents(t.cash)),expectedCard:t.card,physicalCard:Number(card),cardDiff:brl(cents(card)-cents(t.card)),received:t.received,pending:t.pending,byPay:t.byPay,note:String(note).trim()};
  (state.pdvClosings||=[]).unshift(c);return c;
 }

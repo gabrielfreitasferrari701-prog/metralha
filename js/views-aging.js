@@ -1,0 +1,27 @@
+import {esc,fmtBRL} from './store.js';
+import {todayIso,fmtDate,kpi,badge,downloadCsvRows,emptyState} from './ui.js';
+import {validFinDate} from './finance-ops.js';
+const labels={'1–7':'1–7 dias','8–30':'8–30 dias','31–60':'31–60 dias','61+':'Mais de 60 dias','today':'Vence hoje','future':'A vencer','undated':'Sem data válida'};
+export function agingSummary(rows,today=todayIso()){
+ if(!validFinDate(today))throw Error('Data de referência inválida.');
+ const t=Date.parse(today+'T00:00:00Z'),buckets=Object.fromEntries(Object.keys(labels).map(k=>[k,{in:0,out:0,count:0}]));
+ const result=[];
+ for(const r of rows){if(!['in','out'].includes(r.kind)||!Number.isFinite(r.amount)||r.amount<=0)continue;
+  const days=validFinDate(r.due)?Math.round((t-Date.parse(r.due+'T00:00:00Z'))/86400000):null;
+  const group=days===null?'undated':days<0?'future':days===0?'today':days<=7?'1–7':days<=30?'8–30':days<=60?'31–60':'61+';
+  const cents=Math.round(r.amount*100);buckets[group][r.kind]+=cents;buckets[group].count++;result.push({...r,days,group,cents});}
+ result.sort((a,b)=>(b.days??-Infinity)-(a.days??-Infinity)||b.cents-a.cents);
+ return {buckets,rows:result};
+}
+let kind='all',group='late',query='',page=0;
+export function renderAging(ctx,rows){
+ const {rerender,navigate}=ctx,d=agingSummary(rows),late=d.rows.filter(r=>r.days>0),total=(a,k)=>a.filter(r=>r.kind===k).reduce((s,r)=>s+r.cents,0),brl=n=>fmtBRL(n/100);
+ const list=d.rows.filter(r=>(kind==='all'||r.kind===kind)&&(group==='all'||(group==='late'?r.days>0:r.group===group))&&[r.title,r.party,r.source].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const last=Math.max(0,Math.ceil(list.length/15)-1);page=Math.min(page,last);const shown=list.slice(page*15,page*15+15);
+ return {html:`<div class="grid-4">${kpi('A receber em atraso',brl(total(late,'in')))}${kpi('A pagar em atraso',brl(total(late,'out')))}${kpi('Vencidos em análise',brl(late.filter(r=>r.review).reduce((n,r)=>n+r.cents,0)),'Incluídos no total a receber')}${kpi('Sem data válida',d.buckets.undated.count,'Não entram no atraso')}</div>
+ <section class="card" style="margin-top:14px"><div class="card-header"><div><div class="card-title">Idade dos vencimentos</div><div class="card-subtitle">Parcelas, links Pix e compromissos manuais da rotina. Não inclui vendas avulsas pendentes ou reembolsos.</div></div></div><div class="grid-3">${Object.entries(labels).map(([id,label])=>`<button class="fin-routine-task" data-age-group="${id}"><span><strong>${label}</strong><small>Receber ${brl(d.buckets[id].in)} · Pagar ${brl(d.buckets[id].out)}</small></span><span class="fin-routine-count">${d.buckets[id].count} ›</span></button>`).join('')}</div></section>
+ <section class="card" style="margin-top:14px"><div class="card-header"><div class="card-title">Fila de vencimentos</div><button class="btn btn-secondary btn-sm" id="ageCsv">Exportar seleção</button></div><div class="order-tools"><select class="select" id="ageKind" aria-label="Tipo de compromisso">${[['all','Todos os tipos'],['in','A receber'],['out','A pagar']].map(([v,l])=>`<option value="${v}" ${kind===v?'selected':''}>${l}</option>`).join('')}</select><select class="select" id="ageGroup" aria-label="Faixa de vencimento">${[['late','Somente atrasados'],['all','Todos os vencimentos'],...Object.entries(labels)].map(([v,l])=>`<option value="${v}" ${group===v?'selected':''}>${l}</option>`).join('')}</select><input class="input" id="ageQuery" aria-label="Buscar compromisso" placeholder="Descrição, responsável..." value="${esc(query)}"></div>
+ <div class="stack-16">${shown.map((r,i)=>`<article class="fin-routine-row"><div class="fin-routine-desc"><strong>${esc(r.title)}</strong><small>${esc(r.party||'—')} · ${esc(r.source)} · ${r.due?fmtDate(r.due):'Sem data'}</small>${badge(labels[r.group],r.days>0?'warning':'neutral')} ${r.review?badge('Em análise','accent'):''} ${r.needsApproval?badge('Em aprovação','warning'):''}</div><div class="fin-routine-amount"><strong>${brl(r.cents)}</strong><small>${r.kind==='in'?'A receber':'A pagar'}</small></div><button class="btn btn-secondary btn-sm" data-age-open="${i}">Abrir fila</button></article>`).join('')||emptyState('📅','Nenhum compromisso neste filtro','Altere o intervalo ou a busca.')}</div>
+ <div class="order-tools"><button class="btn btn-secondary btn-sm" id="agePrev" ${page?'':'disabled'}>Anterior</button><span>${list.length} resultado(s) · página ${page+1} de ${last+1}</span><button class="btn btn-secondary btn-sm" id="ageNext" ${page===last?'disabled':''}>Próxima</button></div></section>`,bind(root){
+ const set=(id,fn)=>root.querySelector(id).onchange=e=>{fn(e.target.value);page=0;rerender();};set('#ageKind',v=>kind=v);set('#ageGroup',v=>group=v);set('#ageQuery',v=>query=v);root.querySelectorAll('[data-age-group]').forEach(b=>b.onclick=()=>{group=b.dataset.ageGroup;page=0;rerender();});root.querySelector('#agePrev').onclick=()=>{page--;rerender();};root.querySelector('#ageNext').onclick=()=>{page++;rerender();};root.querySelectorAll('[data-age-open]').forEach(b=>b.onclick=()=>navigate('financeiro',shown[+b.dataset.ageOpen].route));root.querySelector('#ageCsv').onclick=()=>downloadCsvRows('vencimentos.csv',['Descrição','Responsável','Tipo','Origem','Vencimento','Dias em atraso','Valor','Em análise','Em aprovação'],list.map(r=>[r.title,r.party,r.kind,r.source,r.due,r.days===null?'':Math.max(0,r.days),r.cents/100,r.review?'Sim':'Não',r.needsApproval?'Sim':'Não']));}};
+}

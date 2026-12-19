@@ -318,3 +318,14 @@ export function doorEligibility(ev,o,t){if(!o||!t||o.status!=='Aprovado')return 
 export function doorHistory(ev,t,action,by){(ev.doorLog||=[]).unshift({at:new Date().toISOString(),code:t.code,holder:t.holder,action,by});}
 export function transferTicket(ev,o,t,name,cpf,by){if(o.status!=='Aprovado'||t.checkedInAt)throw Error('Só é possível transferir ingresso aprovado e não utilizado.');if(!String(name).trim())throw Error('Informe o titular.');const old=t.code;t.holder=String(name).trim();t.cpf=String(cpf||'').trim();t.code='MTR-'+shortCode();t.transferredAt=new Date().toISOString();(o.history||=[]).unshift({at:new Date().toISOString(),text:'Titular transferido; código anterior '+old+' invalidado.',by});return t;}
 export function duplicateEvent(src){const c=structuredClone(src);c.id=uid('ev');c.name=src.name+' (cópia)';c.orders=[];c.transactions=[];c.waitlist=[];c.doorLog=[];c.budget=[];c.salesEnabled=false;c.cancelled=false;const ids={};for(const t of c.ticketTypes){const id=t.id;t.id=uid('tt');ids[id]=t.id;for(const l of t.lots){l.id=uid('lot');l.sold=0;}}for(const combo of c.combos||[]){combo.id=uid('cb');combo.sold=0;for(const i of combo.items)i.typeId=ids[i.typeId];}c.promoters=[];c.doorStaff=[];return c;}
+
+// Search never chooses a random ticket when several holders match.
+export function doorSearchMatches(ev,raw){
+ const q=String(raw||'').trim();if(!q)return [];
+ const all=(ev.orders||[]).flatMap(o=>(o.tickets||[]).map(t=>({o,t}))),sc=parseTicketScan(q);
+ if(sc.code)return all.filter(x=>String(x.t.code).toUpperCase()===sc.code).map(x=>({...x,badSig:!!sc.sig&&sc.sig!==ticketSig(ev,x.t.code),byCode:true}));
+ const digits=q.replace(/\D/g,'');
+ if(digits.length===11&&/^[\d.\s-]+$/.test(q))return all.filter(x=>String(x.t.cpf||'').replace(/\D/g,'')===digits);
+ const norm=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ return all.filter(x=>norm(x.t.holder).includes(norm(q)));
+}
