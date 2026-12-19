@@ -132,6 +132,7 @@ export function openProductModal(ctx, p, isKit) {
       <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">${p ? 'Salvar' : 'Criar produto'}</button></div></form>`;
   };
   const bindAll = (m) => {
+    m.querySelector('#prodForm [data-close-modal]')?.addEventListener('click', closeModal);
     bindSegs(m);
     bindImageGrid(m, d.images, () => draw(m), 6, toast);
     m.querySelector('#imgUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.startsWith('http') && d.images.length < 6) { d.images.push(e.target.value.trim()); draw(m); } } });
