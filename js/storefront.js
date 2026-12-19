@@ -2,7 +2,7 @@ import {doorEligibility,doorHistory} from './events-core.js';
 import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
-import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen } from './shop-core.js';
+import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen, bindFormLogic, realResponses } from './shop-core.js';
 import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
 import { modalidadesHtml, atleticaHtml, policyHtml, POLICY_TITLES } from './public-pages.js';
 import { compressImage, readFileAsDataUrl, fmtDate } from './ui.js';
@@ -358,15 +358,17 @@ function openCheckoutModal() {
 function openPublicForm(fid) {
   const f = state.forms.find(x => x.id === fid || x.slug === fid); if (!f) { toast('Formulário não encontrado.'); return; }
   if (!formOpen(f)) { openModal(esc(f.title), `<p style="color:var(--text-muted);">Este formulário não está recebendo respostas no momento.</p>`); return; }
-  openModal(esc(f.title), `<form id="sfPubFrm"><p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;white-space:pre-line;">${esc(f.description)}</p>${formFieldsHtml(f, 'sf-input')}<button type="submit" class="sf-btn sf-btn-primary" style="width:100%;">Enviar resposta</button></form>`, (mRoot) => {
-    mRoot.querySelector('#sfPubFrm').addEventListener('submit', async e => {
+  openModal(esc(f.title), `<form id="sfPubFrm">${/^#[0-9a-f]{6}$/i.test(f.color||'')?`<div style="height:5px;background:${f.color};border-radius:6px;margin-bottom:12px"></div>`:''}<p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;white-space:pre-line;">${esc(f.description)}</p>${formFieldsHtml(f, 'sf-input')}<button type="submit" class="sf-btn sf-btn-primary" style="width:100%;">Enviar resposta</button></form>`, (mRoot) => {
+    const form=mRoot.querySelector('#sfPubFrm');bindFormLogic(f,form);let sending=false;form.addEventListener('submit', async e => {
       e.preventDefault();
-      const fl = f.fields.find((x, i) => x.type === 'Caixas de seleção' && x.required && !new FormData(e.target).getAll('q' + i).length);
-      if (fl) { toast(`Responda: ${fl.label}`); return; }
-      const answers = await readFormAnswers(f, e.target, compressImage);
+      if(sending)return;if(!formOpen(f))return toast('Formulário fechado ou limite atingido.');
+      sending=true;const button=form.querySelector('[type=submit]');button.disabled=true;let answers;
+      try{answers=await readFormAnswers(f,form,compressImage);}catch(err){sending=false;button.disabled=false;return toast(err.message,'error');}
+      if(!formOpen(f)){sending=false;button.disabled=false;return toast('Formulário fechado ou limite atingido.');}
       f.responses = f.responses || [];
-      f.responses.unshift({ id: 'r-' + Date.now(), date: new Date().toLocaleString('pt-BR').slice(0, 17), answers });
-      f.responsesCount = f.responses.length; saveState(state);
+      const response={ id: 'r-' + Date.now(), date: new Date().toLocaleString('pt-BR').slice(0, 17), submittedAt:new Date().toISOString(), answers };
+      f.responses.unshift(response);f.responsesCount=realResponses(f).length;
+      if(!saveState(state)){f.responses.shift();f.responsesCount=realResponses(f).length;sending=false;button.disabled=false;return toast('Resposta não salva. Recarregue e tente novamente.');}
       logFormResponse(f.id, f.title, Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, String(v).startsWith('data:') ? '(arquivo)' : v])));
       closeModal(); toast('Resposta enviada. Obrigado!');
     });

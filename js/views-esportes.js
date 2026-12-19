@@ -1,3 +1,4 @@
+import {renderSportOps} from './views-diretoria.js';
 /* Esportes: times, modalidades, atletas em vários times, treinos fixos e avulsos, chamada, frequência e inscrições. */
 import { esc } from './store.js';
 import { scheduleLabel } from './migrate.js';
@@ -14,7 +15,7 @@ let reportFrom = '';
 let reportTo = '';
 
 const teamAthletes = (state, team) => (state.athletes || []).filter(a => a.teamIds.includes(team.id));
-const pastTrainings = (team) => (team.trainings || []).filter(t => !t.cancelled && t.date <= todayIso());
+const pastTrainings = (team) => (team.trainings || []).filter(t => !t.cancelled && t.date <= todayIso() && t.attendanceRecorded !== false);
 function athleteFreq(team, athleteId, from = '', to = '') {
   const tr = pastTrainings(team).filter(t => (!from || t.date >= from) && (!to || t.date <= to));
   const present = tr.filter(t => (t.presentIds || []).includes(athleteId)).length;
@@ -39,7 +40,7 @@ function upcomingSlots(team, count = 6) {
 }
 
 function subnav(active, pending) {
-  const items = [['times', 'Times'], ['atletas', 'Atletas'], ['calendario', 'Calendário semanal'], ['solicitacoes', `Solicitações${pending ? ` (${pending})` : ''}`]];
+  const items = [['times', 'Times'], ['atletas', 'Atletas'], ['calendario', 'Calendário semanal'], ['operacao','Competições e materiais'], ['solicitacoes', `Solicitações${pending ? ` (${pending})` : ''}`]];
   return `<div class="subtabs">${items.map(([id, l]) => `<button class="subtab-btn ${active === id ? 'active' : ''}" data-subtab="${id}">${l}</button>`).join('')}</div>`;
 }
 
@@ -53,7 +54,7 @@ export function renderEsportes(ctx) {
     if (team) return renderTeam(ctx, team);
     activeTeamId = null;
   }
-  const view = subtab === 'atletas' ? renderAthletes(ctx) : subtab === 'calendario' ? renderCalendar(ctx) : subtab === 'solicitacoes' ? renderRequests(ctx) : renderTeams(ctx);
+  const view = subtab === 'operacao' ? renderSportOps(ctx) : subtab === 'atletas' ? renderAthletes(ctx) : subtab === 'calendario' ? renderCalendar(ctx) : subtab === 'solicitacoes' ? renderRequests(ctx) : renderTeams(ctx);
   return {
     html: `<div class="page-hero"><div><h1>Esportes</h1><p>${state.sports.length} times e modalidades • ${(state.athletes || []).length} atletas • horários oficiais da Metralha</p></div><div class="hero-actions"><button class="btn btn-white" id="btnNewTeam">+ Novo time</button></div></div>${subnav(subtab, pending)}${view.html}`,
     bind(root) {
@@ -184,7 +185,7 @@ function renderTeam(ctx, team) {
       root.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => openRollCall(ctx, team, team.trainings.find(t => t.id === b.dataset.roll), false)));
       root.querySelectorAll('[data-del-tr]').forEach(b => b.addEventListener('click', () => { team.trainings = team.trainings.filter(t => t.id !== b.dataset.delTr); persist(); toast('Treino removido.'); rerender(); }));
       root.querySelector('#newAvulso')?.addEventListener('click', () => openModal('Novo treino avulso', `<form id="avForm"><div class="grid-3"><div class="form-group"><label class="form-label">Data</label><input class="input" type="date" name="date" required value="${todayIso()}"/></div><div class="form-group"><label class="form-label">Início</label><input class="input" type="time" name="start" required value="19:00"/></div><div class="form-group"><label class="form-label">Fim</label><input class="input" type="time" name="end" value="21:00"/></div></div><div class="form-group"><label class="form-label">Local</label><input class="input" name="location" value="${esc(team.location || '')}"/></div><div class="form-group"><label class="form-label">Observação</label><input class="input" name="notes" placeholder="Ex.: Amistoso, coletivo, preparação Intermed"/></div>${toggleRow('agenda', 'Colocar na agenda da atlética', '', true)}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Criar</button></div></form>`, (m) => {
-        m.querySelector('#avForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const t = { id: uid('tr'), date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), location: fd.get('location'), notes: fd.get('notes'), kind: 'Avulso', presentIds: [] }; team.trainings.push(t); if (fd.get('agenda')) (state.agenda = state.agenda || []).push({ id: uid('ag'), date: t.date, time: t.start, endTime: t.end, title: `Treino ${team.name}${t.notes ? ' — ' + t.notes : ''}`, category: 'Esportes', location: t.location, visibility: 'Toda a turma' }); persist(); closeModal(); toast('Treino criado!'); rerender(); });
+        m.querySelector('#avForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const t = { id: uid('tr'), date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), location: fd.get('location'), notes: fd.get('notes'), kind: 'Avulso', presentIds: [], attendanceRecorded:false }; team.trainings.push(t); if (fd.get('agenda')) (state.agenda = state.agenda || []).push({ id: uid('ag'), date: t.date, time: t.start, endTime: t.end, title: `Treino ${team.name}${t.notes ? ' — ' + t.notes : ''}`, category: 'Esportes', location: t.location, visibility: 'Toda a turma' }); persist(); closeModal(); toast('Treino criado!'); rerender(); });
       }));
       root.querySelector('#repFrom')?.addEventListener('change', (e) => { reportFrom = e.target.value; rerender(); });
       root.querySelector('#repTo')?.addEventListener('change', (e) => { reportTo = e.target.value; rerender(); });
@@ -209,6 +210,7 @@ function openRollCall(ctx, team, training, isNew) {
     m.querySelector('#rcAll')?.addEventListener('click', () => { boxes().forEach(b => { b.checked = true; }); upd(); });
     m.querySelector('#rcNone')?.addEventListener('click', () => { boxes().forEach(b => { b.checked = false; }); upd(); });
     m.querySelector('#rcSave')?.addEventListener('click', () => {
+      training.attendanceRecorded = true;
       training.presentIds = boxes().filter(b => b.checked).map(b => b.value);
       training.notes = m.querySelector('#rcNotes').value;
       training.cancelled = !!m.querySelector('input[name=cancelled]').checked;
@@ -231,6 +233,7 @@ function openAthleteModal(ctx, athlete, team) {
     m.querySelector('#athForm').addEventListener('submit', (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       const data = { name: fd.get('name').trim(), turma: fd.get('turma'), phone: fd.get('phone'), email: fd.get('email'), teamIds: fd.getAll('teams'), attestation, naipe: fd.getAll('teams').includes('sp-bateria') ? (fd.get('naipe') || '') : '' };
+      if (!data.name || state.athletes.some(a=>a!==athlete && data.email && String(a.email||'').trim().toLowerCase()===String(data.email).trim().toLowerCase())) return toast('Nome inválido ou e-mail já cadastrado.','error');
       if (athlete) Object.assign(athlete, data); else (state.athletes = state.athletes || []).push({ id: uid('at'), joinedAt: todayIso(), ...data });
       persist(); closeModal(); toast('Atleta salvo!'); rerender();
     });

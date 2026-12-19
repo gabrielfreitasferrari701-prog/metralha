@@ -36,7 +36,7 @@ const PAGES = [
   ['Retirada de produtos', 'lojinha', 'retirada', 'entrega retirar'],
   ['Ponto de venda da lojinha', 'lojinha', 'pdv', 'pdv vender caixa'],
   ['Cupons', 'lojinha', 'cupons', 'desconto código'],
-  ['Formulários', 'lojinha', 'formularios', 'inscrição respostas seletivo'],
+  ['Formulários', 'formularios', '', 'inscrição respostas seletivo'], ['Tarefas da diretoria','agenda','tarefas','kanban prazo'], ['Reuniões','agenda','reunioes','ata pauta votação'], ['Competições e materiais','esportes','operacao','convocação instrumentos empréstimo'],
   ['Prévia da página da loja', 'lojinha', 'pagina', 'banner cor slogan site'],
   ['Configurações da loja', 'lojinha', 'config', 'loja no ar retirada cnpj'],
   ['Todos os eventos', 'eventos', 'lista', 'festa'],

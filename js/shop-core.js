@@ -177,14 +177,15 @@ export function migrateShop(state) {
   sc.bannerImg = sc.bannerImg || ''; sc.logoImg = sc.logoImg || ''; sc.slogan = sc.slogan || 'SELVA! 🦁';
   sc.cnpj = sc.cnpj || '31.736.574/0001-56'; sc.sellerName = sc.sellerName || 'Associação Atlética Acadêmica Paulo Henrique Kohatsu';
   sc.requireApproval = sc.requireApproval ?? false; sc.maxInstallments = sc.maxInstallments || 3;
-  (state.forms || []).forEach(f => { (f.fields || []).forEach(fl => { fl.help = fl.help || ''; fl.options = fl.options || []; }); f.responses = f.responses || []; f.closesAt = f.closesAt || ''; f.limit = f.limit || 0; f.slug = f.slug || f.id; });
+  (state.forms || []).forEach(f => { f.kind ||= /processo seletivo/i.test(f.title)?'Seleção':'Formulário'; (f.fields || []).forEach(fl => { fl.help = fl.help || ''; fl.options = fl.options || []; }); f.responses = f.responses || []; f.closesAt = f.closesAt || ''; f.limit = f.limit || 0; f.slug = f.slug || f.id; });
 }
 
-export const FIELD_TYPES = ['Texto curto', 'Texto longo', 'Número', 'E-mail', 'Telefone', 'CPF', 'Data', 'Múltipla escolha', 'Caixas de seleção', 'Lista suspensa', 'Arquivo'];
+export const FIELD_TYPES = ['Texto curto', 'Texto longo', 'Número', 'E-mail', 'Telefone', 'CPF', 'Data', 'Múltipla escolha', 'Caixas de seleção', 'Lista suspensa', 'Arquivo', 'Seção'];
 export const hasOptions = (t) => ['Múltipla escolha', 'Caixas de seleção', 'Lista suspensa'].includes(t);
 /* Campos de formulário para o site e para o teste no painel. cls: classe dos inputs */
 export function formFieldsHtml(f, cls = 'input') {
   return f.fields.map((fl, i) => {
+    if(fl.type==='Seção')return `<section class="form-section" data-form-field="${i}"><h3>${escA(fl.label)}</h3><p class="field-help">${escA(fl.help||'')}</p></section>`;
     const req = fl.required ? 'required' : '';
     const name = 'q' + i;
     let input;
@@ -201,25 +202,43 @@ export function formFieldsHtml(f, cls = 'input') {
       case 'Arquivo': input = `<input class="${cls}" type="file" name="${name}" accept="image/*,application/pdf" ${req}/>`; break;
       default: input = `<input class="${cls}" name="${name}" ${req}/>`;
     }
-    return `<div class="form-group sf-form-group"><label class="form-label">${escA(fl.label)}${fl.required ? ' *' : ''}</label>${fl.help ? `<div class="field-help">${escA(fl.help)}</div>` : ''}${input}</div>`;
+    return `<div class="form-group sf-form-group" data-form-field="${i}"><label class="form-label">${escA(fl.label)}${fl.required ? ' *' : ''}</label>${fl.help ? `<div class="field-help">${escA(fl.help)}</div>` : ''}${input}</div>`;
   }).join('');
 }
 const escA = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /* Lê as respostas (arquivos viram dataURL comprimido). */
+export function conditionalVisible(fields,index,values,visible=[]){
+ const fl=fields[index];if(!fl.conditionField)return true;
+ const parent=fields.findIndex(x=>x.id===fl.conditionField);
+ return parent>=0&&parent<index&&visible[parent]!==false&&(values[parent]||[]).includes(fl.conditionValue);
+}
+export function bindFormLogic(f,form){
+ const sync=()=>{const flags=[],values=[];for(let i=0;i<f.fields.length;i++){
+  const group=form.querySelector('[data-form-field="'+i+'"]');if(!group)continue;
+  const on=conditionalVisible(f.fields,i,values,flags);flags[i]=on;group.hidden=!on;
+  const inputs=[...group.querySelectorAll('input,select,textarea')];inputs.forEach(el=>el.disabled=!on);
+  values[i]=on?inputs.filter(el=>!['checkbox','radio'].includes(el.type)||el.checked).map(el=>el.value):[];
+ }};
+ form.addEventListener('change',sync);form.addEventListener('input',sync);sync();
+}
 export async function readFormAnswers(f, form, compress) {
-  const fd = new FormData(form); const answers = {};
+  const fd = new FormData(form); const answers = {}, flags=[],values=[];
   for (let i = 0; i < f.fields.length; i++) {
-    const fl = f.fields[i]; const name = 'q' + i;
-    if (fl.type === 'Caixas de seleção') answers[fl.label] = fd.getAll(name).join(', ');
-    else if (fl.type === 'Arquivo') { const file = fd.get(name); answers[fl.label] = file && file.size ? (file.size > 3 * 1048576 ? '(arquivo acima de 3 MB)' : (/^image\//.test(file.type) ? await compress(file, 1400) : await readFileAsDataUrl(file))) : ''; }
-    else answers[fl.label] = fd.get(name) || '';
+    const fl = f.fields[i],name = 'q' + i;
+    flags[i]=conditionalVisible(f.fields,i,values,flags);values[i]=flags[i]?fd.getAll(name):[];
+    if(!flags[i]||fl.type==='Seção')continue;
+    if(fl.type==='Caixas de seleção'){if(fl.required&&!values[i].length)throw Error('Responda: '+fl.label);answers[fl.label]=values[i].join(', ');}
+    else if (fl.type === 'Arquivo') {const file=fd.get(name);if(fl.required&&!file?.size)throw Error('Anexe: '+fl.label);if(file?.size>3*1048576)throw Error('Arquivo acima de 3 MB: '+fl.label);if(file?.size&&!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw Error('Formato não aceito: '+fl.label);answers[fl.label]=file?.size?(/^image\//.test(file.type)?await compress(file,1400):await readFileAsDataUrl(file)):'';}
+    else {const v=String(fd.get(name)||'').trim();if(fl.required&&!v)throw Error('Responda: '+fl.label);answers[fl.label]=v;}
   }
   return answers;
 }
-export function formOpen(f) {
+export const realResponses=f=>(f.responses||[]).filter(r=>!r.test);
+export function formOpen(f,now=new Date()) {
   if (!f.active) return false;
-  if (f.closesAt && parseDate(f.closesAt) < new Date()) return false;
-  if (f.limit && (f.responses || []).length >= f.limit) return false;
+  if (f.opensAt && parseDate(f.opensAt)>now) return false;
+  if (f.closesAt && parseDate(f.closesAt) < now) return false;
+  if (f.limit && realResponses(f).length >= f.limit) return false;
   return true;
 }
 

@@ -127,7 +127,7 @@ export function downloadText(filename, text, mime = 'text/plain;charset=utf-8') 
   a.href = URL.createObjectURL(new Blob([text], { type: mime }));
   a.download = filename; a.click();
 }
-export function csvLine(arr) { return arr.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'); }
+export function csvLine(arr) { return arr.map(v => `"${String(v ?? '').replace(/^[=+@\-\t\r]/, m=>"'"+m).replace(/"/g, '""')}"`).join(';'); }
 export function downloadCsvRows(filename, header, rows) { downloadText(filename, '\ufeff' + [csvLine(header), ...rows.map(csvLine)].join('\n'), 'text/csv;charset=utf-8'); }
 /* "PDF": abre uma janela formatada para impressão / salvar como PDF. */
 export function printDocument(title, bodyHtml) {

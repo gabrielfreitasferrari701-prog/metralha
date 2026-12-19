@@ -1,3 +1,4 @@
+import {renderWorkOps} from './views-diretoria.js';
 /* Início (painel da diretoria) e Agenda.
    Início: indicadores do mês, pendências de todos os módulos com atalho, próximos 14 dias (agenda + eventos +
    viagens + treinos), votação simples (opções em cartões e botão Votar) com histórico e atividade recente.
@@ -21,7 +22,7 @@ const catColor = (c) => AG_CATS[c] || AG_CATS.Outro;
 /* Junta tudo o que acontece entre duas datas (ISO, inclusivas). */
 export function agendaItems(state, from, to, { trainings = false } = {}) {
   const out = [];
-  for (const a of state.agenda || []) if (a.date >= from && a.date <= to) out.push({ key: 'ag:' + a.id, date: a.date, time: a.time || '', title: a.title, cat: a.category || 'Outro', place: a.location || '', src: 'agenda', ref: a.id, vis: a.visibility || '' });
+  for (const a of state.agenda || []) if (a.date >= from && a.date <= to) out.push({ key: 'ag:' + a.id, date: a.date, time: a.time || '', title: a.title, cat: a.category || 'Outro', place: a.location || '', src: 'agenda', ref: a.id, vis: a.visibility || '',department:a.department||'Geral' });
   for (const ev of state.events || []) {
     const d = parseDate(ev.startAt); if (!d || ev.cancelled) continue; const iso = isoOf(d);
     if (iso >= from && iso <= to) out.push({ key: 'ev:' + ev.id, date: iso, time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, title: ev.name, cat: 'Evento', place: ev.location || '', src: 'event', ref: ev.id });
@@ -35,6 +36,7 @@ export function agendaItems(state, from, to, { trainings = false } = {}) {
   if (trainings) for (const sp of state.sports || []) for (const s of sp.schedule || []) {
     for (let d = from; d <= to; d = addDays(d, 1)) if (new Date(d + 'T12:00:00').getDay() === Number(s.weekday)) out.push({ key: `sp:${sp.id}:${d}:${s.start}`, date: d, time: s.start || '', title: `${sp.icon || '🏅'} Treino ${sp.name}`, cat: 'Esportes', place: sp.location || '', src: 'sport', ref: sp.id });
   }
+  for(const t of state.boardTasks||[]) if(t.status!=='Concluída' && t.due>=from && t.due<=to) out.push({key:'task:'+t.id,date:t.due,time:'',title:'Prazo: '+t.title,cat:'Gestão',place:t.department||'',src:'task',ref:t.id,vis:'Privado (Diretoria)',department:t.department||'Geral'});
   const seen = new Set(); const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9à-ú]/g, '');
   return out.filter(i => { const k = i.date + '|' + norm(i.title); if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
@@ -46,6 +48,8 @@ export function pendencias(state) {
   const add = (n, icon, title, hint, go, tone = 'warning', meta = {}) => {
     if (n > 0) list.push({ id: [go[0], go[1], icon, ...Object.values(go[2] || {})].join('|'), n, icon, title, hint, go, tone, ...meta });
   };
+  const lateBoard=(state.boardTasks||[]).filter(t=>t.status!=='Concluída'&&t.due<today);
+  add(lateBoard.length,'📋','Tarefas da diretoria atrasadas',lateBoard.slice(0,2).map(t=>t.title).join(', '),['agenda','tarefas'],'danger');
   const pendOrders = (state.orders || []).filter(o => o.status === 'Pendente');
   add(pendOrders.length, '🛍️', 'Pedidos da Lojinha aguardando pagamento', `${fmtBRL(sum(pendOrders, o => o.total))} em aberto`, ['lojinha', 'pedidos']);
   const toPick = (state.orders || []).filter(o => o.status === 'Aprovado' && (o.lineItems || []).some(li => !li.pickedUp));
@@ -389,6 +393,7 @@ export function renderDashboard(ctx) {
 }
 
 /* ---------- Agenda ---------- */
+let agDay = todayIso(), agDept = '';
 let agCursor = null; // 'YYYY-MM'
 let agView = 'mes';
 let agCats = null;
@@ -411,19 +416,19 @@ function agendaForm(ctx, existing = null, defaultDate = todayIso()) {
         <div class="form-group"><label class="form-label">Categoria</label><select class="select" name="category">${Object.keys(AG_CATS).filter(c => c !== 'Viagem').map(c => `<option ${existing?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">Repetir</label><select class="select" name="repeat" ${existing ? 'disabled' : ''}><option value="0">Não repete</option><option value="7">Toda semana (8x)</option><option value="14">A cada 15 dias (6x)</option><option value="30">Todo mês (6x)</option></select></div>
       </div>
-      <div class="form-group"><label class="form-label">Observações</label><textarea class="textarea" name="notes" rows="2">${esc(existing?.notes || '')}</textarea></div>
+      <div class="form-group"><label class="form-label">Diretoria responsável</label><select class="select" name="department">${['Geral',...Object.keys(state.rolePerms||{})].map(x=>`<option ${x===existing?.department?'selected':''}>${esc(x)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Observações</label><textarea class="textarea" name="notes" rows="2">${esc(existing?.notes || '')}</textarea></div>
       <div class="toggle-row"><div><strong>📲 Avisar no WhatsApp ao salvar</strong><div class="text-dim" style="font-size:12px;">${existing?.notifiedAt ? `Já avisado em ${new Date(existing.notifiedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Marque de novo só se mudou algo.` : 'Abre o WhatsApp com a mensagem pronta para mandar no grupo (1 aviso por compromisso).'}</div></div><label class="switch"><input type="checkbox" name="notify" ${existing?.notifiedAt ? '' : ''}/><span class="switch-track"></span></label></div>
       <div class="modal-footer">${existing ? '<button type="button" class="btn btn-danger" id="agDel" style="margin-right:auto;">Apagar</button>' : ''}<button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">${existing ? 'Salvar' : 'Salvar compromisso'}</button></div>
     </form>`, (m) => {
     m.querySelector('#agendaForm').addEventListener('submit', e => {
       e.preventDefault(); const fd = new FormData(e.target);
-      const payload = { title: String(fd.get('title')).trim(), date: fd.get('date'), time: fd.get('time') || '', category: fd.get('category'), location: fd.get('location') || '', visibility: fd.get('visibility'), notes: fd.get('notes') || '' };
+      const payload = { title: String(fd.get('title')).trim(), date: fd.get('date'), time: fd.get('time') || '', category: fd.get('category'), location: fd.get('location') || '', visibility: fd.get('visibility'), department:fd.get('department'), notes: fd.get('notes') || '' };
       if (existing) Object.assign(existing, payload);
       else {
         const rep = Number(fd.get('repeat') || 0); const times = rep === 7 ? 8 : rep ? 6 : 1; const group = rep ? 'rep-' + Date.now() : '';
         for (let i = 0; i < times; i++) {
           let date = payload.date;
-          if (rep === 30) { const d = new Date(payload.date + 'T12:00:00'); d.setMonth(d.getMonth() + i); date = isoOf(d); } else date = addDays(payload.date, rep * i);
+          if (rep === 30) { const d = new Date(payload.date + 'T12:00:00'); const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+i);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));date=isoOf(d); } else date = addDays(payload.date, rep * i);
           state.agenda.push({ id: 'ag-' + Date.now() + '-' + i, ...payload, date, group });
         }
       }
@@ -458,7 +463,10 @@ function icsFor(items) {
   return lines.join('\r\n');
 }
 
+function agendaTabs(ctx,active){return `<div class="subtabs">${[['calendario','Calendário'],['tarefas','Tarefas'],['reunioes','Reuniões']].map(([id,l])=>`<button class="subtab-btn ${id===active?'active':''}" data-ag-tab="${id}">${l}</button>`).join('')}</div>`;}
+function bindAgendaTabs(root,ctx){root.querySelectorAll('[data-ag-tab]').forEach(b=>b.onclick=()=>ctx.navigate('agenda',b.dataset.agTab));}
 export function renderAgenda(ctx) {
+ if(['tarefas','reunioes'].includes(ctx.subtab)){const v=renderWorkOps(ctx,ctx.subtab);return {html:`<div class="page-hero"><div><h1>Agenda</h1><p>Tarefas, reuniões e calendário da diretoria</p></div></div>${agendaTabs(ctx,ctx.subtab)}${v.html}`,bind(root){bindAgendaTabs(root,ctx);v.bind(root);}};}
   const { state, navigate, openModal, closeModal, toast } = ctx;
   state.agenda = state.agenda || [];
   const today = todayIso();
@@ -469,10 +477,12 @@ export function renderAgenda(ctx) {
   const gridStart = addDays(isoOf(first), -first.getDay());
   const gridEnd = addDays(gridStart, 41);
   const monthFrom = isoOf(first), monthTo = isoOf(new Date(Y, M - 1, daysIn));
-  const all = agendaItems(state, gridStart, gridEnd, { trainings: agTrainings });
+  const viewFrom=agView==='dia'?agDay:agView==='semana'?addDays(agDay,-new Date(agDay+'T12:00:00').getDay()):gridStart;
+  const viewTo=agView==='dia'?agDay:agView==='semana'?addDays(viewFrom,6):gridEnd;
+  const all = agendaItems(state, viewFrom, viewTo, { trainings: agTrainings }).filter(i=>!agDept||i.department===agDept);
   const items = all.filter(i => agCats.has(i.cat));
   const byDay = {}; for (const it of items) (byDay[it.date] = byDay[it.date] || []).push(it);
-  const inMonth = items.filter(i => i.date >= monthFrom && i.date <= monthTo);
+  const inMonth = items.filter(i => ['dia','semana'].includes(agView)||i.date >= monthFrom && i.date <= monthTo);
   const counts = {}; for (const i of all.filter(i => i.date >= monthFrom && i.date <= monthTo)) counts[i.cat] = (counts[i.cat] || 0) + 1;
 
   let body = '';
@@ -491,21 +501,22 @@ export function renderAgenda(ctx) {
   return {
     html: `
       <div class="page-hero"><div><h1>Agenda</h1><p>Reuniões, festas, viagens e treinos num lugar só • exporte para o Google Agenda ou iPhone</p></div><div class="hero-actions"><button class="btn btn-glass" id="agIcs">Exportar .ics</button><button class="btn btn-white" id="addAgendaBtn">+ Novo compromisso</button></div></div>
-      <div class="card">
+      ${agendaTabs(ctx,'calendario')}<div class="card">
         <div class="ag-toolbar">
-          <div class="ag-nav"><button class="btn btn-secondary btn-sm" id="agPrev" aria-label="Mês anterior">‹</button><h2 class="ag-title">${MONTHS[M - 1]} ${Y}</h2><button class="btn btn-secondary btn-sm" id="agNext" aria-label="Próximo mês">›</button><button class="btn btn-ghost btn-sm" id="agToday">Hoje</button></div>
-          <div class="ag-views">${[['mes', 'Mês'], ['lista', 'Lista']].map(([k, l]) => `<button class="chip ${agView === k ? 'active' : ''}" data-ag-view="${k}">${l}</button>`).join('')}</div>
+          <div class="ag-nav"><button class="btn btn-secondary btn-sm" id="agPrev" aria-label="Mês anterior">‹</button><h2 class="ag-title">${['dia','semana'].includes(agView)?dShort(viewFrom)+(agView==='semana'?' – '+dShort(viewTo):''):MONTHS[M - 1]+' '+Y}</h2><button class="btn btn-secondary btn-sm" id="agNext" aria-label="Próximo mês">›</button><button class="btn btn-ghost btn-sm" id="agToday">Hoje</button></div>
+          <div class="ag-views">${[['mes', 'Mês'], ['semana','Semana'],['dia','Dia'],['lista', 'Lista']].map(([k, l]) => `<button class="chip ${agView === k ? 'active' : ''}" data-ag-view="${k}">${l}</button>`).join('')}</div>
         </div>
-        <div class="ag-filters">${Object.keys(AG_CATS).map(c => `<button class="ag-cat ${agCats.has(c) ? 'on' : ''}" data-ag-cat="${c}" style="--c:${AG_CATS[c]}"><span class="dot" style="background:${AG_CATS[c]}"></span>${c}${counts[c] ? ` <span class="text-dim">${counts[c]}</span>` : ''}</button>`).join('')}<label class="ag-cat" style="cursor:pointer;"><input type="checkbox" id="agTrain" ${agTrainings ? 'checked' : ''}/> Mostrar treinos semanais</label></div>
+        <div class="ops-tools"><select class="select" id="agDept"><option value="">Todas as diretorias</option>${['Geral',...Object.keys(state.rolePerms||{})].map(d=>`<option ${d===agDept?'selected':''}>${esc(d)}</option>`).join('')}</select></div><div class="ag-filters">${Object.keys(AG_CATS).map(c => `<button class="ag-cat ${agCats.has(c) ? 'on' : ''}" data-ag-cat="${c}" style="--c:${AG_CATS[c]}"><span class="dot" style="background:${AG_CATS[c]}"></span>${c}${counts[c] ? ` <span class="text-dim">${counts[c]}</span>` : ''}</button>`).join('')}<label class="ag-cat" style="cursor:pointer;"><input type="checkbox" id="agTrain" ${agTrainings ? 'checked' : ''}/> Mostrar treinos semanais</label></div>
         ${body}
       </div>
     `,
     bind(root) {
-      const move = (n) => { const d = new Date(Y, M - 1 + n, 1); agCursor = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; ctx.rerender(); };
+      bindAgendaTabs(root,ctx);root.querySelector('#agDept').onchange=e=>{agDept=e.target.value;ctx.rerender();};
+      const move = (n) => { if(['dia','semana'].includes(agView)){agDay=addDays(agDay,n*(agView==='dia'?1:7));agCursor=agDay.slice(0,7);ctx.rerender();return;} const d = new Date(Y, M - 1 + n, 1); agCursor = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; ctx.rerender(); };
       root.querySelector('#agPrev').addEventListener('click', () => move(-1));
       root.querySelector('#agNext').addEventListener('click', () => move(1));
-      root.querySelector('#agToday').addEventListener('click', () => { agCursor = today.slice(0, 7); ctx.rerender(); });
-      root.querySelectorAll('[data-ag-view]').forEach(b => b.addEventListener('click', () => { agView = b.dataset.agView; ctx.rerender(); }));
+      root.querySelector('#agToday').addEventListener('click', () => { agCursor = today.slice(0, 7); agDay=today; ctx.rerender(); });
+      root.querySelectorAll('[data-ag-view]').forEach(b => b.addEventListener('click', () => { if(!['dia','semana'].includes(agView))agDay=agCursor===today.slice(0,7)?today:monthFrom;agView = b.dataset.agView; ctx.rerender(); }));
       root.querySelectorAll('[data-ag-cat]').forEach(b => b.addEventListener('click', () => { const c = b.dataset.agCat; agCats.has(c) ? agCats.delete(c) : agCats.add(c); ctx.rerender(); }));
       root.querySelector('#agTrain').addEventListener('change', (e) => { agTrainings = e.target.checked; if (agTrainings) agCats.add('Esportes'); ctx.rerender(); });
       root.querySelector('#addAgendaBtn').addEventListener('click', () => agendaForm(ctx, null, agCursor === today.slice(0, 7) ? today : monthFrom));
@@ -514,7 +525,7 @@ export function renderAgenda(ctx) {
         downloadText('agenda-metralha.ics', icsFor(future), 'text/calendar;charset=utf-8'); toast(`${future.length} compromissos exportados. Abra o arquivo para adicionar à sua agenda.`);
       });
       const openItem = (src, ref) => {
-        if (src === 'agenda') return agendaForm(ctx, state.agenda.find(a => a.id === ref));
+        if (src === 'agenda') {const a=state.agenda.find(a=>a.id===ref);if(a?.meetingId){closeModal();return navigate('agenda','reunioes');}return agendaForm(ctx,a);} if(src==='task'){closeModal();return navigate('agenda','tarefas');}
         closeModal();
         if (src === 'event') { state.activeEventId = ref; navigate('eventos', 'geral'); }
         else if (src === 'trip') { state.activeTripId = ref; navigate('viagens', 'programacao'); }
