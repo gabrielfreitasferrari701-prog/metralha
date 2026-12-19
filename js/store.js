@@ -42,7 +42,7 @@ export const DEFAULT_STATE = {
     initials: 'GF',
     email: 'gabriel@atleticametralha.com.br',
     phone: '(65) 99999-0001',
-    role: 'Diretoria • Medicina UFMT',
+    role: 'Tesouraria • Medicina UFMT',
     isSocio: true,
     socioPlan: 'ASSOCIAÇÃO 2026',
     socioSince: '10/01/2026',
@@ -362,7 +362,7 @@ export const DEFAULT_STATE = {
     }
   ],
   members: [
-    { id: 'm1', name: 'Gabriel Ferrari', email: 'gabriel@atleticametralha.com.br', phone: '(65) 99999-0001', role: 'Presidência', socio: true, plan: 'ASSOCIAÇÃO 2026', status: 'Ativo', validUntil: '31/12/2026' },
+    { id: 'm1', name: 'Gabriel Ferrari', email: 'gabriel@atleticametralha.com.br', phone: '(65) 99999-0001', role: 'Tesouraria', socio: true, plan: 'ASSOCIAÇÃO 2026', status: 'Ativo', validUntil: '31/12/2026' },
     { id: 'm2', name: 'Isabela Pizzol - T75', email: 'isabela.pizzol@ufmt.br', phone: '(65) 9964-6528', role: 'Produtos', socio: true, plan: 'REASSOCIAÇÃO 2026', status: 'Ativo', validUntil: '31/12/2026' },
     { id: 'm3', name: 'Ana Santos', email: 'ana.santos@ufmt.br', phone: '(65) 98812-1122', role: 'Tesouraria', socio: true, plan: 'ASSOCIAÇÃO 2026', status: 'Ativo', validUntil: '31/12/2026' },
     { id: 'm4', name: 'Bruno Almeida', email: 'bruno.a@ufmt.br', phone: '(65) 98765-3344', role: 'Eventos', socio: true, plan: 'REASSOCIAÇÃO 2026', status: 'Ativo', validUntil: '31/12/2026' },

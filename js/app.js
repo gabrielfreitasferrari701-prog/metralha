@@ -25,7 +25,10 @@ let currentSubtab = null;
 /* A página atual fica no endereço (#/modulo/aba): recarregar volta para o mesmo lugar e o "voltar" do celular funciona. */
 function readHash() {
   const [route, tab] = location.hash.replace(/^#\/?/, '').split('/');
-  if (route === 'planilha') return { r: 'financeiro', s: 'planilha' };
+  if (route === 'planilha' || (route === 'financeiro' && tab === 'planilha')) {
+    history.replaceState(null, '', location.pathname + location.search + '#/financeiro/extrato');
+    return { r: 'financeiro', s: 'extrato' };
+  }
   try {
     return { r: decodeURIComponent(route), s: tab ? decodeURIComponent(tab) : null };
   } catch {
