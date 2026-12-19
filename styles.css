@@ -1678,3 +1678,16 @@ details.act-menu .act-menu-pop .btn {
 
 .form-section{margin:20px 0 12px;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
 [data-form-field][hidden]{display:none!important}
+
+/* Acabamento: controles da nova gestão e editor que cabem em telas estreitas. */
+.ms-img .select{width:100%;min-width:0}
+.bd-blk[draggable=true]{cursor:grab}
+.bd-blk[draggable=true]:active{cursor:grabbing}
+.modal-box:focus,.sf-modal:focus{outline:none}
+@media(max-width:430px){
+ .ops-row .pill-btns{max-width:100%;flex-wrap:wrap}
+ .ops-tools .btn{min-height:40px}
+ .ops-row .btn{min-height:40px}
+ .bd-row{flex-wrap:wrap}.bd-row .bd-name{min-width:0;overflow-wrap:anywhere}
+ .ms-img{flex-wrap:wrap}
+}

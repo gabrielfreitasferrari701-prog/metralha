@@ -848,3 +848,13 @@ html, body {
 
 .form-section{margin:20px 0 12px;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
 [data-form-field][hidden]{display:none!important}
+
+.sf-portal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sf-portal-tile{border:1px solid var(--border);border-radius:12px;background:#f8fafc;padding:14px;text-align:left;color:var(--navy);display:flex;flex-direction:column;gap:5px;min-width:0;cursor:pointer}
+.sf-portal-tile span{font-size:13px;color:#475569}.sf-portal-tile strong{font-size:17px;overflow-wrap:anywhere}
+.sf-portal-tile:hover{border-color:var(--red)}
+.sf-acc-tabs button{min-height:38px}
+:where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.sf-modal:focus{outline:none}
+.sf-modal{overscroll-behavior:contain}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
