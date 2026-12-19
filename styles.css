@@ -1735,3 +1735,13 @@ details.act-menu .act-menu-pop .btn {
  .fin-receivable-table .pill-btns{justify-content:flex-start!important;flex-wrap:wrap!important}
  .fin-receivable-table .pill-btns>*{min-height:36px}
 }
+
+/* Conciliação e comprovantes */
+.fin-recon-list{display:grid;gap:8px}
+.fin-recon-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:13px;border:1px solid var(--border);border-radius:10px}
+.fin-recon-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.fin-recon-row small,.fin-recon-candidate small{display:block;color:var(--text-secondary);font-size:12px;margin-top:5px;overflow-wrap:anywhere}
+.fin-recon-candidate{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.fin-recon-candidate input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
+[data-recon-search][hidden]{display:none!important}
+@media(max-width:650px){.fin-recon-row{grid-template-columns:minmax(0,1fr) auto;gap:10px}.fin-recon-row>.pill-btns{grid-column:1/-1;flex-wrap:wrap}.fin-recon-row .btn{min-height:40px}.fin-recon-row>strong{max-width:120px;overflow-wrap:anywhere}}

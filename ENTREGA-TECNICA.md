@@ -30,3 +30,10 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Reserva de ingresso idempotente; validação de lote e combo antes da baixa; estorno de ingresso utilizado bloqueado. Pedidos antigos aprovados mantém a presunção de estoque anteriormente baixado.
 - Comprovante anexado ao pedido não equivale a pagamento aprovado: a diretoria confere e confirma; links de parcela são demonstrativos. Registro presencial de pagamento informado pelo operador continua simulado.
 - Transferência entre contas inválidas é rejeitada antes de alterar saldo. Plano de validade fixa expirado não aceita novas adesões; lista de espera não consome assentos; datas inválidas não sofrem normalização silenciosa.
+
+## Fases 22–25 — operação da Tesouraria
+- Visão geral: agenda de vencidos e próximos 7/30 dias; parcelas, links e compromissos manuais, sem incluir vendas avulsas pendentes ou reembolsos na agenda. Atalhos filtram as filas. Não representa previsão garantida.
+- Conciliação: candidatos por referência ou conta/tipo/valor e janela de três dias; vínculo explícito não altera saldo. Novo lançamento exige justificativa quando existe candidato; movimentos ignorados preservam motivo e histórico. Fila de novas vendas baseada em créditos efetivamente lançados, não no preço bruto. Não consulta banco nem calcula taxas fictícias automaticamente.
+- Fechamento: versão mensal inclui lançamentos individuais e transferências separadas; detecta inclusão, remoção e alteração mesmo com total igual. Exporta CSV da versão registrada (se não houver, do mês atual). Fechamento anterior ao novo formato deve ser atualizado; versões anteriores conservam metadados e assinatura. Não trava o mês.
+- Reembolso: aprovação sem documento requer justificativa; cancelamento preserva histórico; baixa explícita, comprovante da baixa separado da nota de compra e deduplicação por origem. Nenhum envio de dinheiro.
+- `node integration.test.mjs`: 15 cenários, incluindo vinculação, duplicação, divergência, alteração pós-fechamento, reembolso e crédito líquido de venda; regressões e build continuam em `node management.test.mjs` e `node build.cjs`.

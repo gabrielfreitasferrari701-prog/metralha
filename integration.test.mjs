@@ -93,5 +93,37 @@ try{
  for(const subtab of ['receber','pagar','extrato']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert.equal(typeof v.bind,'function');}
  globalThis.sessionStorage.setItem('metralha_view_as','Produtos');const restricted=finance.renderFinanceiro({state:sample,subtab:'rotina'});assert(!restricted.html.includes('Rotina da Tesouraria'));assert(restricted.html.includes('somente leitura'));globalThis.sessionStorage.removeItem('metralha_view_as');
  console.log('OK: visão geral, telas financeiras e acesso de transparência.');
+ const ops=await imp('finance-ops');
+ test('Conciliação: vínculo sem duplicação, divergência e novo lançamento justificado',()=>{
+  const s=state(),t=members.postTx(s,{date:'2026-12-15',desc:'Venda',kind:'in',amount:100,accountId:'acc-1',origin:'shop:o'});
+  const r={id:'r',date:'2026-12-16',desc:'Extrato',amount:100,accountId:'acc-1',kind:'in',status:'Pendente'},q={...r,id:'q',ref:'sale:shop:o',confirmOnly:true};s.reconciliations=[r,q];
+  assert.equal(ops.reconcileCandidates(s,r)[0].id,t.id);assert.throws(()=>ops.resolveReconciliation(s,r,{mode:'new'}));assert.equal(s.transactions.length,1);
+  assert.throws(()=>ops.resolveReconciliation(s,q,{mode:'new'}));ops.resolveReconciliation(s,r,{mode:'link',txId:t.id});assert.equal(s.accounts[0].balance,200);assert.equal(q.status,'Conciliado');assert.equal(r.txId,t.id);
+  assert.throws(()=>ops.resolveReconciliation(s,r,{mode:'new'}));
+  const r2={...r,id:'r2',status:'Pendente',amount:-15,kind:'out'};s.reconciliations.push(r2);ops.resolveReconciliation(s,r2,{mode:'new'});assert.equal(s.accounts[0].balance,185);
+  const r3={...r,id:'r3',status:'Pendente',amount:999,confirmOnly:true,ref:'sale:shop:o'};assert.throws(()=>ops.resolveReconciliation(s,r3,{mode:'link',txId:t.id}));assert.equal(s.accounts[0].balance,185);
+  const same={...r,id:'another',status:'Pendente'};assert.throws(()=>ops.resolveReconciliation(s,same,{mode:'link',txId:t.id}));
+  const ignore={...r,id:'ignore',status:'Pendente'};assert.throws(()=>ops.ignoreReconciliation(s,ignore,''));ops.ignoreReconciliation(s,ignore,'Teste');assert.equal(ignore.status,'Ignorado');
+ });
+ test('Fechamento: transferências separadas, edição sem mudança de total e versões',()=>{
+  const s=state();const t=members.postTx(s,{date:'2026-12-10',desc:'Receita',amount:70,kind:'in',accountId:'acc-1'});
+  members.postTx(s,{date:'2026-12-11',desc:'Transferência',amount:20,kind:'transfer',accountId:'acc-1',toAccountId:'cash'});
+  const v=ops.saveMonthClosing(s,'2026-12','QA');assert.equal(v.income,70);assert.equal(v.transfers,20);assert.equal(v.count,2);assert.equal(ops.closingChanges(s,'2026-12').changed,false);
+  t.desc='Corrigida';assert.equal(ops.closingChanges(s,'2026-12').edited.length,1);assert(ops.closingChanges(s,'2026-12').changed);
+  const v2=ops.saveMonthClosing(s,'2026-12','Revisado');assert.equal(v2.version,2);assert.equal(v2.previous[0].version,1);assert.equal(ops.closingChanges(s,'2026-12').changed,false);
+ });
+ test('Reembolso: justificativa, histórico, baixa única e comprovante separado',()=>{
+  const s=state(),r={id:'rb',status:'Pendente',requester:'QA',desc:'Material',amount:25,attachment:''};
+  assert.throws(()=>ops.refundTransition(s,r,'approve'));ops.refundTransition(s,r,'approve',{reason:'Fictício'});assert.equal(r.status,'Aprovado');
+  assert.throws(()=>ops.refundTransition(s,r,'pay',{accountId:'missing'}));const tx=ops.refundTransition(s,r,'pay',{accountId:'acc-1',proof:'data:application/pdf;base64,QA'});assert.equal(s.accounts[0].balance,75);assert.equal(r.paidTxId,tx.id);assert.equal(r.paymentProof,tx.attachment);
+  assert.throws(()=>ops.refundTransition(s,r,'pay',{accountId:'acc-1'}));assert.equal(s.transactions.length,1);assert.equal(r.history.length,2);
+  const r2={id:'rb2',status:'Pendente',amount:15};ops.refundTransition(s,r2,'cancel',{reason:'Duplicado'});assert.equal(r2.status,'Cancelado');
+ });
+ test('Fila de vendas usa saldo efetivamente lançado, não total bruto ou aguardando crédito',()=>{
+  const s=state();s.finSettings={reconFrom:'2000-01-01'};s.orders=[{id:'a',code:'A',status:'Aprovado',payment:'Pix',total:100},{id:'b',code:'B',status:'Aprovado',payment:'Pix',total:100}];
+  members.postTx(s,{date:'2026-12-19',desc:'Liquido',amount:95,kind:'in',accountId:'cash',origin:'shop:a'});
+  assert.equal(members.queueSalesRecon(s),1);assert.equal(s.reconciliations[0].amount,95);assert.equal(s.reconciliations[0].accountId,'cash');assert.equal(members.queueSalesRecon(s),0);
+ });
+ for(const subtab of ['conciliacao','planejamento','reembolsos','relatorios']){const v=finance.renderFinanceiro({state:sample,subtab,persist:()=>{}});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}
