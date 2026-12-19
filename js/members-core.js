@@ -130,11 +130,12 @@ export function queueSalesRecon(state) {
     if (seen.has(ref)) { const ex = recs.find(r => r.ref === ref); const pf = over.proof ?? o.proof ?? ''; if (ex && !ex.proof && pf) ex.proof = pf; return; }
     const pay = String(o.payment || o.paymentMethod || 'Pix');
     if (/dinheiro|cortesia|presencial|cash|boleto/i.test(pay) || !(Number(over.amount ?? o.total) > 0) || o.status !== 'Aprovado') return;
-    const at = over.at || o.createdAt || o.date || ''; if (!at || String(at) < fs.reconFrom) return;
-    recs.unshift({ id: uid('rec'), ref, date: iso(at) || todayIso(), desc, amount: round2(Number(over.amount ?? o.total)), proof: over.proof ?? o.proof ?? '', channel: o.channel || '', kind: 'in', category: cat, accountId: acc, toAccountId: '', status: 'Pendente', confirmOnly: true, payment: pay });
+    const tx=(state.transactions||[]).find(t=>t.origin===ref.replace(/^sale:/,'')&&txKind(t)==='in');
+    const at=tx?.createdAt||over.at||o.createdAt||'';if(!tx||!at||String(at)<fs.reconFrom)return;
+    recs.unshift({ id: uid('rec'), ref, date: txDate(tx)||todayIso(), desc, amount: round2(Number(tx.amount)), proof: over.proof ?? o.proof ?? '', channel: o.channel || '', kind: 'in', category: cat, accountId: tx.accountId||acc, toAccountId: '', status: 'Pendente', confirmOnly: true, payment: pay });
     seen.add(ref); n++;
   };
-  for (const o of state.orders || []) add('sale:shop:' + o.id, o, `${/pix/i.test(String(o.payment || 'Pix')) ? 'Pix' : 'Cartão'} recebido — Lojinha #${o.code || o.id} (${o.buyer || ''})`, 'Vendas Lojinha');
+  for (const o of state.orders || []) {if(o.installments?.length){for(const i of o.installments)if(i.status==='Pago')add('sale:shop:'+o.id+':p'+i.n,o,'Pix recebido — Lojinha #'+o.code+' · parcela '+i.n,'Vendas Lojinha',{amount:i.amount,at:i.paidAt,proof:i.proof});continue;}add('sale:shop:' + o.id, o, `${/pix/i.test(String(o.payment || 'Pix')) ? 'Pix' : 'Cartão'} recebido — Lojinha #${o.code || o.id} (${o.buyer || ''})`, 'Vendas Lojinha');}
   for (const ev of state.events || []) for (const o of ev.orders || []) {
     if (o.installments?.length) {
       for (const i of o.installments) if (i.status === 'Pago') add(`sale:ev:${ev.id}:${o.id}:p${i.n}`, o, `Pix recebido — parcela ${i.n}/${o.installments.length} — ${ev.name} #${o.code || o.id} (${o.buyer || ''})`, 'Eventos', { amount: i.amount, at: i.paidAt, proof: i.n === 1 ? (i.proof || o.proof) : i.proof });
@@ -142,6 +143,7 @@ export function queueSalesRecon(state) {
     }
     add('sale:ev:' + ev.id + ':' + o.id, o, `${/pix/i.test(String(o.payment || 'Pix')) ? 'Pix' : 'Cartão'} recebido — ${ev.name} #${o.code || o.id} (${o.buyer || ''})`, 'Eventos');
   }
+  for(const l of state.paymentLinks||[])if(l.status==='Pago')add('sale:link:'+l.code,{...l,status:'Aprovado',payment:'Pix',total:l.amount},'Pix recebido — '+l.title,l.category||'Outras receitas',{amount:l.amount,at:l.paidAt,proof:l.proof});
   return n;
 }
 export function allowedRoutes(state, viewAsRole = '') {
