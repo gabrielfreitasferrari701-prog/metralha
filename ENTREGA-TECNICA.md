@@ -99,3 +99,6 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Vencimentos por idade: parcelas, links e compromissos da rotina, atrasos por faixa, filtros e CSV; não inclui vendas avulsas ou reembolsos. Portaria: seleção explícita quando há homônimos ou múltiplos ingressos, baixa direta apenas por código único, gravação e reversão protegidas. Fechamento PDV exige justificativa de divergência.
 - Exportações compartilhadas: CSV em UTF-8 com BOM, ponto e vírgula, decimal brasileiro para números, CRLF, escaping e controle de colunas. PDF direto, paginado e textual com cabeçalhos repetidos, orientação adequada para tabelas, QR vetorial do gerador interno; tabelas muito largas tornam-se registros rotulados. Não reproduz imagens externas ou decoração HTML integral; conteúdo fora de WinAnsi é simplificado. Mensagens de falha e correção de cópia falsa. Não equivale a homologação de todo botão ou de todos os arquivos reais em navegadores/dispositivos.
 - 40 cenários integrados, regressão de gestão e build. Testes sem pagamentos nem serviços externos.
+
+## QA funcional — rodada de 19/12/2026
+Consultar `QA-FUNCIONAL.md` para escopo, evidências, correções e checklist de aceitação. Testes de integração: 43 cenários; não equivalem a testar todos os botões ponta a ponta.

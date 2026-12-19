@@ -254,5 +254,24 @@ try{
   const pdf=report.makePdf('Relatório', [{type:'table',header:['Nome','Valor'],rows:Array.from({length:140},(_,i)=>['João '+i,'R$ 1,00'])},{type:'qr',size:9,runs:[[3,3,3]]}]);
   assert(pdf.startsWith('%PDF-1.4'));assert(+pdf.match(/\/Count (\d+)/)[1]>1);assert.equal(pdf.slice(+pdf.match(/startxref\n(\d+)/)[1],+pdf.match(/startxref\n(\d+)/)[1]+4),'xref');assert(pdf.includes('4a6fe36f'));assert(pdf.includes(' re f'));assert(pdf.endsWith('%%EOF\n'));
  });
+ const receipt=await imp('receipt-review'),costViews=await imp('views-finance-costs');
+ test('Consolidado CSV: seções de tamanhos diferentes ficam retangulares sem descartar campos',()=>{
+  const d=costViews.consolidatedCsvRows('2026-12',[['Entradas','R$ 100,00']],[{name:'Categoria',heads:['Nome','Entrada','Saída','Resultado'],rows:[['Evento',100,0,100]]},{name:'Operação',heads:['Tipo','Nome','Entrada','Saída','Resultado','Margem'],rows:[['Evento','Teste',100,0,100,'100%']]}]);
+  assert(d.rows.every(r=>r.length===d.header.length));assert.equal(d.header.length,8);assert(ui.serializeCsv(d.header,d.rows).includes('100%'));assert.throws(()=>costViews.consolidatedCsvRows('2026-12',[],[{name:'A',heads:['a'],rows:[[1,2]]}]));
+ });
+ test('Comprovante: vincular receita existente não altera o caixa e bloqueia duplicação',()=>{
+  const s=state(),date=ui.todayIso(),t=members.postTx(s,{date,desc:'Pix QA',accountId:'acc-1',amount:50,kind:'in'}),balance=s.accounts[0].balance,info={origin:'link:qa1',payer:'Ana',amount:50,desc:'Cobrança',proof:'imagem-qa',category:'Pix'},data={payer:'Ana',ref:'QA-PIX-01',accountId:'acc-1',date,confirmed:true,txId:t.id};
+  assert.equal(receipt.receiptCandidates(s,info.origin,50).length,1);
+  receipt.confirmReceipt(s,info,data);assert.equal(s.accounts[0].balance,balance);assert.equal(s.transactions.length,1);assert.equal(t.origin,'link:qa1');assert.throws(()=>receipt.confirmReceipt(s,{...info,origin:'link:qa2'},data));assert.equal(receipt.receiptCandidates(s,'link:qa2',50).length,0);
+ });
+ test('Comprovante: pagador terceiro, crédito ausente, valor, conta e rollback validados',()=>{
+  const s=state(),date=ui.todayIso(),info={origin:'link:qa',payer:'Ana',amount:50,desc:'Cobrança',category:'Pix'},data={payer:'Carlos',ref:'QA-PIX-02',accountId:'acc-1',date,confirmed:true};
+  assert.throws(()=>receipt.confirmReceipt(s,info,data));assert.throws(()=>receipt.confirmReceipt(s,info,{...data,reason:'irmão',confirmed:false}));
+  assert.throws(()=>local.commitLocal(s,()=>false,()=>receipt.confirmReceipt(s,info,{...data,reason:'irmão'})));assert.equal(s.transactions.length,0);assert.equal(s.accounts[0].balance,100);
+  receipt.confirmReceipt(s,info,{...data,reason:'irmão'});assert.equal(s.accounts[0].balance,150);assert.equal(s.transactions[0].receiptReview.expectedPayer,'Ana');
+  const t=members.postTx(s,{date,desc:'Teste',accountId:'acc-1',amount:50,kind:'in'});
+  assert.throws(()=>receipt.confirmReceipt(s,{...info,origin:'link:new'},{...data,reason:'irmão',ref:'QA-NEW'}));
+  assert.throws(()=>receipt.confirmReceipt(s,{...info,origin:'link:new',amount:51},{...data,reason:'irmão',ref:'QA-NEW',txId:t.id}));
+ });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}
