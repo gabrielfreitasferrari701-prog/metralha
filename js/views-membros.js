@@ -83,7 +83,7 @@ function viewList(ctx) {
       root.querySelector('#mAdd')?.addEventListener('click', () => memberForm(ctx, null));
       root.querySelector('#mExport')?.addEventListener('click', () => {
         downloadCsvRows('membros-metralha.csv', ['Nome', 'E-mail', 'WhatsApp', 'Turma', 'Cargos', 'Plano', 'Status', 'Sócio desde', 'Válido até', 'Carteirinha'], list.map(m => [m.name, m.email, m.phone, m.turma, memberRoles(m).join(', '), m.socio ? m.plan : '', memberStatus(m), m.since ? fmtDate(m.since) : '', m.validUntil ? fmtDate(m.validUntil) : '', m.cardCode || '']));
-        toast('CSV exportado.');
+        
       });
       root.querySelector('#mRemind')?.addEventListener('click', () => {
         const targets = state.members.filter(m => (memberStatus(m) === 'Vencido' || (memberStatus(m) === 'Ativo' && m.validUntil && daysBetween(today, m.validUntil) <= 30)) && m.phone);

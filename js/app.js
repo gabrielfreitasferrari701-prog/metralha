@@ -318,7 +318,8 @@ function navigate(route, subtab = null) {
 }
 
 async function syncIncomingProofs(silent = true) {
-  const { data: proofs } = await fetchPendingPaymentProofs();
+  const { data: proofs, error } = await fetchPendingPaymentProofs();
+  if(error){if(!silent)toast('Não foi possível buscar os comprovantes. Confira a conexão e tente novamente.');return 0;}
   const n = hydrateIncomingProofs(state, proofs);
   if (n > 0) {
     saveState(state);
@@ -361,10 +362,15 @@ function render() {
   });
 }
 
+const sidebarMedia=window.matchMedia('(max-width: 768px)');
+function setSidebarAccessibility(){const sb=document.getElementById('sidebar');sb.inert=sidebarMedia.matches&&!sb.classList.contains('open');}
+sidebarMedia.addEventListener('change',setSidebarAccessibility);
+setSidebarAccessibility();
 function closeMobileMenu() {
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarOverlay').classList.remove('open');
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
+  setSidebarAccessibility();
 }
 document.getElementById('mobileMenuBtn').setAttribute('aria-controls', 'sidebar');
 document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
@@ -372,6 +378,7 @@ document.getElementById('mobileMenuBtn').addEventListener('click', () => {
   const open = document.getElementById('sidebar').classList.toggle('open');
   document.getElementById('sidebarOverlay').classList.toggle('open', open);
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', String(open));
+  setSidebarAccessibility();
 });
 document.getElementById('sidebarOverlay').addEventListener('click', closeMobileMenu);
 document.getElementById('brandHomeBtn').addEventListener('click', () => navigate('dashboard'));
@@ -478,6 +485,7 @@ initCloud();
 (function initAdminMobileUX() {
   window.addEventListener('unhandledrejection', (ev) => {
     console.warn('[Metralha Admin] Async error caught:', ev.reason);
+    toast('Não foi possível concluir esta ação. Confira a conexão e tente novamente.');
   });
 
 

@@ -1,3 +1,5 @@
+import {updatePaymentProofStatus} from './supabase.js';
+import {openReceiptReview} from './receipt-review.js';
 import {renderShopService} from './views-shop-service.js';
 import {renderCommerce} from './views-commerce.js';
 import {commitLocal} from './local-commit.js';
@@ -232,6 +234,13 @@ export function openOrderDrawer(ctx, o) {
       orderLog(state,o,'Comprovante anexado');persist(); toast('Comprovante anexado.'); openOrderDrawer(ctx, o);
     });
     root.querySelector('#oOk')?.addEventListener('click', () => {
+      const inst=o.installments?.[0];
+      if(inst||o.proof||/pix/i.test(o.payment||'Pix')){
+        openReceiptReview(ctx,{origin:'shop:'+o.id+(inst?':p'+inst.n:''),payer:buyerName,amount:inst?inst.amount:o.total,proof:inst?.proof||o.proof,desc:'Lojinha #'+o.code+' — '+buyerName,category:'Vendas Lojinha'},proof=>{
+          if(o.status!=='Pendente')throw Error('Pedido já processado.');
+          commitShopOrder(state,o,1);o.status='Aprovado';o.reason='';o.proof=proof;if(inst){inst.status='Pago';inst.paidAt=new Date().toISOString();inst.proof=proof;}orderLog(state,o,'Pagamento conferido no extrato');
+        },async()=>{if(inst?.proofId){const {error}=await updatePaymentProofStatus(inst.proofId,'Aprovado');if(error)toast('Baixa salva; sincronização do comprovante falhou.');}closeDrawer();rerender();});return;
+      }
       try{commitLocal(state,persist,()=>{commitShopOrder(state,o,1);
       o.status = 'Aprovado'; o.reason = '';
       if(o.installments?.length){const first=o.installments[0];first.status='Pago';first.paidAt ||= new Date().toISOString();first.proof ||= o.proof||'';for(const i of o.installments.filter(i=>i.status==='Pago'))recordSalePayment(state,{pay:o.payment||'Pix',amount:i.amount,desc:'Lojinha #'+o.code+' • Parcela '+i.n,category:'Vendas Lojinha',origin:'shop:'+o.id+':p'+i.n,proof:i.proof||''});}else recordSalePayment(state,{pay:o.payment||'Pix',amount:o.total,desc:'Lojinha #'+o.code+' — '+buyerName,category:'Vendas Lojinha',origin:'shop:'+o.id,proof:o.proof||''});orderLog(state,o,'Pedido aprovado');

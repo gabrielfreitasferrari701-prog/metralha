@@ -1,3 +1,5 @@
+import {updatePaymentProofStatus} from './supabase.js';
+import {openReceiptReview} from './receipt-review.js';
 import {commitLocal} from './local-commit.js';
 import {doorSearchMatches} from './events-core.js';
 import {renderEventOps} from './views-operacao.js';
@@ -217,6 +219,14 @@ export function openOrderDrawer(ctx, ev, o) {
     root.querySelector('#odSaveHolders').addEventListener('click', () => { o.tickets.forEach(t => { if(t.checkedInAt||o.status!=='Aprovado')return;const name=root.querySelector(`[data-holder="${t.id}"]`).value.trim()||t.holder;const cpf=root.querySelector(`[data-holder-cpf="${t.id}"]`).value;if(name!==t.holder||cpf!==(t.cpf||''))transferTicket(ev,o,t,name,cpf,state.user.name); }); persist();toast('Titulares salvos; ingressos alterados receberam novo QR.');openOrderDrawer(ctx,ev,o); });
     root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; const proof=f.type.startsWith('image/')?await compressImage(f,1200):await readFileAsDataUrl(f); if(!attachProof(state,o,proof,{ev})){toast('Pedido cancelado ou indisponível.');return;} persist(); toast(o.status==='Pendente'?'Comprovante anexado. Use Aprovar pagamento após conferir.':'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
     root.querySelector('#odApprove')?.addEventListener('click', () => {
+      const inst=o.installments?.[0];
+      if(Number(inst?.amount||o.total)>0&&(inst||o.proof||/pix/i.test(o.payment||'Pix'))){
+        openReceiptReview(ctx,{origin:'ev:'+ev.id+':'+o.id+(inst?':p'+inst.n:''),payer:o.buyer,amount:inst?inst.amount:o.total,proof:inst?.proof||o.proof,desc:ev.name+' #'+o.code+' — '+o.buyer,category:'Eventos'},proof=>{
+          if(ev.cancelled||o.status!=='Pendente')throw Error('Pedido indisponível.');
+          commitOrder(ev,o);o.status='Aprovado';o.reason='';o.proof=proof;o.awaitingCredit=false;
+          if(inst){inst.status='Pago';inst.paidAt=new Date().toISOString();inst.proof=proof;}
+        },async()=>{if(inst?.proofId){const {error}=await updatePaymentProofStatus(inst.proofId,'Aprovado');if(error)toast('Baixa salva; sincronização do comprovante falhou.');}closeDrawer();rerender();});return;
+      }
       if(ev.cancelled||o.status!=='Pendente'){toast('Pedido indisponível para aprovação.');return;}
       if(!o.reserved){try{validateEventReservation(ev,o);commitOrder(ev,o);o.reserved=true;}catch(e){toast(e.message);return;}}o.status='Aprovado';o.reason='';
       if (o.installments?.length) {
