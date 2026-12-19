@@ -1745,3 +1745,21 @@ details.act-menu .act-menu-pop .btn {
 .fin-recon-candidate input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
 [data-recon-search][hidden]{display:none!important}
 @media(max-width:650px){.fin-recon-row{grid-template-columns:minmax(0,1fr) auto;gap:10px}.fin-recon-row>.pill-btns{grid-column:1/-1;flex-wrap:wrap}.fin-recon-row .btn{min-height:40px}.fin-recon-row>strong{max-width:120px;overflow-wrap:anywhere}}
+
+/* Financeiro por diretoria e vínculos de parceria */
+.fin-dept-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.fin-dept-card{border:1px solid var(--border);border-radius:12px;background:var(--bg-elevated);padding:14px;min-width:0;overflow-wrap:anywhere}
+.fin-dept-card p{margin:8px 0;font-size:12px}
+.fin-dept-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:14px 0}
+.fin-dept-metrics dt{font-size:11px;color:var(--text-secondary)}
+.fin-dept-metrics dd{margin:3px 0 0;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+ .fin-dept-grid{grid-template-columns:1fr}
+ .fin-dept-card .btn{min-height:40px}
+ .fin-summary-table,.fin-summary-table tbody{display:block;width:100%;min-width:0!important}
+ .fin-summary-table thead{display:none}
+ .fin-summary-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
+ .fin-summary-table tbody td{display:block;min-width:0;border:0!important;padding:4px!important;overflow-wrap:anywhere;text-align:left!important}
+ .fin-summary-table tbody td:first-child{grid-column:1/-1;font-weight:700}
+ .fin-summary-table tbody td::before{content:attr(data-label);font-size:11px;color:var(--text-secondary);display:block;margin-bottom:3px}
+}
