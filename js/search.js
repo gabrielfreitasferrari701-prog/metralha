@@ -10,6 +10,19 @@ import { openRegDrawer } from './views-viagens.js';
 import { setActiveTeam } from './views-esportes.js';
 
 const PAGES = [
+  ['Início', 'dashboard', null, 'painel resumo pendências votação enquete'],
+  ['Agenda', 'agenda', null, 'calendário compromissos avisos'],
+  ['Lojinha da Metralha', 'lojinha', null, 'loja vendas'],
+  ['Eventos & Ingressos', 'eventos', null, 'festas bilheteria'],
+  ['Maquininha', 'maquininha', null, 'pdv ponto de venda cartão pagamentos'],
+  ['Minhas Viagens', 'viagens', null, 'viagens excursões'],
+  ['Membros & Sócios', 'membros', null, 'membros associados alunos'],
+  ['Gestão Financeira', 'financeiro', null, 'financeiro finanças dinheiro saldo caixa planilha'],
+  ['Esportes', 'esportes', null, 'modalidades times atletas'],
+  ['Meu Site', 'site', null, 'site edição página pública'],
+  ['Histórico', 'historico', null, 'auditoria registro alterações'],
+  ['Minhas Turmas', 'turmas', null, 'painéis'],
+  ['Meu Perfil', 'perfil', null, 'conta tema aparência senha'],
   ['Meu Site: aviso, logo e título', 'site', 'aviso', 'editar textos site público logo faixa aviso'],
   ['Meu Site: página inicial', 'site', 'inicio', 'editar textos cartões destaques hero vitrine'],
   ['Meu Site: títulos das páginas', 'site', 'paginas', 'editar textos loja sócio modalidades'],
@@ -17,8 +30,6 @@ const PAGES = [
   ['Meu Site: rodapé e contatos', 'site', 'rodape', 'editar whatsapp e-mail instagram redes sociais contato'],
   ['Meu Site: políticas', 'site', 'politicas', 'editar entrega trocas privacidade termos reembolso'],
   ['Histórico de auditoria', 'historico', null, 'log quem mudou alterações registro auditoria segurança'],
-  ['Início', 'dashboard', null, 'painel resumo pendências votação enquete'],
-  ['Agenda', 'agenda', null, 'calendário compromissos avisos'],
   ['Produtos da lojinha', 'lojinha', 'produtos', 'loja estoque kit promoção'],
   ['Pedidos da lojinha', 'lojinha', 'pedidos', 'vendas aprovar exportar produção'],
   ['Retirada de produtos', 'lojinha', 'retirada', 'entrega retirar'],
@@ -47,16 +58,16 @@ const PAGES = [
   ['Carteirinha', 'membros', 'carteirinha', 'cartão sócio qr'],
   ['Cargos e permissões', 'membros', 'cargos', 'acesso diretoria'],
   ['Extrato', 'financeiro', 'extrato', 'planilha caixa saldo transações lançamentos'],
+  ['A receber', 'financeiro', 'receber', 'parcelas cobrança links pix'],
   ['Conciliação', 'financeiro', 'conciliacao', 'mercado pago conferir'],
   ['Reembolsos', 'financeiro', 'reembolsos', 'estorno devolver'],
   ['Relatórios financeiros', 'financeiro', 'relatorios', 'gráficos receitas despesas'],
   ['Contas', 'financeiro', 'contas', 'banco caixinha'],
+  ['Categorias e ajustes', 'financeiro', 'config', 'categorias financeiras configurações'],
   ['Times e modalidades', 'esportes', 'times', 'treino bateria'],
   ['Atletas', 'esportes', 'atletas', 'jogadores'],
   ['Calendário de treinos', 'esportes', 'calendario', 'treinos semana'],
-  ['Solicitações para entrar em times', 'esportes', 'solicitacoes', 'pedidos atletas'],
-  ['Minhas Turmas', 'turmas', null, 'painéis'],
-  ['Meu Perfil', 'perfil', null, 'conta tema aparência senha']
+  ['Solicitações para entrar em times', 'esportes', 'solicitacoes', 'pedidos atletas']
 ];
 
 const GROUP_W = { Eventos: 0, Viagens: 0, Times: 0, Membros: 0.1, Telas: 0.2, 'Pedidos da lojinha': 0.3, Ingressos: 0.3, 'Inscritos em viagens': 0.3, Produtos: 0.4 };

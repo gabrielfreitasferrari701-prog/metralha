@@ -260,6 +260,7 @@ function renderNavigationTools(allowed) {
   strip.querySelector('.context-favorite')?.addEventListener('click', () => {
     navigation.favorites = navigation.favorites.includes(item.id) ? navigation.favorites.filter(id => id !== item.id) : [...navigation.favorites, item.id];
     saveNavigation(); renderSidebar();
+    strip.querySelector('.context-favorite')?.focus({ preventScroll: true });
   });
 }
 
