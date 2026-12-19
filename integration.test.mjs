@@ -141,11 +141,11 @@ try{
  s.finObligations.push({id:'existing',title:'Parcela',party:'Pat QA',kind:'in',amount:40,due:'2026-12-21',payments:[]});assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{...data,amount:40,due:'2026-12-21'}));ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'});assert.equal(ops.partnershipSources(s).find(x=>x.id==='c').allocated,100);assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'}));assert.throws(()=>ops.linkPartnershipCommitment(s,'purchase','p',data));assert.equal(ops.linkPartnershipCommitment(s,'purchase','p',{kind:'out',amount:80,due:'2026-12-22'}).approved,false);assert.equal(s.transactions.length,0);
  });
  for(const subtab of ['diretorias','prestacao','parcerias']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
- test('Navegação financeira: seleção móvel preserva os 15 destinos e limita transparência',()=>{
+ test('Navegação financeira: seleção móvel preserva os 18 destinos e limita transparência',()=>{
   const v=finance.renderFinanceiro({state:sample,subtab:'planejamento'});
   assert(v.html.includes('id="finMobileSection"'));assert(v.html.includes('value="planejamento" selected'));
   const options=v.html.match(/<select class="select" id="finMobileSection">([\s\S]*?)<\/select>/)[1];
-  assert.equal((options.match(/<option /g)||[]).length,15);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
+  assert.equal((options.match(/<option /g)||[]).length,18);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
   sessionStorage.setItem('metralha_view_as','Produtos');const limited=finance.renderFinanceiro({state:sample,subtab:'planejamento'});assert(!limited.html.includes('id="finMobileSection"'));assert(limited.html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');
  });
  test('Orçamento: zero explícito e despesas não orçadas',()=>{
@@ -159,6 +159,21 @@ try{
   const s=state();s.transactions=[{date:'2026-12-19',kind:'in',amount:120.12,origin:'shop:x'},{date:'2026-12-19',kind:'out',amount:-40.5,category:'Vendas Lojinha'},{date:'2026-12-19',kind:'out',amount:-5,category:'constructor'},{date:'2026-12-19',kind:'transfer',amount:-20}];ops.saveFinancialGoals(s,'2026-12',{income:100,expense:0,net:''});const d=ops.financialPerformance(s,'2026-12');assert.equal(d.actual.net,74.62);assert.equal(d.operations.find(x=>x.name==='Lojinha').net,79.62);assert.equal(d.metrics[1].met,false);assert.equal(d.metrics[2].target,null);assert.throws(()=>ops.saveFinancialGoals(s,'2026-12',{expense:-10}));assert.equal(migrateState(structuredClone(s)).finGoals['2026-12'].expense,0);
  });
  for(const subtab of ['projecao','metas']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));sessionStorage.setItem('metralha_view_as','Produtos');assert(finance.renderFinanceiro({state:sample,subtab}).html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');}
+ const costs=await imp('finance-costs');
+ test('Rateio: origem, centavos, divisão manual, estorno, transferência e revisão',()=>{
+  const s=state();s.products.push({id:'q',name:'Q'});s.events=[{id:'e',name:'Evento',orders:[{id:'ord'}]}];s.trips=[{id:'tr',name:'Viagem'}];s.orders=[{id:'one',lineItems:[{productId:'p'}]},{id:'two',lineItems:[{productId:'p'},{productId:'q'}]}];
+  const tx=(id,kind,amount,origin='')=>({id,date:'2026-12-19',kind,amount,origin});
+  s.transactions=[tx('a','in',100,'ev:e:ord'),tx('b','out',-10,'ev-refund:ord:a'),tx('c','in',50,'trip:tr'),tx('d','in',30,'shop:one'),tx('e','in',40,'shop:two'),tx('f','out',-60.01),tx('g','transfer',-12)];
+  const snapshot=structuredClone(s.transactions),balance=structuredClone(s.accounts);let d=costs.allocatedCash(s,'2026-12');assert.equal(d.unIncome,40);assert.equal(d.unExpense,60.01);assert.equal(d.targets.find(x=>x.key==='event:e').net,90);
+  costs.saveCostAllocation(s,'f',[{target:'event:e',amount:30.01},{target:'trip:tr',amount:20}]);d=costs.allocatedCash(s,'2026-12');assert.equal(d.unExpense,10);assert.equal(d.targets.find(x=>x.key==='event:e').expense,40.01);assert.throws(()=>costs.saveCostAllocation(s,'f',[{target:'event:e',amount:61}]));assert.throws(()=>costs.saveCostAllocation(s,'f',[{target:'event:e',amount:1},{target:'event:e',amount:1}]));assert.deepEqual(s.transactions,snapshot);assert.deepEqual(s.accounts,balance);
+  costs.saveCostAllocation(s,'a',[]);assert.equal(costs.allocatedCash(s,'2026-12').unIncome,140);costs.saveCostAllocation(s,'a',null);assert.equal(costs.allocatedCash(s,'2026-12').unIncome,40);s.transactions.find(t=>t.id==='f').amount=-70;assert.equal(costs.allocatedCash(s,'2026-12').transactions.find(t=>t.id==='f').mode,'Revisar rateio');
+ });
+ test('Viabilidade: custos fixos e variáveis, equilíbrio arredondado, margem negativa e ausência de contribuição',()=>{
+  const s=state(),v=costs.saveViability(s,'product:p',{price:25,variable:10,fixed:101,units:8});assert.equal(v.breakEven,7);assert.equal(v.result,19);assert.equal(v.margin,9.5);assert.equal(costs.viability({price:10,variable:10,fixed:0,units:5}).breakEven,null);assert.equal(costs.viability({price:10,variable:12,fixed:5,units:3}).result,-11);assert.throws(()=>costs.saveViability(s,'product:p',{price:10,variable:2,fixed:3,units:1.5}));assert.equal(s.finViability['product:p'].units,8);
+ });
+ test('Consolidado: categorias e rateio reconciliam com extrato, novas telas e acesso restrito',()=>{
+  const d=costs.consolidatedFinance(sample,'2026-12');assert.equal(d.cash.totalIncome,d.report.income);assert.equal(d.cash.totalExpense,d.report.expense);assert.equal(Math.round((d.cash.targets.reduce((n,r)=>n+r.expense,0)+d.cash.unExpense)*100),Math.round(d.report.expense*100));for(const subtab of ['custos','viabilidade','consolidado']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));sessionStorage.setItem('metralha_view_as','Produtos');assert(finance.renderFinanceiro({state:sample,subtab}).html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');}
+ });
  const pubAccount=await imp('public-account');
  test('Sessão do associado: falha de armazenamento é informada',()=>{
   const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];

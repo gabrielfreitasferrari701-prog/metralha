@@ -1912,3 +1912,9 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
  .fin-goal-value{font-size:21px}
 }
 @media print{.fin-navigation,.fin-forecast-controls{display:none!important}}
+
+/* Custos e viabilidade: controles adaptáveis ao tamanho da tela. */
+.cost-split-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin:8px 0;}
+.cost-assumptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0;}
+.cost-split-row .input,.cost-split-row .select,.cost-assumptions .input{min-width:0;width:100%;}
+@media(max-width:600px){.cost-split-row{grid-template-columns:minmax(0,1fr) auto;}.cost-split-row .cost-destination{grid-column:1/-1;}.cost-assumptions{grid-template-columns:minmax(0,1fr);}}
