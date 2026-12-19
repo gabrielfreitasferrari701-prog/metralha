@@ -1,3 +1,4 @@
+import {demoRole} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import {renderManagement} from './views-management.js';
 import {renderInstitucional} from './views-institucional.js';
@@ -280,7 +281,7 @@ function renderSidebar() {
   document.getElementById('sidebarOrgName').textContent = org.name;
   document.getElementById('sidebarOrgSub').textContent = org.subtitle;
   document.getElementById('sidebarUserName').textContent = state.user.name;
-  document.getElementById('sidebarUserRole').textContent = authUser ? authUser.email : state.user.role;
+  document.getElementById('sidebarUserRole').textContent = authUser ? authUser.email : demoRole(state);
   const nav = document.getElementById('sidebarNav');
   const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
   recordNavigation(allowed);

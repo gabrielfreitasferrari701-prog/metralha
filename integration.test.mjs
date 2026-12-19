@@ -203,6 +203,17 @@ try{
   assert.throws(()=>shop.deliverOrder(s,o,[1],'QA'));fulfill.updateProduction(s,o,li,{produced:3,separated:2,due:'2026-12-26'});r=fulfill.fulfillmentRows(s,'2026-12-19')[0];assert.equal(r.deadline,'Até 7 dias');assert.equal(fulfill.fulfillmentSummary([r]).soon,2);assert.equal(o.orderLog.length,1);assert.equal(fulfill.updateProduction(s,o,li,{produced:3,separated:2,due:'2026-12-26'}),false);
   o.installments[0].status='Pago';assert.equal(shop.pickupAvailable(s,o,li),2);assert(oper.renderProduction({state:s}).html.includes('Prazos e gargalos'));assert(oper.renderPickup({state:s}).html.includes('a separar'));o.status='Estornado';assert.equal(fulfill.fulfillmentRows(s).length,0);assert.throws(()=>fulfill.updateProduction(s,o,li,{produced:4,separated:4}));
  });
+ const local=await imp('local-commit'),commerce=await imp('views-commerce');
+ test('Gravação local: restauração integral e referências preservadas',()=>{
+  const s={orders:[{id:'a',items:[{qty:1}]}],cash:100};const order=s.orders[0],line=order.items[0],old=structuredClone(s);
+  assert.throws(()=>local.commitLocal(s,()=>false,()=>{line.qty=2;s.orders.unshift({id:'b'});s.cash=50;s.newKey=1;}));assert.deepEqual(s,old);assert.equal(s.orders[0],order);assert.equal(order.items[0],line);
+  assert.throws(()=>local.commitLocal(s,()=>true,()=>{s.cash=0;throw Error('falha');}));assert.deepEqual(s,old);
+  local.commitLocal(s,()=>true,()=>{s.cash=80;});assert.equal(s.cash,80);assert.equal(local.demoRole({user:{name:'Gabriel Ferrari',role:'Diretoria • Medicina UFMT'}}),'Diretoria / Tesouraria');
+ });
+ test('Desempenho: centavos, custo histórico, estorno e comprador sem identidade',()=>{
+  const s=state();s.orders=[{id:'a',status:'Aprovado',createdAt:'2026-12-19',buyer:'QA',email:'qa@example.test',total:8.99,lineItems:[{productId:'p',qty:1,unit:5,unitCost:2},{productId:'q',qty:1,unit:5}]},{id:'b',status:'Estornado',createdAt:'2026-12-19',buyer:'QA',total:20}];
+  const d=commerce.commerceSummary(s,'2026-12');assert.equal(d.total,899);assert.equal(d.products.reduce((n,p)=>n+p.amount,0),899);assert.equal(d.unknown,1);assert.equal(d.customers.length,1);assert.equal(d.orders,1);
+ });
  const pubAccount=await imp('public-account');
  test('Sessão do associado: falha de armazenamento é informada',()=>{
   const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];

@@ -1931,3 +1931,20 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
  #productionForm .grid-2 { grid-template-columns:1fr; }
  #productionForm input[type=date] { min-width:0; max-width:100%; }
 }
+
+/* Revisão de ergonomia: ações próximas dos dados, sem alterar a identidade. */
+.dash-fin-priorities{margin-bottom:14px}
+.dash-fin-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.dash-fin-links .btn{display:flex;flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:4px;min-width:0}
+@media(max-width:700px){
+ .grid-3:has(>.kpi-card),.grid-4:has(>.kpi-card){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .kpi-card{padding:9px!important;min-width:0}
+ .kpi-card .kpi-value{font-size:clamp(15px,4.8vw,20px);line-height:1.2}
+ .kpi-card .kpi-meta{font-size:11px;line-height:1.25}
+ .chip-row{flex-wrap:nowrap!important;overflow-x:auto;padding-block:3px;scrollbar-width:thin}
+ .chip-row .chip{flex:0 0 auto;min-height:40px}
+ .order-tools>.btn,.fin-flex>.btn,.dash-task-actions>.btn{min-height:42px}
+ .dash-fin-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dash-fin-links .btn{min-height:54px;padding:8px;font-size:12px}
+}
+@media(max-width:340px){.grid-3:has(>.kpi-card),.grid-4:has(>.kpi-card){grid-template-columns:1fr!important}}

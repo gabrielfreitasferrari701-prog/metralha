@@ -82,3 +82,12 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Produção e conferência são independentes. Produzida ≥ separada ≥ retirada. Pagamento continua sendo requisito para retirada; compras de fornecedores não liberam encomendas automaticamente. Registros anteriores de quantidade pronta são preservados como produzidos e separados.
 - Indicadores de gargalos em unidades: faltam produzir, separar, quitação, retirada; prazos atrasados, próximos (até sete dias) e não informados. Reposição desconta unidades já produzidas e não entregues para itens sob encomenda.
 - O prazo é interno de produção/separação, não promessa de entrega. Data de referência: América/Cuiabá. Dados e histórico em modo demonstração; não é integração com pagamentos nem controle transacional de backend.
+
+## Revisão consolidada pós-fase 46 (47–52 e 55–56, entregas parciais)
+- Identificação demonstrativa de Gabriel: Diretoria / Tesouraria, sem modificar permissões reais.
+- Transações locais com restauração de referências nos fluxos revisados de eventos, viagens, associação, esportes e aprovação/estorno da lojinha. Não abrangem todos os formulários antigos; persistência e concorrência definitivas continuam pendentes.
+- Conciliação por atualização explícita da fila; reembolsos solicitados separados de aprovados. Rateio com lista de pendências inicial, resumo expansível e paginação de 15 lançamentos.
+- KPIs móveis mais compactos, filtros deslizáveis e ações maiores. Rotina rápida da Tesouraria no início.
+- Verificações adicionais de custo, fornecedor, origens duplicadas, reembolso sem vínculo e conta ausente.
+- Desempenho comercial por mês e compradores, valores aprovados por pedido, rateio de desconto proporcional em centavos, custos históricos quando disponíveis. Não representa caixa realizado nem margem líquida.
+- Ainda não concluídos: trocas/devoluções após retirada, ampliação de inventário, eventos e PDV, logística e associados, editor público, testes de carga/acessibilidade e auditoria final. O plano 47–75 permanece aberto para esses trabalhos.

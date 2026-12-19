@@ -1,3 +1,4 @@
+import {commitLocal} from './local-commit.js';
 /* Eventos no site público: Próximos / Já rolou, página do evento, carrinho de ingressos e combos, titulares, taxa, promoter e "Meus ingressos". */
 import { esc, fmtBRL, renderQrSvg } from './store.js';
 import { ticketUrl, eventStatus, eventDateLabel, currentLot, lotPrice, comboAvailable, buildOrder, commitOrder } from './events-core.js';
@@ -26,7 +27,7 @@ export function eventsHtml(state, openId, isSocio) {
   const list = groups[evView];
   const mine = myTickets();
   return `<section class="sf-section"><div class="sf-container">
-    <div class="sf-heading"><div class="sf-eyebrow">INGRESSOS OFICIAIS</div><h2>Eventos da Atlética Metralha</h2><p>Ingresso com QR Code na hora. Sócio paga menos.</p></div>
+    <div class="sf-heading"><div class="sf-eyebrow">INGRESSOS OFICIAIS</div><h2>Eventos da Atlética Metralha</h2><p>Ingresso com QR Code após aprovação. Sócio paga menos.</p></div>
     <div class="sf-pills">${Object.entries(groups).map(([k, v]) => `<button class="sf-pill ${evView === k ? 'active' : ''}" data-ev-view="${k}">${k} (${v.length})</button>`).join('')}${mine.length ? `<button class="sf-pill" data-my-tickets>🎟️ Meus ingressos (${mine.length})</button>` : ''}</div>
     ${list.length ? `<div class="sf-grid-3">${list.map(e => { const prices = e.ticketTypes.map(t => currentLot(t, 'online')).filter(Boolean).map(l => l.price); return `<article class="sf-card sf-ev-card" data-open-ev="${e.id}"${emk('event', e.id)}><div class="sf-ev-img ${e.image ? '' : 'ph-stripes'}" style="${e.image ? `background-image:url('${esc(e.image)}')${e.imagePos ? `;background-position:${esc(e.imagePos)}` : ''}` : ''}">${e.image ? '' : `<span class="ph-name">${esc(e.name)}</span>`}${(e.photos || []).length ? `<span class="sf-ev-photos">📸 ${e.photos.length} foto${e.photos.length > 1 ? 's' : ''} do rolê</span>` : ''}</div><div class="sf-ev-body"><div class="sf-ev-date">${esc(eventDateLabel(e))}</div><h3>${esc(e.name)}</h3><div class="sf-small">📍 ${esc(e.location)}</div><div class="sf-ev-foot">${evView === 'Já rolou' ? '<span class="sf-small">Evento encerrado</span>' : !e.salesEnabled ? '<span class="sf-small">Vendas em breve</span>' : prices.length ? `<span>a partir de <strong>${fmtBRL(Math.min(...prices))}</strong></span>` : '<span class="sf-small">Esgotado</span>'}<span class="sf-link">Ver evento →</span></div></div></article>`; }).join('')}</div>` : `<div class="sf-card" style="text-align:center;padding:40px;">${evView === 'Próximos' ? 'Nenhum evento à venda agora. Siga @atleticametralha para saber dos próximos!' : 'Nenhum evento passado.'}</div>`}
   </div></section>`;
@@ -114,10 +115,9 @@ export function bindEvents(main, api) {
           const o = buildOrder(ev, { items: lines.map(l => l.kind === 'combo' ? { kind: 'combo', comboId: l.comboId, qty: l.qty } : { kind: 'lot', typeId: l.typeId, qty: l.qty }), buyer: fd.get('buyer'), cpf: fd.get('cpf'), email: fd.get('email'), phone: fd.get('phone'), isSocio: socio, channel: promoter ? 'Promoter' : 'Online', payment: fd.get('pay'), promoterId: promoter?.id || '', holders: holders.filter(h => h.name), status: ev.mpAutoReceive ? 'Aprovado' : 'Pendente' });
           if (o.channel === 'Promoter' && ev.passFeeToBuyer) { o.fee = Math.round(o.subtotal * Number(ev.serviceFeePct || 0)) / 100; o.total = o.subtotal + o.fee; }
           o.proof = proof;
-          commitOrder(ev,o);o.reserved=true;ev.orders.unshift(o);
-          saveState(state);
-          logPublicOrder({ id: o.id, buyer: o.buyer, items: o.items.map(i => `${i.qty}x ${i.name}`).join(', ') + ` (${ev.name})`, total: o.total, payment: o.payment, status: o.status });
-          saveMine([...o.tickets.map(t => ({ orderId: o.id, eventId: ev.id, eventName: ev.name, eventDate: eventDateLabel(ev), code: t.code, holder: t.holder, typeName: t.typeName, lotName: t.lotName, status: o.status })), ...myTickets()]);
+          commitLocal(state,()=>saveState(state),()=>{commitOrder(ev,o);o.reserved=true;ev.orders.unshift(o);});
+          try{logPublicOrder({ id: o.id, buyer: o.buyer, items: o.items.map(i => `${i.qty}x ${i.name}`).join(', ') + ` (${ev.name})`, total: o.total, payment: o.payment, status: o.status });}catch{}
+          try{saveMine([...o.tickets.map(t => ({ orderId: o.id, eventId: ev.id, eventName: ev.name, eventDate: eventDateLabel(ev), code: t.code, holder: t.holder, typeName: t.typeName, lotName: t.lotName, status: o.status })), ...myTickets()]);}catch{toast('Pedido salvo. Anote o código: '+o.code);}
           cart = {}; closeModal(); render();
           toast(o.status === 'Aprovado' ? 'Pedido confirmado! Seus ingressos estão em "Meus ingressos".' : 'Pedido enviado! Vamos conferir o comprovante e liberar seus ingressos.');
           setTimeout(() => showTicketsModal(openModal, myTickets().filter(t => t.orderId === o.id)), 300);

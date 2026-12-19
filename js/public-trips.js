@@ -1,3 +1,4 @@
+import {commitLocal} from './local-commit.js';
 /* Viagens no site público: lista, página da viagem (pacotes com vagas, programação, documentos), inscrição em
    4 passos (pacote → dados → documentos → pagamento simulado com parcelas) e "Minhas inscrições" com status,
    reenvio de documento recusado, próxima parcela, assento, quarto e QR de embarque. */
@@ -111,7 +112,7 @@ function signupModal(api, t, pkgId) {
     if (step === 4) body = full ? `<p>O pacote <strong>${esc(pkg.name)}</strong> está lotado. Você entra na <strong>lista de espera</strong> sem pagar nada agora: se abrir vaga, a gente te chama no WhatsApp.</p>${totalBar}` : `${totalBar}
       ${t.maxInstallments > 1 ? `<div class="sf-form-group" style="margin-top:12px;"><label>Parcelas</label><select class="sf-input" name="inst">${Array.from({ length: t.maxInstallments }, (_, i) => `<option value="${i + 1}" ${d.installments === i + 1 ? 'selected' : ''}>${i + 1}x de ${fmtBRL(total / (i + 1))}${i ? ' (a 1ª agora, as outras pela sua inscrição)' : ' à vista'}</option>`).join('')}</select></div>` : ''}
       <div class="sf-form-group"><label>Forma de pagamento</label><div style="display:flex;gap:8px;"><label class="sf-radio-card on" style="flex:1;"><input type="radio" name="pay" value="Pix" checked/> Pix</label><label class="sf-radio-card" style="flex:1;"><input type="radio" name="pay" value="Cartão"/> Cartão</label></div></div>
-      <p class="sf-small">Pagamento de demonstração (Mercado Pago simulado). Valor agora: <strong>${fmtBRL(Math.round(total / d.installments * 100) / 100)}</strong>.</p>
+      <p class="sf-small">Pagamento de demonstração (PagBank simulado). Valor agora: <strong>${fmtBRL(Math.round(total / d.installments * 100) / 100)}</strong>.</p>
       <label class="sf-small" style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" name="agree" required/> Li e aceito a política de cancelamento${t.refundPolicy ? `: ${esc(t.refundPolicy)}` : ''}</label>`;
     root.innerHTML = `<form id="tsForm">${head}${body}<div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px;">${step > 1 ? '<button type="button" class="sf-btn sf-btn-outline" id="tsBack">Voltar</button>' : '<span></span>'}<button class="sf-btn sf-btn-primary">${step < 4 ? 'Continuar' : full ? 'Entrar na lista de espera' : 'Pagar e confirmar'}</button></div></form>`;
     const f = root.querySelector('#tsForm');
@@ -131,16 +132,16 @@ function signupModal(api, t, pkgId) {
       let r; try {if(!salesOpen(t)) throw new Error('Inscrições fechadas.'); r = buildRegistration(t, { ...d, card: undefined }, { isSocio: d.socio, channel: 'Site' });}catch(err){return toast(err.message,'error');}
       delete r.card; delete r.socio; r.socio = !!d.socio;
       logReg(r, r.status === 'Lista de espera' ? 'Entrou na lista de espera pelo site' : 'Inscrição feita pelo site');
-      if (r.status !== 'Lista de espera') {
+      try{commitLocal(state,()=>saveState(state),()=>{if (r.status !== 'Lista de espera') {
         const now = Math.round(r.amount / r.installments * 100) / 100;
         if(now>0) addPayment(r, { amount: now, method: pay, note: r.installments > 1 ? `Parcela 1/${r.installments}` : '' });
         if (r.installments > 1) r.status = 'Pendente';
         logReg(r, `Pagamento de ${fmtBRL(now)} via ${pay} (simulado)`);
         const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id; if (acc) postTx(state, { desc: `Viagem ${t.name} — ${r.name}`, category: 'Viagens', accountId: acc, amount: now, kind: 'in', origin: `trip:${t.id}` });
-        try { logPublicOrder?.({ id: r.id, buyer: r.name, whatsapp: r.whatsapp, items: `${t.name} (${pkgOf(t, r)?.name})`, total: now, payment: pay, status: 'Aprovado' }); } catch {}
       }
-      t.registrations.push(r); saveState(state);
-      const mine = myTripRegs(); mine.unshift({ tripId: t.id, regId: r.id, code: r.code }); saveMine(mine);
+      t.registrations.push(r);});}catch(err){return toast(err.message,'error');}
+      if(r.status!=='Lista de espera')try{logPublicOrder?.({id:r.id,buyer:r.name,whatsapp:r.whatsapp,items:t.name,total:regPaid(r),payment:pay,status:'Aprovado'});}catch{}
+      try{const mine=myTripRegs();mine.unshift({tripId:t.id,regId:r.id,code:r.code});saveMine(mine);}catch{toast('Inscrição salva. Anote o código: '+r.code);}
       closeModal(); render();
       openModal(r.status === 'Lista de espera' ? 'Você está na lista de espera' : 'Inscrição feita! 🎉', `<div style="text-align:center;"><div style="display:inline-block;background:#fff;padding:8px;border-radius:12px;">${renderQrSvg(r.code, 140)}</div><h3 style="margin:10px 0 4px;">${esc(r.code)}</h3><p class="sf-small">${r.status === 'Lista de espera' ? 'Se abrir vaga, a diretoria te chama no WhatsApp.' : regDue(r) > 0 ? `Falta ${fmtBRL(regDue(r))}: pague as próximas parcelas pela sua inscrição.` : 'Pagamento aprovado.'} ${docStatus(t, r) === 'Faltando' ? 'Não esqueça de enviar os documentos que faltam.' : ''}</p><p class="sf-small">${esc(t.postPurchaseMsg || '')}</p><button class="sf-btn sf-btn-primary" id="tsDone">Ver minha inscrição</button></div>`, (m) => m.querySelector('#tsDone').addEventListener('click', () => { closeModal(); api.setOpenTrip(t.id); }));
     });
@@ -170,15 +171,15 @@ function bindMine(root, api) {
   root.querySelectorAll('[data-redoc]').forEach(inp => inp.addEventListener('change', async () => {
     const [tid, rid, did] = inp.dataset.redoc.split(':'); const t = state.trips.find(x => x.id === tid); const r = t?.registrations.find(x => x.id === rid); const file = inp.files[0]; if (!r || !file) return;
     const data = file.type.startsWith('image/') ? await compressImage(file, 1400, 0.8) : await readFileAsDataUrl(file);
-    r.docs = r.docs || {}; r.docs[did] = { name: file.name, data, status: 'Em análise', at: new Date().toISOString() }; logReg(r, `Documento enviado pelo site: ${file.name}`);
-    saveState(state); toast('Documento enviado! A diretoria vai conferir.'); closeModal?.(); render();
+    try{commitLocal(state,()=>saveState(state),()=>{r.docs = r.docs || {}; r.docs[did] = { name: file.name, data, status: 'Em análise', at: new Date().toISOString() }; logReg(r, `Documento enviado pelo site: ${file.name}`);
+    });}catch(err){return toast(err.message,'error');} toast('Documento enviado! A diretoria vai conferir.'); closeModal?.(); render();
   }));
   root.querySelectorAll('[data-pay-next]').forEach(b => b.addEventListener('click', () => {
     const [tid, rid] = b.dataset.payNext.split(':'); const t = state.trips.find(x => x.id === tid); const r = t?.registrations.find(x => x.id === rid); const v = Number(b.dataset.amount);
-    openModal('Pagar parcela', `<p>Valor: <strong>${fmtBRL(v)}</strong></p><div style="display:flex;gap:8px;"><button class="sf-btn sf-btn-primary" data-m="Pix" style="flex:1;">Pagar com Pix</button><button class="sf-btn sf-btn-outline" data-m="Cartão" style="flex:1;">Cartão</button></div><p class="sf-small" style="margin-top:8px;">Pagamento de demonstração (Mercado Pago simulado).</p>`, (m) => m.querySelectorAll('[data-m]').forEach(x => x.addEventListener('click', () => {
-      const n = (r.payments || []).length + 1; try {addPayment(r, { amount: v, method: x.dataset.m, note: r.installments > 1 ? `Parcela ${n}/${r.installments}` : '' });}catch(err){return toast(err.message,'error');} logReg(r, `Pagamento de ${fmtBRL(v)} via ${x.dataset.m} (simulado)`);
+    openModal('Pagar parcela', `<p>Valor: <strong>${fmtBRL(v)}</strong></p><div style="display:flex;gap:8px;"><button class="sf-btn sf-btn-primary" data-m="Pix" style="flex:1;">Pagar com Pix</button><button class="sf-btn sf-btn-outline" data-m="Cartão" style="flex:1;">Cartão</button></div><p class="sf-small" style="margin-top:8px;">Pagamento de demonstração (PagBank simulado).</p>`, (m) => m.querySelectorAll('[data-m]').forEach(x => x.addEventListener('click', () => {
+      const n = (r.payments || []).length + 1; try{commitLocal(state,()=>saveState(state),()=>{addPayment(r, { amount: v, method: x.dataset.m, note: r.installments > 1 ? `Parcela ${n}/${r.installments}` : '' }); logReg(r, `Pagamento de ${fmtBRL(v)} via ${x.dataset.m} (simulado)`);
       const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id; if (acc) postTx(state, { desc: `Viagem ${t.name} — ${r.name}`, category: 'Viagens', accountId: acc, amount: v, kind: 'in', origin: `trip:${t.id}` });
-      saveState(state); closeModal(); toast(regDue(r) <= 0 ? 'Quitado! Inscrição confirmada ✓' : 'Parcela paga!'); render();
+      });}catch(err){return toast(err.message,'error');} closeModal(); toast(regDue(r) <= 0 ? 'Quitado! Inscrição confirmada ✓' : 'Parcela paga!'); render();
     })));
   }));
 }
