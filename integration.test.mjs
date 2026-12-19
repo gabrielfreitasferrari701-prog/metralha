@@ -71,5 +71,27 @@ try{
  test('Site: restaurar conteúdo editorial preservando pedidos e caixa',()=>{
   const s=state();s.siteContent={title:'Antes'};const snap=site.siteSnapshot(s);s.siteContent.title='Depois';s.orders.push({id:'qa'});site.applySiteSnapshot(s,snap);assert.equal(s.siteContent.title,'Antes');assert.equal(s.orders.length,1);assert.equal(s.accounts[0].balance,100);
  });
+ const finance=await imp('views-financeiro');
+ test('Rotina financeira: saldo parcial, vencidos, hoje, próximos, revisão e cancelamentos',()=>{
+  const s=state();s.finObligations=[
+   {id:'o1',kind:'out',amount:90,payments:[{amount:20}],approved:true,due:'2026-12-18',title:'Parcial'},
+   {id:'o2',kind:'out',amount:25,due:'2026-12-19',title:'Aprovar'},
+   {id:'o3',kind:'in',amount:50,due:'2026-12-26',title:'Receber'},
+   {id:'o4',kind:'out',amount:100,due:'2027-01-10',title:'Futuro'},
+   {id:'o5',kind:'out',amount:100,cancelled:true,due:'2026-12-19',title:'Cancelado'},
+   {id:'o6',kind:'in',amount:100,due:'2026-02-31',title:'Data inválida'}];
+  s.paymentLinks=[{id:'l1',code:'QA',title:'Revisão',amount:40,due:'2026-12-18',status:'Em análise'},{id:'l2',code:'NO',title:'Cancelado',amount:999,due:'2026-12-19',status:'Cancelado'},{id:'l3',code:'OK',title:'Pago',amount:20,due:'2026-12-19',status:'Pago'}];
+  s.events=[{id:'ev',name:'Cancelado',cancelled:true,orders:[{status:'Pendente',installments:[{n:1,amount:999,due:'2026-12-19'}]}]}];
+  s.reconciliations=[{status:'Pendente'}];s.reimbursements=[{status:'Aprovado'}];
+  const snapshot=structuredClone(s),d=finance.financeRoutine(s,'2026-12-19',7);
+  assert.deepEqual(s,snapshot);assert.equal(d.incoming,90);assert.equal(d.outgoing,95);assert.equal(d.totalsOut.vencido,70);assert.equal(d.totalsOut.hoje,25);assert.equal(d.totalsIn.proximo,50);assert.equal(d.reviews.length,1);assert.equal(d.approvals.length,2);assert.equal(d.recon.length,1);assert.equal(d.refunds.length,1);assert.equal(d.undated.length,1);assert.equal(finance.financeRoutine(s,'2026-12-19',30).outgoing,195);
+ });
+ const {DEFAULT_STATE,migrateState}=await imp('store');
+ const sample=migrateState(structuredClone(DEFAULT_STATE));
+ const routineView=finance.renderFinanceiro({state:sample});
+ assert(routineView.html.includes('Rotina da Tesouraria'));assert(routineView.html.includes('Agenda de vencimentos'));assert(!routineView.html.includes('NaN'));assert(!routineView.html.includes('Planilha inteligente'));
+ for(const subtab of ['receber','pagar','extrato']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert.equal(typeof v.bind,'function');}
+ globalThis.sessionStorage.setItem('metralha_view_as','Produtos');const restricted=finance.renderFinanceiro({state:sample,subtab:'rotina'});assert(!restricted.html.includes('Rotina da Tesouraria'));assert(restricted.html.includes('somente leitura'));globalThis.sessionStorage.removeItem('metralha_view_as');
+ console.log('OK: visão geral, telas financeiras e acesso de transparência.');
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}
