@@ -1,4 +1,4 @@
-import {pickedQty,orderBalance} from './shop-core.js';
+import {pickedQty,orderBalance,orderStage,pickupAvailable} from './shop-core.js';
 import { ticketUrl } from './events-core.js';
 /* Área do associado no site público: entrar com o código da carteirinha (ou e-mail) + WhatsApp cadastrado,
    carteirinha digital com QR de validação, benefícios e parceiros, e tudo o que a pessoa comprou:
@@ -97,7 +97,7 @@ function ordersHtml(state, m) {
   if (!list.length) return `<div class="sf-acc-empty">🛍️<p>Nenhum pedido da Lojinha ainda.</p><button class="sf-btn sf-btn-primary sf-btn-sm" data-acc-tab-go="loja">Ver a Lojinha</button></div>`;
   return list.slice(0, 30).map(o => { const li = o.lineItems || []; const picked=li.reduce((s,x)=>s+pickedQty(x),0), total=li.reduce((s,x)=>s+Number(x.qty||0),0); return `
     <div class="sf-acc-row">
-      <div style="min-width:0;flex:1;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><strong>#${esc(o.code || o.id)}</strong>${orderPill(o.status)}</div>
+      <div style="min-width:0;flex:1;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><strong>#${esc(o.code || o.id)}</strong>${orderPill(o.status)}${o.status==='Aprovado'?pill(orderStage(state,o),'#475569','#e2e8f0'):''}</div>
         <div class="sf-small">${esc(o.items || li.map(x => `${x.qty}x ${x.name}`).join(', '))}</div>
         <div class="sf-small">${esc(fmtD(o.date || o.createdAt))}${o.payment ? ' • ' + esc(o.payment) : ''}${o.status === 'Aprovado' && li.length ? ` • retirada ${picked}/${total} unidades` : ''}${o.reason ? ' • ' + esc(o.reason) : ''}</div>
         ${o.status === 'Aprovado' && li.length && picked < total ? `<div class="sf-acc-progress"><span style="width:${Math.round(picked / total * 100)}%"></span></div>` : ''}
@@ -144,7 +144,7 @@ function dataHtml(m) {
 export function openAccount(api, tab = 'carteirinha') {
   const { state, openModal, closeModal, toast, onChange, setTab } = api;
   const m = sessionMember(state);
-  if (!m) return openLogin(api);
+  if (!m) return tab==='compras'?openGuest(api,'compras'):openLogin(api);
   const nOrders = myShopOrders(state, m).length, nT = myEventTickets(state, m).length, nTr = myTrips(state, m).length;
   const tabs = [['carteirinha', 'Carteirinha'], ['compras', `Compras${nOrders ? ` (${nOrders})` : ''}`], ['ingressos', `Ingressos${nT ? ` (${nT})` : ''}`], ['viagens', `Viagens${nTr ? ` (${nTr})` : ''}`], ['dados', 'Meus dados']];
   const body = tab === 'compras' ? ordersHtml(state, m) : tab === 'ingressos' ? ticketsHtml(state, m) : tab === 'viagens' ? tripsHtml(state, m) : tab === 'dados' ? dataHtml(m) : cardHtml(state, m);
@@ -203,7 +203,7 @@ function openGuest(api, tab = 'compras') {
   openModal('Compras neste aparelho', `
     <div class="sf-acc-tabs">${[['compras', 'Compras'], ['ingressos', 'Ingressos'], ['viagens', 'Viagens']].map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-g-tab="${k}">${l}</button>`).join('')}</div>
     <div class="sf-acc-body">${body}</div>
-    <p class="sf-small" style="margin-top:12px;">Associado? <a href="#" id="accBackLogin">Entre</a> para ver também o que foi comprado com seu e-mail ou WhatsApp em outros aparelhos.</p>
+    <p class="sf-small" style="margin-top:12px;">Associado? <a href="#" id="accBackLogin">Entre</a> para ver também o que foi comprado com seu e-mail ou WhatsApp quando os registros estiverem sincronizados.</p>
   `, (r) => {
     r.querySelectorAll('[data-g-tab]').forEach(b => b.addEventListener('click', () => openGuest(api, b.dataset.gTab)));
     r.querySelectorAll('[data-acc-tab-go]').forEach(b => b.addEventListener('click', () => { api.closeModal(); api.setTab(b.dataset.accTabGo); }));

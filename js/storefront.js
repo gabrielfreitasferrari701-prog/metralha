@@ -1,3 +1,4 @@
+import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
 import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen } from './shop-core.js';
@@ -7,7 +8,7 @@ import { compressImage, readFileAsDataUrl, fmtDate } from './ui.js';
 import { eventsHtml, bindEvents, getPromoFromUrl } from './public-events.js';
 import { tripsHtml, bindTrips, getTripFromUrl } from './public-trips.js';
 import { eventStatus, eventDateLabel, currentLot, ticketUrl, ticketSig, ticketState, parseTicketScan, findTicket, orderFinance } from './events-core.js';
-import { pixCheckoutCardHtml, bindPixCheckoutCard } from './sales-extras.js';
+import { pixCheckoutCardHtml, bindPixCheckoutCard, recordSalePayment } from './sales-extras.js';
 import { tripStatus, tripDateLabel, salesOpen, pkgPrice } from './trips-core.js';
 import { memberStatus, findMemberByCard, planLabel, perksList, isBanned, activateMembership, postTx } from './members-core.js';
 import { navItems, findPage, homeOrder, extraOf, blocksHtml, isBuiltinTab } from './site-pages.js';
@@ -48,8 +49,8 @@ const refreshMember = () => { isMemberLogged = discountActive(state); };
 const accountApi = () => ({ state, openModal, closeModal, toast, setTab, onChange: () => { refreshMember(); render(); } });
 let searchQuery = '';
 let selectedCat = 'Todas';
-let priceRange = 'Todos';
-let cart = (() => { try { return JSON.parse(localStorage.getItem('metralha_cart') || '[]'); } catch { return []; } })();
+let priceRange = 'Todos', availability='Todos', catalogSort='destaques';
+let cart = (() => { try { return cleanCart(JSON.parse(localStorage.getItem('metralha_cart') || '[]')); } catch { return []; } })();
 
 function installmentLabel(total, count) {
   const cents = Math.round(total * 100);
@@ -88,7 +89,8 @@ function openModal(title, html, onBind) {
 function unitPrice(p) { return priceInfo(p, isMemberLogged).final; }
 const prodImg = (p) => (p.images && p.images[0]) || p.img || '';
 const cartLines = () => cart.map(it => ({ productId: it.id, option: it.option, color: it.color, qty: it.qty }));
-const cartSubtotal = () => cart.reduce((s, it) => { const p = state.products.find(x => x.id === it.id); return s + (p ? unitPrice(p) : it.price) * it.qty; }, 0);
+const cartReview=()=>reviewCart(state,cart,isMemberLogged);
+const cartSubtotal=()=>cartReview().subtotal;
 
 function updateHeaderUI() {
   document.querySelectorAll('.sf-nav-link').forEach(b => {
@@ -111,6 +113,7 @@ function renderProductCard(p) {
       <div class="sf-prod-img-wrap" data-open-prod="${p.id}"${emk('prod', p.id)}>
         ${prodImg(p) ? `<img src="${esc(prodImg(p))}" alt="${esc(p.name)}" loading="lazy" />` : `<div class="sf-prod-noimg">${p.emoji || '🦁'}</div>`}
         ${pi.promo !== null ? `<span class="sf-prod-badge">-${p.promo.type === 'brl' ? fmtBRL(p.promo.value) : p.promo.value + '%'}</span>` : p.featured ? '<span class="sf-prod-badge">Destaque</span>' : ''}
+        ${st === Infinity ? '<span class="sf-prod-badge sf-preorder">Sob encomenda</span>' : ''}
         ${st === 0 ? '<span class="sf-prod-badge" style="left:auto;right:10px;background:#525252;">Esgotado</span>' : st !== Infinity && st <= 5 ? `<span class="sf-prod-badge" style="left:auto;right:10px;background:#1F125A;">Últimas ${st} un</span>` : ''}
         ${(p.images || []).length > 1 ? `<span class="sf-prod-count">${p.images.length} fotos</span>` : ''}
       </div>
@@ -131,14 +134,14 @@ function renderProductCard(p) {
 }
 
 function openProductModal(prodId) {
-  const p = state.products.find(x => x.id === prodId);
-  if (!p) return;
+  const p = state.products.find(x => x.id === prodId && x.published);
+  if (!p) {toast('Produto indisponível na loja.');return;}
   const pi = priceInfo(p, isMemberLogged);
   const imgs = (p.images && p.images.length) ? p.images : (p.img ? [p.img] : []);
   modalSck = `E:prod:${p.id}`;
   const opts = optionList(p);
   const inCart=(o,c)=>cart.filter(it=>it.id===p.id&&it.option===o&&(c===undefined||!hasVariantStock(p)||it.color===c)).reduce((s,it)=>s+it.qty,0);const totalInCart=()=>cart.filter(it=>it.id===p.id).reduce((s,it)=>s+it.qty,0);
-  const avail=(o,c)=>{const s=stockOf(p,o,c);return s===Infinity?Infinity:Math.max(0,s-inCart(o,c));};
+  const avail=(o,c)=>{if(hasVariantStock(p)&&c!==undefined&&!variantOf(p,o,c))return 0;const s=stockOf(p,o,c);return s===Infinity?Infinity:Math.max(0,s-inCart(o,c));};
   const firstOk = opts.find(o => avail(o) > 0) || opts[0];
   const kit = p.isKit && (p.kitItems || []).length ? `<div class="sf-kit-box"><strong>O kit inclui:</strong><ul>${p.kitItems.map(k => { const kp = state.products.find(x => x.id === k.productId); return kp ? `<li>${k.qty}x ${esc(kp.name)}</li>` : ''; }).join('')}</ul></div>` : '';
   openModal(esc(p.name), `
@@ -162,7 +165,7 @@ function openProductModal(prodId) {
         ${(p.colors || []).length > 1 ? `<div class="sf-form-group"><label>Cor</label><select class="sf-select" name="color">${p.colors.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>` : ''}
         <div class="sf-form-group">
           <label>Quantidade${p.limitPerOrder ? ` (máx. ${p.limitPerOrder} por pedido)` : ''}</label>
-          <input class="sf-input" type="number" name="qty" min="1" value="1" required />
+          <input class="sf-input" type="number" name="qty" min="1" value="1" inputmode="numeric" step="1" required />
         </div>
         <button type="submit" class="sf-btn sf-btn-primary" style="width:100%;margin-top:6px;" ${avail(firstOk) === 0 ? 'disabled' : ''}>Adicionar ao carrinho • ${fmtBRL(pi.final)}</button>
         <button type="button" class="sf-btn sf-btn-outline sf-btn-sm" id="sfShareProd" style="width:100%;margin-top:8px;">Copiar link do produto</button>
@@ -170,8 +173,8 @@ function openProductModal(prodId) {
     </div>
   `, (mRoot) => {
     const f = mRoot.querySelector('#addProdCartForm');
-    const hint=()=>{const color=f.elements.color?.value||p.colors?.[0]||'';const radios=[...f.querySelectorAll('[name="opt"]')];for(const r of radios){const a=avail(r.value,color);r.disabled=a<=0;r.closest('label').classList.toggle('off',r.disabled);}if(!radios.some(r=>r.checked&&!r.disabled)){const r=radios.find(r=>!r.disabled);if(r)r.checked=true;else radios.forEach(r=>r.checked=false);}const o=radios.find(r=>r.checked)?.value,a=o?avail(o,color):0,max=Math.min(a,p.limitPerOrder?p.limitPerOrder-totalInCart():Infinity);f.qty.max=max===Infinity?'':Math.max(1,max);f.querySelector('[type="submit"]').disabled=max<=0;const photo=variantOf(p,o,color)?.photo;const main=mRoot.querySelector('#sfGalMain');if(main)main.src=photo||imgs[0]||'';mRoot.querySelector('#sfStockHint').textContent=a===Infinity?'Produzido sob encomenda':a===0?'Esgotado nesta cor':a<=5?'Só '+a+' disponível(is)':a+' disponíveis';};
-    hint();f.querySelectorAll('[name="opt"],[name="color"]').forEach(r=>r.addEventListener('change',hint));
+    const hint=()=>{const color=f.elements.color?.value||p.colors?.[0]||'';const radios=[...f.querySelectorAll('[name="opt"]')];for(const r of radios){const a=avail(r.value,color);r.disabled=a<=0;r.closest('label').classList.toggle('off',r.disabled);}if(!radios.some(r=>r.checked&&!r.disabled)){const r=radios.find(r=>!r.disabled);if(r)r.checked=true;else radios.forEach(r=>r.checked=false);}const o=radios.find(r=>r.checked)?.value,a=o?avail(o,color):0,max=Math.min(a,p.limitPerOrder?p.limitPerOrder-totalInCart():Infinity);f.qty.max=max===Infinity?'':Math.max(1,max);if(Number(f.qty.value)>max&&max>0)f.qty.value=max;f.querySelector('[type="submit"]').disabled=max<=0||state.storeConfig.isOnline===false;const photo=variantOf(p,o,color)?.photo;const main=mRoot.querySelector('#sfGalMain');if(main)main.src=photo||imgs[0]||'';mRoot.querySelector('#sfStockHint').textContent=a===Infinity?'Produzido sob encomenda':a===0?'Esgotado nesta cor':a<=5?'Só '+a+' disponível(is)':a+' disponíveis';};
+    const updateTotal=()=>{const submit=f.querySelector('[type=submit]');submit.textContent=state.storeConfig.isOnline===false?'Loja pausada':'Adicionar ao carrinho • '+fmtBRL(pi.final*(Number(f.qty.value)||1));};hint();updateTotal();f.addEventListener('input',updateTotal);f.querySelectorAll('[name="opt"],[name="color"]').forEach(r=>r.addEventListener('change',hint));
     mRoot.querySelectorAll('[data-gal]').forEach(b => b.addEventListener('click', () => { mRoot.querySelector('#sfGalMain').src = imgs[+b.dataset.gal]; mRoot.querySelectorAll('[data-gal]').forEach(x => x.classList.toggle('active', x === b)); }));
     mRoot.querySelector('#sfBeSocio')?.addEventListener('click', (e) => { e.preventDefault(); closeModal(); openMemberAreaModal(); });
     mRoot.querySelector('#sfShareProd').addEventListener('click', () => { const url = `${location.origin}/?produto=${p.id}`; navigator.clipboard?.writeText(url).then(() => toast('Link copiado!'), () => toast(url)); });
@@ -181,7 +184,7 @@ function openProductModal(prodId) {
       const opt = fd.get('opt');
       if (!opt) { toast('Escolha um tamanho.'); return; }
       const color = fd.get('color') || (p.colors?.[0] || '');
-      const qty = parseInt(fd.get('qty'), 10) || 1;
+      const qty=Number(fd.get('qty'));if(!Number.isSafeInteger(qty)||qty<1||state.storeConfig.isOnline===false){toast('Quantidade inválida ou loja pausada.');return;}
       if (qty > avail(opt,color)) { toast(`Só restam ${avail(opt,color)} unidade(s) de ${opt}.`); return; }
       if (p.limitPerOrder && qty + totalInCart() > p.limitPerOrder) { toast(`Limite de ${p.limitPerOrder} por pedido.`); return; }
       const existing = cart.find(it => it.id === p.id && it.option === opt && it.color === color);
@@ -198,8 +201,7 @@ function saveCart() { try { localStorage.setItem('metralha_cart', JSON.stringify
 function openCartDrawer() {
   const backdrop = document.getElementById('sfCartBackdrop');
   const drawer = document.getElementById('sfCartDrawer');
-  cart = cart.filter(it => state.products.some(p => p.id === it.id));
-  const subtotal = cartSubtotal();
+  const review=cartReview(), subtotal=review.subtotal;
   const offline = state.storeConfig.isOnline === false;
   drawer.innerHTML = `
     <div class="sf-drawer-head">
@@ -207,30 +209,30 @@ function openCartDrawer() {
       <button style="font-size:20px;" id="closeCartBtn">✕</button>
     </div>
     <div class="sf-drawer-body">
-      ${cart.length === 0 ? `<div style="text-align:center;padding:40px 10px;color:var(--text-light);"><p style="margin-bottom:14px;">Seu carrinho está vazio.</p><button class="sf-btn sf-btn-navy sf-btn-sm" id="cartGoShop">Explorar a loja</button></div>` : cart.map((it, idx) => { const p = state.products.find(x => x.id === it.id); const up = unitPrice(p); const st = stockOf(p,it.option,hasVariantStock(p)?it.color:undefined);const matching=cart.filter(x=>x.id===it.id&&x.option===it.option&&(!hasVariantStock(p)||x.color===it.color)).reduce((n,x)=>n+x.qty,0);const totalQty=cart.filter(x=>x.id===it.id).reduce((n,x)=>n+x.qty,0); return `
+      ${cart.length === 0 ? `<div style="text-align:center;padding:40px 10px;color:var(--text-light);"><p style="margin-bottom:14px;">Seu carrinho está vazio.</p><button class="sf-btn sf-btn-navy sf-btn-sm" id="cartGoShop">Explorar a loja</button></div>` : review.rows.map(({it,p,unit:up,issue,changed}, idx) => { const st = p?stockOf(p,it.option,hasVariantStock(p)?it.color:undefined):0;const matching=cart.filter(x=>x.id===it.id&&x.option===it.option&&(!hasVariantStock(p||{})||x.color===it.color)).reduce((n,x)=>n+x.qty,0);const totalQty=cart.filter(x=>x.id===it.id).reduce((n,x)=>n+x.qty,0); return `
         <div style="display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border);padding-bottom:12px;">
-          ${it.img ? `<img src="${esc(it.img)}" alt="${esc(it.name)}" style="width:62px;height:62px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />` : `<div class="sf-prod-noimg" style="width:62px;height:62px;font-size:26px;">${p.emoji || '🦁'}</div>`}
+          ${it.img ? `<img src="${esc(it.img)}" alt="${esc(it.name)}" style="width:62px;height:62px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />` : `<div class="sf-prod-noimg" style="width:62px;height:62px;font-size:26px;">${p?.emoji || '🦁'}</div>`}
           <div style="flex:1;min-width:0;">
             <strong style="font-size:13px;color:var(--navy);display:block;">${esc(it.name)}</strong>
-            <span style="font-size:12px;color:var(--text-light);">${esc(it.option)}${it.color ? ` • ${esc(it.color)}` : ''}${it.qty > st ? ' • <span style="color:var(--red);">acima do estoque</span>' : ''}</span>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
+            <span style="font-size:12px;color:var(--text-light);">${esc(it.option)}${it.color ? ` • ${esc(it.color)}` : ''}${p?.stockControl===false?' • Sob encomenda':''}</span>
+            ${issue?`<div class="sf-cart-warning">${esc(issue)}</div>`:''}${changed&&!issue?'<div class="sf-small">Preço atualizado</div>':''}<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;gap:4px;flex-wrap:wrap;">
               <strong class="tabular" style="color:var(--red);">${fmtBRL(up * it.qty)}</strong>
               <div style="display:flex;align-items:center;gap:6px;">
-                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" data-cart-dec="${idx}">-</button>
+                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" aria-label="Diminuir quantidade" data-cart-dec="${idx}">−</button>
                 <span class="tabular" style="font-weight:700;">${it.qty}</span>
-                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" data-cart-inc="${idx}" ${matching >= st || (p.limitPerOrder && totalQty >= p.limitPerOrder) ? 'disabled' : ''}>+</button>
+                <button class="sf-btn sf-btn-outline sf-btn-sm" style="padding:2px 8px;" aria-label="Aumentar quantidade" data-cart-inc="${idx}" ${issue||matching >= st || (p?.limitPerOrder && totalQty >= p?.limitPerOrder) ? 'disabled' : ''}>+</button>
               </div>
-            </div>
+            </div><button type="button" class="sf-remove-line" data-cart-remove="${idx}">Remover</button>
           </div>
         </div>`; }).join('')}
     </div>
     ${cart.length > 0 ? `
       <div class="sf-drawer-foot">
-        ${!isMemberLogged && cart.some(it => priceInfo(state.products.find(x => x.id === it.id), true).final < unitPrice(state.products.find(x => x.id === it.id))) ? `<div class="sf-cart-tip">Associados pagariam ${fmtBRL(cart.reduce((s, it) => s + priceInfo(state.products.find(x => x.id === it.id), true).final * it.qty, 0))} neste carrinho.</div>` : ''}
+        ${review.valid && !isMemberLogged && cart.some(it => priceInfo(state.products.find(x => x.id === it.id), true).final < unitPrice(state.products.find(x => x.id === it.id))) ? `<div class="sf-cart-tip">Associados pagariam ${fmtBRL(cart.reduce((s, it) => s + priceInfo(state.products.find(x => x.id === it.id), true).final * it.qty, 0))} neste carrinho.</div>` : ''}
         <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-size:16px;">
           <span>Subtotal</span><strong class="tabular" style="color:var(--navy);">${fmtBRL(subtotal)}</strong>
         </div>
-        <button class="sf-btn sf-btn-primary" id="openCheckoutBtn" style="width:100%;" ${offline ? 'disabled' : ''}>${offline ? 'Loja pausada no momento' : 'Finalizar compra'}</button>
+        ${!review.valid?'<p class="sf-cart-warning">Ajuste os itens indisponíveis antes de continuar.</p>':''}<button class="sf-btn sf-btn-primary" id="openCheckoutBtn" style="width:100%;" ${offline||!review.valid ? 'disabled' : ''}>${offline ? 'Loja pausada no momento' : 'Finalizar compra'}</button>
       </div>
     ` : ''}
   `;
@@ -239,6 +241,7 @@ function openCartDrawer() {
   backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.classList.add('hidden'); };
   drawer.querySelector('#cartGoShop')?.addEventListener('click', () => { backdrop.classList.add('hidden'); setTab('loja'); });
   drawer.querySelectorAll('[data-cart-inc]').forEach(b => b.addEventListener('click', () => { cart[b.dataset.cartInc].qty += 1; saveCart(); updateHeaderUI(); openCartDrawer(); }));
+  drawer.querySelectorAll('[data-cart-remove]').forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.cartRemove),1);saveCart();updateHeaderUI();openCartDrawer();});
   drawer.querySelectorAll('[data-cart-dec]').forEach(b => b.addEventListener('click', () => {
     const idx = Number(b.dataset.cartDec);
     if (cart[idx].qty > 1) cart[idx].qty -= 1; else cart.splice(idx, 1);
@@ -251,6 +254,7 @@ function openCartDrawer() {
 }
 
 function openCheckoutModal() {
+  const review=cartReview();if(!review.valid||state.storeConfig.isOnline===false){toast('Revise os itens antes de finalizar.');openCartDrawer();return;}
   const sc = state.storeConfig;
   const needsProof = !sc.autoPix || sc.requireApproval;
   let couponState = { ok: false, discount: 0, msg: '' };
@@ -259,30 +263,33 @@ function openCheckoutModal() {
     const total = Math.max(0, subtotal - couponState.discount);
     return `
     <form id="sfCheckoutForm">
-      <div class="sf-steps-note">1. Seus dados → 2. Pagamento → 3. Retirada</div>
+      <div class="sf-checkout-steps"><span class="active" data-step="1">1. Seus dados</span><span data-step="2">2. Pagamento</span></div><div class="sf-demo-notice">Ambiente de demonstração. Nenhum valor será cobrado.</div>
       <div style="background:var(--surface);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;">
         <strong>Resumo (${cart.reduce((s, i) => s + i.qty, 0)} itens)${isMemberLogged ? ' • preço de associado' : ''}:</strong>
-        <div style="margin-top:6px;color:var(--text-muted);">${cart.map(it => `${it.qty}x ${esc(it.name)} (${esc(it.option)}) — ${fmtBRL(unitPrice(state.products.find(x => x.id === it.id)) * it.qty)}`).join('<br/>')}</div>
+        <div style="margin-top:6px;color:var(--text-muted);">${cart.map(it => `${it.qty}x ${esc(it.name)} (${esc(it.option)}${it.color?' • '+esc(it.color):''}) — ${fmtBRL(unitPrice(state.products.find(x => x.id === it.id)) * it.qty)}`).join('<br/>')}</div>
         <div style="margin-top:8px;display:flex;justify-content:space-between;"><span>Subtotal</span><span class="tabular">${fmtBRL(subtotal)}</span></div>
         <div id="sfCpLine" style="display:${couponState.ok ? 'flex' : 'none'};justify-content:space-between;color:#15803d;"><span>Cupom</span><span class="tabular">− ${fmtBRL(couponState.discount)}</span></div>
         <div style="margin-top:4px;font-size:16px;font-weight:800;color:var(--navy);display:flex;justify-content:space-between;">Total <span class="tabular" id="sfTotal">${fmtBRL(total)}</span></div>
       </div>
+      <div id="sfCheckoutData">
       <div class="sf-grid-2">
-        <div class="sf-form-group"><label>Nome completo *</label><input class="sf-input" name="buyer" required placeholder="Seu nome" value="${esc(sessionMember(state)?.name || '')}" /></div>
-        <div class="sf-form-group"><label>WhatsApp *</label><input class="sf-input" name="whatsapp" required placeholder="(65) 99999-9999" value="${esc(sessionMember(state)?.phone || '')}" /></div>
+        <div class="sf-form-group"><label>Nome completo *</label><input class="sf-input" name="buyer" required minlength="3" autocomplete="name" placeholder="Seu nome" value="${esc(sessionMember(state)?.name || '')}" /></div>
+        <div class="sf-form-group"><label>WhatsApp *</label><input class="sf-input" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" required placeholder="(65) 99999-9999" value="${esc(sessionMember(state)?.phone || '')}" /></div>
       </div>
       <div class="sf-grid-2">
-        <div class="sf-form-group"><label>E-mail</label><input class="sf-input" type="email" name="email" placeholder="para receber o comprovante" value="${esc(sessionMember(state)?.email || '')}" /></div>
-        <div class="sf-form-group"><label>CPF</label><input class="sf-input" name="cpf" placeholder="000.000.000-00" value="${esc(sessionMember(state)?.cpf || '')}" /></div>
+        <div class="sf-form-group"><label>E-mail</label><input class="sf-input" type="email" name="email" autocomplete="email" placeholder="Seu e-mail (opcional)" value="${esc(sessionMember(state)?.email || '')}" /></div>
+        <div class="sf-form-group"><label>CPF</label><input class="sf-input" name="cpf" inputmode="numeric" placeholder="Opcional" value="${esc(sessionMember(state)?.cpf || '')}" /></div>
       </div>
       <div class="sf-form-group"><label>Cupom</label><div style="display:flex;gap:6px;"><input class="sf-input" name="coupon" id="sfCoupon" placeholder="Código do cupom" style="text-transform:uppercase;flex:1;" /><button type="button" class="sf-btn sf-btn-outline sf-btn-sm" id="sfCpApply">Aplicar</button></div><div id="sfCpMsg" class="sf-stock-hint"></div></div>
+      <div class="sf-checkout-actions"><button type="button" class="sf-btn sf-btn-outline" id="sfBackCart">Voltar ao carrinho</button><button type="button" class="sf-btn sf-btn-primary" id="sfNextPay">Continuar</button></div></div>
+      <div id="sfCheckoutPayment" hidden>
       <div class="sf-form-group"><label>Pagamento</label>
         <div class="sf-pay-opts"><label class="sf-opt"><input type="radio" name="payment" value="Pix" checked/><span>Pix</span></label>${sc.acceptCard !== false ? `<label class="sf-opt"><input type="radio" name="payment" value="Cartão de crédito"/><span>Cartão${sc.maxInstallments > 1 ? ` (até ${sc.maxInstallments}x)` : ''}</span></label>` : ''}</div>
       </div>
       <div id="sfPayBox"></div>
       <p style="font-size:12px;color:var(--text-light);margin:10px 0 14px;">📦 ${esc(sc.pickupInstructions || `Retirada combinada pelo WhatsApp ${BRAND.whatsapp}.`)}</p>
       <p style="font-size:11px;color:var(--text-light);margin-bottom:10px;">Vendido por ${esc(sc.sellerName || '')}${sc.cnpj ? ` • CNPJ ${esc(sc.cnpj)}` : ''}. Ao confirmar, você aceita a <a href="#" data-pol="trocas">política de trocas</a> e a <a href="#" data-pol="reembolso">de reembolso</a>.</p>
-      <button type="submit" class="sf-btn sf-btn-primary" style="width:100%;">Confirmar pedido</button>
+      <div class="sf-checkout-actions"><button type="button" class="sf-btn sf-btn-outline" id="sfBackData">Voltar</button><button type="submit" class="sf-btn sf-btn-primary" id="sfConfirmOrder">Confirmar pedido simulado</button></div><div id="sfCheckoutError" role="alert" class="sf-cart-warning"></div></div>
     </form>`;
   };
   openModal('Finalizar pedido — Loja Metralha', draw(), (mRoot) => {
@@ -290,8 +297,8 @@ function openCheckoutModal() {
     const payBox = () => {
       const pay = f.querySelector('[name="payment"]:checked').value; const total = Math.max(0, subtotal - couponState.discount);
       mRoot.querySelector('#sfPayBox').innerHTML = pay === 'Pix'
-        ? `<div class="sf-pix-box"><div>${renderQrSvg('PIX-METRALHA-' + total.toFixed(2), 120)}</div><div style="font-size:12.5px;"><strong>Pix (simulado)</strong><br/>${sc.autoPix && !sc.requireApproval ? 'O pagamento é confirmado na hora.' : 'Pague e anexe o comprovante: a diretoria confere e aprova seu pedido.'}<br/>Valor: <strong>${fmtBRL(total)}</strong></div></div>${needsProof ? '<div class="sf-form-group"><label>Comprovante *</label><input class="sf-input" type="file" name="proof" accept="image/*,application/pdf" required/></div>' : ''}`
-        : `<div class="sf-form-group"><label>Parcelas</label><select class="sf-select" name="inst">${Array.from({ length: sc.maxInstallments || 1 }, (_, i) => `<option value="${i + 1}">${installmentLabel(total, i + 1)}</option>`).join('')}</select><div class="sf-stock-hint">Pagamento com cartão pelo Mercado Pago (simulado).</div></div>`;
+        ? `<div class="sf-pix-box"><div style="font-size:12.5px;"><strong>Pix de demonstração</strong><br/>${sc.autoPix && !sc.requireApproval ? 'A aprovação será simulada automaticamente.' : 'Anexe somente um arquivo fictício para simular a conferência pela diretoria.'}<br/>Valor: <strong>${fmtBRL(total)}</strong></div></div>${needsProof ? '<div class="sf-form-group"><label>Comprovante *</label><input class="sf-input" type="file" name="proof" accept="image/*,application/pdf" required/></div>' : ''}`
+        : `<div class="sf-form-group"><label>Parcelas</label><select class="sf-select" name="inst">${Array.from({ length: sc.maxInstallments || 1 }, (_, i) => `<option value="${i + 1}">${installmentLabel(total, i + 1)}</option>`).join('')}</select><div class="sf-stock-hint">Pagamento com cartão simulado. Integração PagBank futura; não informe dados bancários.</div></div>`;
     };
     payBox(); f.querySelectorAll('[name="payment"]').forEach(r => r.addEventListener('change', payBox));
     mRoot.querySelectorAll('[data-pol]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); window.open(`/?aba=atletica&politica=${a.dataset.pol}`, '_blank'); }));
@@ -306,32 +313,42 @@ function openCheckoutModal() {
       mRoot.querySelector('#sfTotal').textContent = fmtBRL(Math.max(0, subtotal - couponState.discount));
       payBox();
     };
+    let step=1,busy=false;
+    const setStep=n=>{step=n;mRoot.querySelector('#sfCheckoutData').hidden=n!==1;mRoot.querySelector('#sfCheckoutPayment').hidden=n!==2;mRoot.querySelectorAll('[data-step]').forEach(el=>el.classList.toggle('active',Number(el.dataset.step)===n));const proof=f.querySelector('[name=proof]');if(proof)proof.required=n===2&&needsProof;mRoot.querySelector('.sf-modal').scrollTop=0;};
+    const validateData=()=>{for(const input of mRoot.querySelectorAll('#sfCheckoutData input'))if(!input.reportValidity())return false;if(f.buyer.value.trim().length<3||!/^\d{10,11}$/.test(f.whatsapp.value.replace(/\D/g,''))){toast('Informe nome e WhatsApp com DDD (10 ou 11 dígitos).');return false;}if(f.cpf.value.trim()&&f.cpf.value.replace(/\D/g,'').length!==11){toast('Informe 11 dígitos no CPF ou deixe vazio.');return false;}return true;};
     mRoot.querySelector('#sfCpApply').addEventListener('click', apply);
+    mRoot.querySelector('#sfBackCart').onclick=()=>{closeModal();openCartDrawer();};
+    mRoot.querySelector('#sfNextPay').onclick=()=>{if(!validateData())return;apply();if(f.coupon.value.trim()&&!couponState.ok){toast('Corrija ou remova o cupom.');return;}setStep(2);};
+    mRoot.querySelector('#sfBackData').onclick=()=>setStep(1);setStep(1);
     f.addEventListener('submit', async e => {
-      e.preventDefault();
+      e.preventDefault();if(step!==2||busy)return;
       if (state.storeConfig.isOnline === false) { toast('A loja está pausada no momento.'); return; }
+      const current=cartReview();if(!current.valid||current.subtotal!==subtotal){toast('O carrinho mudou. Revise e confirme novamente.');closeModal();openCartDrawer();return;}
       const fd = new FormData(f);
       const pay = fd.get('payment');
       const pending = pay === 'Pix' ? needsProof : !!sc.requireApproval;
-      let order;
+      const next=structuredClone(state);let order;
       try {
-        order = buildShopOrder(state, { lines: cartLines(), buyer: fd.get('buyer'), whatsapp: fd.get('whatsapp'), email: fd.get('email') || '', cpf: fd.get('cpf') || '', isSocio: isMemberLogged, couponCode: fd.get('coupon') || '', channel: 'Online', payment: pay === 'Pix' ? 'Pix' : `Cartão ${fd.get('inst') || 1}x`, status: pending ? 'Pendente' : 'Aprovado' });
+        order = buildShopOrder(next, { lines: cartLines(), buyer: String(fd.get('buyer')).trim(), whatsapp: String(fd.get('whatsapp')).trim(), email: fd.get('email') || '', cpf: fd.get('cpf') || '', isSocio: isMemberLogged, couponCode: fd.get('coupon') || '', channel: 'Online', payment: pay === 'Pix' ? 'Pix' : `Cartão ${fd.get('inst') || 1}x`, status: pending ? 'Pendente' : 'Aprovado' });
       } catch (err) { toast(err.message); return; }
-      const proofFile = fd.get('proof');
-      if (proofFile && proofFile.size) order.proof = /^image\//.test(proofFile.type) ? await compressImage(proofFile, 1200) : await readFileAsDataUrl(proofFile);
-      try{commitShopOrder(state,order,1);}catch(err){toast(err.message);return;}
-      if (!pending) {
-        const acc = state.accounts.find(a => a.id === sc.receivingAccountId) || state.accounts[0];
-        if (acc) acc.balance = Math.round((Number(acc.balance) + Number(order.total)) * 100) / 100;
-        (state.transactions = state.transactions || []).unshift({ id: 'tx-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), desc: `Lojinha #${order.code} — ${order.buyer}`, account: acc?.name || '', accountId: acc?.id || '', category: 'Vendas Lojinha', type: 'Receita', amount: order.total });
-      }
-      state.orders.unshift(order);
-      if (!saveState(state)) return;
+      if(Math.abs(order.total-Math.max(0,subtotal-couponState.discount))>0.009){toast('O valor mudou. Confira o cupom e confirme novamente.');setStep(1);apply();return;}
+      const proofFile = fd.get('proof');const submit=mRoot.querySelector('#sfConfirmOrder'),error=mRoot.querySelector('#sfCheckoutError');
+      if(proofFile?.size>3*1048576){error.textContent='O comprovante deve ter até 3 MB.';return;}
+      busy=true;submit.disabled=true;submit.textContent='Registrando pedido…';error.textContent='';
+      try{
+        if(proofFile&&proofFile.size)order.proof=/^image\//.test(proofFile.type)?await compressImage(proofFile,1200):await readFileAsDataUrl(proofFile);
+        if(state.storeConfig.isOnline===false)throw Error('Loja pausada.');
+        commitShopOrder(next,order,1);order.demoPayment=true;
+        if(!pending)recordSalePayment(next,{pay:order.payment,amount:order.total,desc:'Lojinha #'+order.code+' — '+order.buyer,category:'Vendas Lojinha',origin:'shop:'+order.id,proof:order.proof||'',notes:'Pagamento de demonstração'});
+        next.orders.unshift(order);
+        if(!saveState(next))throw Error('Não foi possível salvar. Recarregue a página; seu carrinho será mantido.');
+        Object.assign(state,next);
+      }catch(err){error.textContent=err.message||'Não foi possível concluir o pedido.';busy=false;submit.disabled=false;submit.textContent='Confirmar pedido simulado';return;}
       logPublicOrder(order);
       try { const mine = JSON.parse(localStorage.getItem('metralha_my_orders') || '[]'); mine.unshift(order.id); localStorage.setItem('metralha_my_orders', JSON.stringify(mine.slice(0, 30))); } catch {}
       cart = []; saveCart();
       updateHeaderUI();
-      openModal(pending ? 'Pedido recebido!' : 'Pedido confirmado!', `<div style="text-align:center;"><div style="font-size:42px;">${pending ? '⏳' : '🦁'}</div><p style="margin:8px 0;">Pedido <strong>#${esc(order.code)}</strong> • ${fmtBRL(order.total)}</p><p style="font-size:13px;color:var(--text-muted);">${pending ? 'A diretoria vai conferir seu pagamento e avisar pelo WhatsApp.' : 'Pagamento aprovado.'} ${esc(sc.pickupInstructions || '')}</p><div style="background:var(--surface);border-radius:10px;padding:10px;margin:12px 0;font-size:12.5px;text-align:left;">${esc(order.items)}</div><a class="sf-btn sf-btn-primary" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;" href="https://wa.me/55${String(sc.sellerPhone || BRAND.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! Fiz o pedido #${order.code} na Lojinha Metralha (${order.items}) e quero combinar a retirada.`)}">Combinar retirada no WhatsApp</a></div>`);
+      openModal(pending ? 'Pedido recebido!' : 'Pedido confirmado!', `<div style="text-align:center;"><div style="font-size:42px;">${pending ? '⏳' : '🦁'}</div><p style="margin:8px 0;">Pedido <strong>#${esc(order.code)}</strong> • ${fmtBRL(order.total)}</p><p style="font-size:13px;color:var(--text-muted);">${pending ? 'Pedido de teste aguardando conferência.' : 'Pagamento simulado aprovado; nenhum valor cobrado.'} ${esc(sc.pickupInstructions || '')}</p><div style="background:var(--surface);border-radius:10px;padding:10px;margin:12px 0;font-size:12.5px;text-align:left;">${esc(order.items)}</div><a class="sf-btn sf-btn-primary" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;" href="https://wa.me/55${String(sc.sellerPhone || BRAND.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! Fiz o pedido #${order.code} na Lojinha Metralha (${order.items}) e quero combinar a retirada.`)}">Combinar retirada no WhatsApp</a><button class="sf-btn sf-btn-outline" id="sfReceiptOrders" style="width:100%;margin-top:8px;">Meus pedidos</button><button class="sf-btn sf-btn-outline sf-btn-sm" id="sfReceiptCopy" style="width:100%;margin-top:8px;">Copiar número do pedido</button></div>`,m=>{m.querySelector('#sfReceiptOrders').onclick=()=>{closeModal();openAccount(accountApi(),'compras');};m.querySelector('#sfReceiptCopy').onclick=()=>navigator.clipboard?.writeText(String(order.code)).then(()=>toast('Código copiado.'));});
       render();
     });
   });
@@ -528,14 +545,8 @@ function render() {
     `;
   } else if (currentTab === 'loja') {
     const categories = ['Todas', ...Array.from(new Set(pubProducts.map(p => p.category)))];
-    const filtered = pubProducts.filter(p => {
-      const q = searchQuery.toLowerCase();
-      const matchQ = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-      const matchC = selectedCat === 'Todas' || p.category === selectedCat;
-      const pr = unitPrice(p);
-      const matchP = priceRange === 'Todos' || (priceRange === 'ate49' && pr <= 49) || (priceRange === '50a99' && pr >= 50 && pr <= 99) || (priceRange === '100a199' && pr >= 100 && pr <= 199) || (priceRange === '200mais' && pr >= 200);
-      return matchQ && matchC && matchP;
-    });
+    if(!categories.includes(selectedCat))selectedCat='Todas';
+    const filtered=filterCatalog(pubProducts,{query:searchQuery,category:selectedCat,range:priceRange,availability,sort:catalogSort,isSocio:isMemberLogged});
 
     main.innerHTML = `
       <section class="sf-section">
@@ -547,18 +558,21 @@ function render() {
             <p>${S('loja.sub')} • ${isMemberLogged ? 'Exibindo preços com desconto de Associado 2026 ✓' : 'Associado? Entre no topo da página para ver seus descontos.'}</p>
           </div>
           <div class="sf-filter-bar">
-            <input class="sf-input" id="sfCatalogSearch" placeholder="Buscar camiseta, caneca, moletom..." value="${esc(searchQuery)}" style="flex:1;min-width:220px;" />
-            <select class="sf-select" id="sfCatSelect">${categories.map(c => `<option value="${esc(c)}" ${selectedCat === c ? 'selected' : ''}>Categoria: ${esc(c)}</option>`).join('')}</select>
-            <select class="sf-select" id="sfPriceSelect">
+            <input class="sf-input" id="sfCatalogSearch" placeholder="Buscar camiseta, caneca, moletom..." value="${esc(searchQuery)}" aria-label="Buscar produtos" style="flex:1;min-width:0;" />
+            <select class="sf-select" id="sfCatSelect" aria-label="Categoria">${categories.map(c => `<option value="${esc(c)}" ${selectedCat === c ? 'selected' : ''}>Categoria: ${esc(c)}</option>`).join('')}</select>
+            <select class="sf-select" id="sfPriceSelect" aria-label="Faixa de preço">
               <option value="Todos" ${priceRange === 'Todos' ? 'selected' : ''}>Todos os preços</option>
-              <option value="ate49" ${priceRange === 'ate49' ? 'selected' : ''}>R$ 10 – R$ 49</option>
-              <option value="50a99" ${priceRange === '50a99' ? 'selected' : ''}>R$ 50 – R$ 99</option>
-              <option value="100a199" ${priceRange === '100a199' ? 'selected' : ''}>R$ 100 – R$ 199</option>
+              <option value="ate49" ${priceRange === 'ate49' ? 'selected' : ''}>Até R$ 49,99</option>
+              <option value="50a99" ${priceRange === '50a99' ? 'selected' : ''}>R$ 50 – R$ 99,99</option>
+              <option value="100a199" ${priceRange === '100a199' ? 'selected' : ''}>R$ 100 – R$ 199,99</option>
               <option value="200mais" ${priceRange === '200mais' ? 'selected' : ''}>R$ 200+</option>
             </select>
+            <select class="sf-select" id="sfAvailability" aria-label="Disponibilidade">${[['Todos','Todos os produtos'],['disponivel','Pronta entrega'],['encomenda','Sob encomenda'],['promo','Promoções']].map(([v,l])=>`<option value="${v}" ${availability===v?'selected':''}>${l}</option>`).join('')}</select>
+            <select class="sf-select" id="sfSortCatalog" aria-label="Ordenação">${[['destaques','Destaques'],['menor','Menor preço'],['maior','Maior preço'],['nome','Nome A–Z']].map(([v,l])=>`<option value="${v}" ${catalogSort===v?'selected':''}>${l}</option>`).join('')}</select>
           </div>
+          <div class="sf-catalog-results"><span aria-live="polite">${filtered.length} produto(s)</span><button class="sf-btn sf-btn-outline sf-btn-sm" id="sfClearFilters">Limpar filtros</button></div>
           <div class="sf-prod-grid">
-            ${filtered.map(renderProductCard).join('')}
+            ${filtered.length?filtered.map(renderProductCard).join(''):'<div class="sf-no-results">Nenhum produto encontrado. Altere a busca ou limpe os filtros.</div>'}
           </div>
         </div>
       </section>
@@ -614,7 +628,10 @@ function render() {
   main.querySelectorAll('[data-home-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.homeTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-go-cat]').forEach(el => el.addEventListener('click', () => { selectedCat = el.dataset.goCat; setTab('loja'); }));
   main.querySelectorAll('[data-open-prod]').forEach(el => el.addEventListener('click', () => openProductModal(el.dataset.openProd)));
-  main.querySelector('#sfCatalogSearch')?.addEventListener('input', e => { searchQuery = e.target.value; render(); });
+  main.querySelector('#sfCatalogSearch')?.addEventListener('input', e => { searchQuery=e.target.value;const pos=e.target.selectionStart;render();const next=document.getElementById('sfCatalogSearch');next?.focus({preventScroll:true});next?.setSelectionRange(pos,pos); });
+  main.querySelector('#sfAvailability')?.addEventListener('change',e=>{availability=e.target.value;render();});
+  main.querySelector('#sfSortCatalog')?.addEventListener('change',e=>{catalogSort=e.target.value;render();});
+  main.querySelector('#sfClearFilters')?.addEventListener('click',()=>{searchQuery='';selectedCat=priceRange=availability='Todos';catalogSort='destaques';render();});
   main.querySelector('#sfCatSelect')?.addEventListener('change', e => { selectedCat = e.target.value; render(); });
   main.querySelector('#sfPriceSelect')?.addEventListener('change', e => { priceRange = e.target.value; render(); });
 
@@ -711,7 +728,7 @@ document.querySelectorAll('[data-sf-info]').forEach(b => b.addEventListener('cli
 document.getElementById('sfSearchBtn').addEventListener('click', () => { setTab('loja'); setTimeout(() => document.getElementById('sfCatalogSearch')?.focus(), 80); });
 document.getElementById('sfCartBtn').addEventListener('click', openCartDrawer);
 document.getElementById('sfAccountBtn').addEventListener('click', openMemberAreaModal);
-document.getElementById('sfFooterOrdersBtn').addEventListener('click', openMemberAreaModal);
+document.getElementById('sfFooterOrdersBtn').addEventListener('click',()=>openAccount(accountApi(),'compras'));
 document.getElementById('stripSocioToggle').addEventListener('click', openMemberAreaModal);
 
 async function bootCloud() {
