@@ -69,3 +69,10 @@ A entrega é funcional para demonstração, não certifica segurança, conformid
 - Viabilidade: cenário independente com preço médio líquido, custo variável unitário, custo fixo e quantidade. Contribuição = preço − custo variável. Ponto de equilíbrio = teto(custo fixo/contribuição) quando contribuição positiva. Resultado previsto = receita − custos totais. Modelo de premissas constantes, não rentabilidade contábil.
 - Consolidado: extrato mensal atual, categorias, orçamento e compromissos, operações rateadas e metas. Seções não somáveis. CSV e impressão/PDF. Controle demonstrativo mantém acesso de transparência limitado ao relatório agregado anterior.
 - 26 cenários integrados, testes de gestão e build aprovados. Sem serviços bancários ou dados reais nos testes.
+
+## Fases 41–43 — compras, estoque e fornecedores
+- Reposição por variante: demanda sem reserva + mínimo − disponível − pedidos solicitados/parciais − rascunhos ainda não atendidos. Estimativa separa custos desconhecidos; encomendas exigem conferir produção já recebida e ainda não distribuída. Filtros e CSV.
+- Fornecedores: andamento de pedidos e entregas atrasadas; percentual no prazo somente para pedidos com conclusão e vencimento conhecidos. Rascunhos permitem registrar custo por linha (em branco = desconhecido); após solicitação, custo fica congelado para histórico.
+- Recebimento parcial/total exige pedido solicitado, valida variantes, quantidades e tipo de estoque, aplica mudanças numa cópia e salva em conjunto. Identificador de recebimento evita repetição na mesma operação. Encomendas não geram estoque nem liberam retiradas. Histórico de aquisição por lote recebido, sem modificar custo unitário cadastrado. Não é cálculo de CMV ou avaliação contábil.
+- Cancelamento somente antes de recebimento e sem compromisso financeiro ativo/pago. Tesouraria pode abrir Parcerias e vincular compromisso existente ou novo; o recebimento nunca cria pagamento. Baixa explícita de compromisso de compra de produto único pode ser atribuída no rateio por origem; compras múltiplas exigem rateio manual.
+- 29 cenários integrados, gestão e build aprovados.
