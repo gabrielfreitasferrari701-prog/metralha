@@ -1597,3 +1597,27 @@ details.act-menu .act-menu-pop .btn {
  .sheet-footer{align-items:flex-start}
 }
 .sheet-formula .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Fase 05 — estoque e compras */
+.stock-flex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.stock-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 13px}
+.stock-filters .input,.stock-filters .select{flex:1 1 160px;min-width:0;max-width:100%}
+.stock-list{display:flex;flex-direction:column;gap:8px}
+.stock-product,.stock-line{border:1px solid var(--border-subtle);background:var(--bg-card);border-radius:10px}
+.stock-product summary{display:flex;gap:10px;align-items:center;cursor:pointer;padding:12px;list-style:none}
+.stock-product summary::-webkit-details-marker{display:none}
+.stock-product summary::after{content:'▾';color:var(--text-dim);margin-left:4px}
+.stock-product[open] summary::after{content:'▴'}
+.stock-photo{width:44px;height:44px;flex:0 0 44px;background:var(--bg-elevated);border-radius:7px;overflow:hidden;display:grid;place-items:center}
+.stock-photo img,.stock-variant-name img{width:100%;height:100%;object-fit:cover}
+.stock-product-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.stock-product-name .text-dim,.stock-line .text-dim,.stock-line .text-muted{font-size:12px;margin-top:3px}
+.stock-totals{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;text-align:right}
+.stock-detail{padding:12px;border-top:1px solid var(--border-subtle);font-size:12px}
+.stock-variant-name{display:flex;gap:7px;align-items:center}
+.stock-variant-name img{width:32px;height:32px;border-radius:5px}
+.stock-line{padding:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+.stock-line>div:first-child{flex:1;min-width:0}
+.stock-qty{width:82px;flex:0 0 82px}
+.stock-variant-form .form-group{margin-bottom:7px}
+@media(max-width:768px){.stock-product summary{flex-wrap:wrap;padding:10px;gap:7px}.stock-totals{align-items:flex-start;text-align:left;flex-basis:100%;padding-left:51px;flex-direction:row;flex-wrap:wrap}.stock-product summary::after{position:absolute;right:18px}.stock-product{position:relative}.stock-filters .input,.stock-filters .select{flex-basis:100%;font-size:16px}.stock-detail{padding:9px}.stock-table,.stock-table tbody{display:block;width:100%;min-width:0}.stock-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.stock-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 0;border-bottom:1px solid var(--border-subtle)}.stock-table td{padding:0;white-space:normal;overflow-wrap:anywhere;border:0}.stock-table td:first-child,.stock-table td:last-child{grid-column:1/-1}.stock-table td[data-label]::before{content:attr(data-label);display:block;color:var(--text-dim);font-size:10px}.stock-table .btn,.stock-line .btn{min-height:44px}.stock-line .input{font-size:16px}}
