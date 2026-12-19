@@ -814,3 +814,34 @@ html, body {
     padding-bottom: 72px;
   }
 }
+
+/* Fase 07: catálogo e compra */
+.sf-catalog-results{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 14px;color:var(--text-muted);font-size:13px}
+.sf-no-results{grid-column:1/-1;text-align:center;padding:36px 16px;background:var(--surface);border-radius:12px;color:var(--text-muted)}
+.sf-preorder{top:auto;bottom:10px;left:10px;background:var(--navy)}
+.sf-cart-warning{color:#b91c1c;font-size:12px;font-weight:600;margin:5px 0}
+.sf-remove-line{font-size:12px;text-decoration:underline;color:var(--red);margin-top:6px;padding:3px 0}
+.sf-checkout-steps{display:flex;gap:8px;margin-bottom:10px}
+.sf-checkout-steps span{flex:1;text-align:center;padding:9px 5px;border-radius:8px;background:var(--surface);font-size:12px;font-weight:700;color:var(--text-muted)}
+.sf-checkout-steps span.active{background:var(--navy);color:white}
+.sf-demo-notice{background:#fff7ed;color:#9a3412;padding:9px 12px;border-radius:8px;font-size:12px;margin-bottom:12px}
+.sf-checkout-actions{display:flex;gap:8px;margin-top:12px}
+.sf-checkout-actions button{flex:1}
+#sfCheckoutData[hidden],#sfCheckoutPayment[hidden]{display:none!important}
+.sf-drawer-head button,.sf-modal [data-close-modal]{min-width:40px;min-height:40px}
+.sf-drawer-body [data-cart-inc],.sf-drawer-body [data-cart-dec]{min-height:36px;min-width:34px}
+@media(max-width:600px){
+ .sf-filter-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .sf-filter-bar input{grid-column:1/-1;width:100%}
+ .sf-filter-bar select{width:100%;min-width:0;font-size:13px!important}
+ .sf-prod-body{padding:10px;min-width:0}
+ .sf-prod-title{overflow-wrap:anywhere}
+ .sf-prod-card .sf-btn{min-height:40px}
+ .sf-modal-backdrop{padding:8px}
+ .sf-modal{max-height:94dvh;padding:15px 14px calc(18px + env(safe-area-inset-bottom))}
+ .sf-drawer{max-width:100%;height:100dvh}
+ .sf-drawer-foot{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+ .sf-checkout-actions{flex-wrap:wrap}
+ .sf-checkout-actions button{min-height:44px}
+ .sf-pgallery{max-width:290px;margin:0 auto}
+}
