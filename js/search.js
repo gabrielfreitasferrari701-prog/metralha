@@ -59,6 +59,8 @@ const PAGES = [
   ['Cargos e permissões', 'membros', 'cargos', 'acesso diretoria'],
   ['Extrato', 'financeiro', 'extrato', 'planilha caixa saldo transações lançamentos'],
   ['A receber', 'financeiro', 'receber', 'parcelas cobrança links pix'],
+  ['A pagar', 'financeiro', 'pagar', 'fornecedores contas vencimentos pagamentos'],
+  ['Planejamento financeiro', 'financeiro', 'planejamento', 'orçamento centros custos projeção fechamento'],
   ['Conciliação', 'financeiro', 'conciliacao', 'mercado pago conferir'],
   ['Reembolsos', 'financeiro', 'reembolsos', 'estorno devolver'],
   ['Relatórios financeiros', 'financeiro', 'relatorios', 'gráficos receitas despesas'],

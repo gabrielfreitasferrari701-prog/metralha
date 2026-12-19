@@ -256,26 +256,25 @@ export function txForm(ctx, t, forceKind = '') {
 }
 
 function importForm(ctx) {
-  const { state, openModal, closeModal, persist, toast } = ctx;
-  openModal('Importar extrato', `<form id="imf"><p class="text-muted" style="font-size:13px;margin-bottom:10px;">Envie o extrato do banco ou do Mercado Pago em <strong>OFX</strong> ou <strong>CSV</strong> (colunas data; descrição; valor). Os movimentos vão para a <strong>Conciliação</strong>, onde você revisa categoria e aprova.</p>
-    <div class="form-group"><label class="form-label">Conta do extrato</label><select class="select" name="acc">${accOpts(state)}</select></div>
-    <div class="form-group"><input type="file" name="file" accept=".ofx,.csv,.txt" required/></div><div id="imPrev"></div>
-    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Importar</button></div></form>`, (r) => {
-    r.querySelector('#imf').addEventListener('submit', async (e) => {
-      e.preventDefault(); const fd = new FormData(e.target); const file = fd.get('file'); if (!file?.size) return;
-      if(file.size>5*1024*1024){toast('Arquivo acima de 5 MB.');return;} const text = await file.text(); const rows = parseStatement(text);
-      if (!rows.length) { r.querySelector('#imPrev').innerHTML = '<p class="text-danger">Não reconheci nenhum lançamento neste arquivo.</p>'; return; }
-      const accId=fd.get('acc');if(!accById(state,accId)){toast('Escolha uma conta.');return;}
-      const existing = new Set([...(state.reconciliations || []), ...(state.transactions || [])].filter(x=>x.accountId===accId).map(x => x.fitid?'id:'+x.fitid:`${txDate(x)}|${round2(x.amount)}|${finNorm(x.desc)}`));
-      let added = 0, dup = 0;
-      for (const p of rows) {
-        const key = p.fitid?'id:'+p.fitid:`${p.date}|${round2(p.amount)}|${finNorm(p.desc)}`;
-        if (existing.has(key)) { dup++; continue; }
-        (state.reconciliations = state.reconciliations || []).unshift({ id: uid('rec'), date: p.date, desc: p.desc, amount: p.amount, kind: p.amount >= 0 ? 'in' : 'out', category: guessCategory(p.desc, p.amount), accountId: fd.get('acc'), toAccountId: '', status: 'Pendente', fitid: p.fitid || '', source: file.name });
-        existing.add(key);added++;
-      }
-      persist(); closeModal(); toast(`${added} movimento(s) importado(s)${dup ? `, ${dup} repetido(s) ignorado(s)` : ''}.`); ctx.navigate('financeiro', 'conciliacao');
-    });
+  const {state,openModal,closeModal,persist,toast}=ctx;
+  openModal('Importar extrato de demonstração', `<form id="imf"><p class="text-muted">OFX ou CSV (data; descrição; valor). Revise a prévia antes de enviar à conciliação. Não use extratos reais neste protótipo.</p><div class="form-group"><label class="form-label">Conta do extrato</label><select class="select" name="acc">${accOpts(state)}</select></div><div class="form-group"><input type="file" name="file" accept=".ofx,.csv,.txt" required/></div><div id="imPrev"></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary" id="imAction">Analisar arquivo</button></div></form>`,m=>{
+    const form=m.querySelector('#imf'),prev=m.querySelector('#imPrev'),action=m.querySelector('#imAction');let staged=null,busy=false;
+    function reset(){staged=null;prev.innerHTML='';action.textContent='Analisar arquivo';}
+    form.elements.acc.onchange=reset;form.elements.file.onchange=reset;
+    function dedup(rows,accId){
+      const entries=[...(state.reconciliations||[]),...(state.transactions||[])].filter(x=>x.accountId===accId);
+      const key=p=>p.fitid?'id:'+p.fitid:`${txDate(p)}|${round2(p.amount)}|${finNorm(p.desc)}`;
+      const existing=new Set(entries.map(key));const valid=[];
+      for(const p of rows){const k=key(p);if(existing.has(k))continue;existing.add(k);valid.push(p);}
+      return valid;
+    }
+    form.onsubmit=async e=>{e.preventDefault();if(busy)return;const fd=new FormData(form),file=fd.get('file'),accId=fd.get('acc');if(!file?.size||!accById(state,accId)){toast('Escolha arquivo e conta.');return;}
+      if(staged){const rows=dedup(staged.rows,accId);for(const p of rows)(state.reconciliations||=[]).unshift({id:uid('rec'),date:p.date,desc:p.desc,amount:p.amount,kind:p.amount>=0?'in':'out',category:guessCategory(p.desc,p.amount),accountId:accId,toAccountId:'',status:'Pendente',fitid:p.fitid||'',source:file.name});persist();closeModal();toast(rows.length+' movimentos enviados à conciliação.');ctx.navigate('financeiro','conciliacao');return;}
+      if(file.size>5*1024*1024){toast('Arquivo acima de 5 MB.');return;}
+      busy=true;action.disabled=true;try{const rows=parseStatement(await file.text());if(!rows.length){prev.innerHTML='<p class="text-danger">Nenhum lançamento reconhecido.</p>';return;}if(rows.length>3000){prev.innerHTML='<p class="text-danger">Limite de 3.000 lançamentos por arquivo.</p>';return;}
+      const valid=dedup(rows,accId);prev.innerHTML=`<p><strong>${valid.length} novos · ${rows.length-valid.length} repetidos</strong></p><p class="text-muted">Entradas: ${fmtBRL(sum(valid.filter(p=>p.amount>0),p=>p.amount))} · Saídas: ${fmtBRL(sum(valid.filter(p=>p.amount<0),p=>-p.amount))}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${valid.slice(0,12).map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(p.desc)}</td><td>${fmtBRL(p.amount)}</td></tr>`).join('')}</tbody></table></div>${valid.length>12?'<p class="text-dim">Prévia dos primeiros 12 movimentos.</p>':''}`;
+      if(valid.length){staged={rows:valid};action.textContent='Enviar à conciliação';}}catch{prev.textContent='Não foi possível ler o arquivo.';}finally{busy=false;action.disabled=false;}
+    };
   });
 }
 
@@ -540,6 +539,11 @@ function viewReports(ctx) {
   const centerResults=[...new Set(txs.map(t=>t.center||'Geral'))].map(c=>({label:c,value:round2(sum(txs.filter(t=>(t.center||'Geral')===c),t=>Number(t.amount)))})).sort((a,b)=>b.value-a.value);
   const resultList=items=>items.length?items.map(x=>'<div class="fin-flex" style="padding:8px 0;border-bottom:1px solid var(--border-subtle)"><span>'+esc(x.label)+'</span><strong class="'+(x.value<0?'text-danger':'text-success')+'">'+fmtBRL(x.value)+'</strong></div>').join(''): '<p class="text-dim">Nenhum resultado registrado.</p>';
 
+  const productRows=new Map();
+  for(const o of (state.orders||[]).filter(o=>o.status==='Aprovado'&&dateKey(o.createdAt||o.date)>=s[0].key&&dateKey(o.createdAt||o.date)<=endMonth)){
+    for(const li of o.lineItems||[]){const product=(state.products||[]).find(p=>p.id===li.productId||p.name===String(li.name||'').replace(/\s*\([^)]*\)\s*$/,''));const key=product?.id||li.name||'Produto';const row=productRows.get(key)||{name:product?.name||li.name||'Produto',qty:0,cost:0,rev:0,complete:true};const q=Number(li.qty||0),unit=li.unitPrice??li.unit??li.price, cost=li.unitCost??product?.unitCost??product?.costPrice??product?.cost;row.qty+=q;if(unit!=null&&cost!=null&&Number.isFinite(Number(unit))&&Number.isFinite(Number(cost))){row.rev+=q*Number(unit);row.cost+=q*Number(cost);}else row.complete=false;productRows.set(key,row);}
+  }
+  const productTable=[...productRows.values()].sort((a,b)=>b.qty-a.qty);
   const best = s.slice().sort((a, b) => b.net - a.net)[0], worst = s.slice().sort((a, b) => a.net - b.net)[0];
   const last = s[s.length - 1], prev = s[s.length - 2];
   const insights = [
@@ -555,7 +559,7 @@ function viewReports(ctx) {
     ${canSeeBalance(state) ? `<div class="card" style="margin-bottom:14px;"><div class="card-header"><div class="card-title">Evolução do patrimônio</div></div>${lineChart(s.map(m => ({ label: m.label, value: m.equity })), { color: '#10b981' })}</div>` : ''}
     <div class="card" style="margin-bottom:14px;"><div class="card-header"><div class="card-title">Receitas x despesas por mês</div><div class="text-dim" style="font-size:12px;"><span style="color:#10b981">■</span> receitas <span style="color:#ef4444">■</span> despesas</div></div>${barChart(s.map(m => ({ label: m.label, values: [m.revenue, m.expense] })))}</div>
     <div class="grid-2" style="margin-bottom:14px;"><div class="card"><div class="card-header"><div class="card-title">Origem das receitas</div></div>${donutChart(revCats, { colors: ['#10b981', '#38bdf8', '#f5d018', '#a78bfa', '#fb923c', '#14b8a6', '#ec4899'] })}</div><div class="card"><div class="card-header"><div class="card-title">Distribuição dos gastos</div></div>${donutChart(expCats)}</div></div>
-    <div class="grid-2"><div class="card"><div class="card-header"><div class="card-title">Insights</div></div><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;">${insights.map(i => `<li>${i}</li>`).join('')}</ul></div><div class="card"><div class="card-header"><div class="card-title">Resultado por evento</div><div class="card-subtitle">Histórico completo de cada evento, receitas líquidas registradas menos despesas.</div></div>${resultList(evRes)}</div></div><div class="card" style="margin-top:14px;"><div class="card-title">Resultado por centro de custos · período selecionado</div>${resultList(centerResults)}</div>`,
+    <div class="grid-2"><div class="card"><div class="card-header"><div class="card-title">Insights</div></div><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;">${insights.map(i => `<li>${i}</li>`).join('')}</ul></div><div class="card"><div class="card-header"><div class="card-title">Resultado por evento</div><div class="card-subtitle">Histórico completo de cada evento, receitas líquidas registradas menos despesas.</div></div>${resultList(evRes)}</div></div><div class="card" style="margin-top:14px;"><div class="card-title">Resultado por centro de custos · período selecionado</div>${resultList(centerResults)}</div><div class="card" style="margin-top:14px;"><div class="card-header"><div><div class="card-title">Produtos · volume e margem bruta</div><div class="card-subtitle">Pedidos aprovados no período. Margem só aparece quando há preço de venda e custo unitário registrados; não inclui despesas indiretas.</div></div></div>${productTable.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Unidades</th><th>Margem bruta estimada</th></tr></thead><tbody>${productTable.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${p.complete?fmtBRL(p.rev-p.cost):'Dados de custo/preço ausentes'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="text-dim">Nenhum pedido com itens detalhados no período.</p>'}</div>`,
     bind(root) {
       root.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { repMonths = +b.dataset.rm; ctx.rerender(); }));
       root.querySelector('#repCsv')?.addEventListener('click', () => { downloadCsvRows('relatorio-financeiro-metralha.csv', ['Mês', 'Receitas', 'Despesas', 'Resultado', ...(canSeeBalance(state)?['Patrimônio']:[])], s.map(m => [m.key, m.revenue, m.expense, m.net, ...(canSeeBalance(state)?[m.equity]:[])].map(v => String(v).replace('.', ',')))); toast('CSV exportado.'); });
