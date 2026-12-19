@@ -6,6 +6,8 @@ const COLS = [
   ['products', 'Produto', 'Lojinha', (p) => p.name],
   ['coupons', 'Cupom', 'Lojinha', (c) => c.code],
   ['forms', 'Formulário', 'Lojinha', (f) => f.title],
+  ['stockMovements', 'Movimentação de estoque', 'Lojinha', (m) => m.product],
+  ['pdvClosings','Fechamento de turno','Financeiro',c=>c.operator],
   ['orders', 'Pedido', 'Pedido', (o) => `${o.id} · ${o.buyer || ''}`],
   ['plans', 'Plano de sócio', 'Plano', (p) => p.name],
   ['members', 'Membro', 'Membro', (m) => m.name],
@@ -42,6 +44,8 @@ export function snapshot(state) {
 }
 /* Marca o estado atual como "ponto de partida" (depois de carregar da nuvem, por exemplo). */
 export function auditBaseline(state) { base = snapshot(state); }
+export function auditCheckpoint(){return base;}
+export function auditRestore(checkpoint){base=checkpoint;}
 
 function who(state) { return state.user?.name || 'Diretoria'; }
 function push(state, cat, action, text) {

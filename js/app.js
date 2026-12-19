@@ -17,7 +17,7 @@ import { allowedRoutes } from './members-core.js';
 import { renderEsportes } from './views-esportes.js';
 import { openSearch } from './search.js';
 import { renderSite, renderHistorico } from './views-site.js';
-import { auditCheck, auditBaseline } from './audit.js';
+import { auditCheck, auditBaseline, auditCheckpoint, auditRestore } from './audit.js';
 import { openProofModal } from './ui.js';
 
 const state = loadState();
@@ -74,8 +74,9 @@ const NAV_GROUPS = [
 ];
 
 function persist() {
+  const checkpoint=auditCheckpoint(), previousAudit=structuredClone(state.audit||[]);
   try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
-  if (!saveState(state)) return false;
+  if (!saveState(state)) { auditRestore(checkpoint); state.audit=previousAudit; return false; }
   if (authUser) {
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
@@ -350,7 +351,7 @@ function render() {
   } else view = (map[currentRoute] || renderDashboard)(ctx);
   main.innerHTML = (viewAs ? `<div class="card" style="margin-bottom:14px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-color:rgba(245,208,24,.4);background:rgba(245,208,24,.08);"><span>👁️ Vendo o painel como <strong>${esc(viewAs)}</strong></span><button class="btn btn-secondary btn-xs" id="exitViewAs">Voltar ao meu acesso</button></div>` : '') + view.html;
   main.querySelector('#exitViewAs')?.addEventListener('click', () => { sessionStorage.removeItem('metralha_view_as'); render(); });
-  if (view.bind) view.bind(main);
+  try { if (view.bind) view.bind(main); } catch (error) { console.error("Falha ao ativar a tela",currentRoute,currentSubtab,error); toast("Algumas ações desta tela não carregaram. Reabra o módulo para tentar novamente."); }
   /* Abas que não cabem: mostra a ativa e um degradê indicando que dá para arrastar. */
   main.querySelectorAll('.subtabs').forEach(bar => {
     const act = bar.querySelector('.subtab-btn.active');

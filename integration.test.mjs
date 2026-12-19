@@ -141,11 +141,11 @@ try{
  s.finObligations.push({id:'existing',title:'Parcela',party:'Pat QA',kind:'in',amount:40,due:'2026-12-21',payments:[]});assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{...data,amount:40,due:'2026-12-21'}));ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'});assert.equal(ops.partnershipSources(s).find(x=>x.id==='c').allocated,100);assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'}));assert.throws(()=>ops.linkPartnershipCommitment(s,'purchase','p',data));assert.equal(ops.linkPartnershipCommitment(s,'purchase','p',{kind:'out',amount:80,due:'2026-12-22'}).approved,false);assert.equal(s.transactions.length,0);
  });
  for(const subtab of ['diretorias','prestacao','parcerias']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
- test('Navegação financeira: seleção móvel preserva os 18 destinos e limita transparência',()=>{
+ test('Navegação financeira: seleção móvel preserva os 19 destinos e limita transparência',()=>{
   const v=finance.renderFinanceiro({state:sample,subtab:'planejamento'});
   assert(v.html.includes('id="finMobileSection"'));assert(v.html.includes('value="planejamento" selected'));
   const options=v.html.match(/<select class="select" id="finMobileSection">([\s\S]*?)<\/select>/)[1];
-  assert.equal((options.match(/<option /g)||[]).length,18);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
+  assert.equal((options.match(/<option /g)||[]).length,19);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
   sessionStorage.setItem('metralha_view_as','Produtos');const limited=finance.renderFinanceiro({state:sample,subtab:'planejamento'});assert(!limited.html.includes('id="finMobileSection"'));assert(limited.html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');
  });
  test('Orçamento: zero explícito e despesas não orçadas',()=>{
@@ -219,6 +219,40 @@ try{
   const s=state();s.members=[{id:'m',name:'QA',email:'qa@example.test',phone:'65999999999',status:'Ativo'}];
   const set=localStorage.setItem;try{localStorage.setItem=()=>{throw Error('QuotaExceededError');};assert(pubAccount.tryLogin(s,'qa@example.test','65999999999').error);assert.equal(pubAccount.getSession(),null);}finally{localStorage.setItem=set;}
   assert.equal(pubAccount.tryLogin(s,'qa@example.test','65999999999').member.id,'m');assert.equal(pubAccount.getSession().memberId,'m');pubAccount.logout();
+ });
+ const service=await imp('shop-service'),serviceView=await imp('views-shop-service'),aging=await imp('views-aging');
+ test('Pós-venda: somente unidades retiradas, não duplica atendimento ou reposição e não altera caixa',()=>{
+  const s=state(),o=shop.buildShopOrder(s,{lines:[line(2)],buyer:'QA'});s.orders.push(o);shop.commitShopOrder(s,o);shop.deliverOrder(s,o,[1],'QA');const initial=structuredClone(s.accounts);
+  assert.throws(()=>service.createService(s,o,{line:0,qty:2,type:'Troca',reason:'QA'}));
+  const c=service.createService(s,o,{line:0,qty:1,type:'Devolução',reason:'QA'});assert.equal(service.serviceAvailable(o,0),0);assert.throws(()=>service.createService(s,o,{line:0,qty:1,type:'Troca',reason:'QA'}));
+  assert.throws(()=>service.transitionService(s,o,c,'Concluído',{note:'QA',restock:1}));service.transitionService(s,o,c,'Em atendimento',{note:'QA'});
+  assert.throws(()=>local.commitLocal(s,()=>false,()=>service.transitionService(s,o,c,'Concluído',{note:'QA',restock:1})));assert.equal(c.status,'Em atendimento');assert.equal(shop.stockOf(s.products[0],'M'),1);
+  service.transitionService(s,o,c,'Concluído',{note:'QA',restock:1});assert.equal(shop.stockOf(s.products[0],'M'),2);assert.throws(()=>service.transitionService(s,o,c,'Concluído',{note:'QA',restock:1}));assert.deepEqual(s.accounts,initial);assert.equal(s.transactions.length,0);assert(serviceView.renderShopService({state:s}).html.includes('Pós-venda'));
+ });
+ test('Inventário: contagem inclui reservas, recusa falta e snapshot antigo; confirma só com motivo',()=>{
+  const s=state(),p=s.products[0],o=shop.buildShopOrder(s,{lines:[line(2)]});s.orders.push(o);shop.commitShopOrder(s,o);
+  const snap=service.countSnapshot(s,p);assert.deepEqual(snap,[{option:'M',color:'',available:1,reserved:2}]);assert.throws(()=>service.registerCount(s,p,snap,[1],'QA'));assert.throws(()=>service.registerCount(s,p,snap,[4],''));
+  service.registerCount(s,p,snap,[4],'QA');assert.equal(shop.stockOf(p,'M'),2);assert.throws(()=>service.registerCount(s,p,snap,[4],'QA'));assert.equal(s.transactions.length,0);
+ });
+ test('Portaria: busca ambígua por nome/CPF não seleciona ingresso arbitrariamente',()=>{
+  const ev=event(),o=order(ev,[item(2)]);ev.orders.push(o);for(const t of o.tickets){t.holder='João Teste';t.cpf='11111111111';}
+  assert.equal(evc.doorSearchMatches(ev,'joao').length,2);assert.equal(evc.doorSearchMatches(ev,'111.111.111-11').length,2);assert.equal(evc.doorSearchMatches(ev,o.tickets[0].code).length,1);assert.equal(evc.doorSearchMatches(ev,o.tickets[0].code+'.AAAAAA')[0].badSig,true);
+ });
+ test('PDV: divergência exige motivo sem fechar turno prematuramente',()=>{
+  const s=state(),{next}=pdv.executePdvSale(s,{items:[{kind:'shop',...line(1),unit:100}],pay:'Dinheiro',cashIn:100,expectedTotal:100,buyer:'QA'});
+  assert.throws(()=>pdv.closePdvShift(next,'QA',99,0));assert.equal(pdv.shiftSummary(next,'QA').sales.length,1);assert.equal(pdv.closePdvShift(next,'QA',99,0,'Diferença identificada').cashDiff,-1);
+ });
+ test('Vencimentos por idade: faixas, análise, centavos e data inválida',()=>{
+  const d=aging.agingSummary([{kind:'in',amount:1.23,due:'2026-12-18'},{kind:'out',amount:2.34,due:'2026-11-19'},{kind:'in',amount:5,due:'2026-10-19',review:true},{kind:'in',amount:4,due:'2026-02-30'},{kind:'out',amount:9,due:'2026-12-19'}],'2026-12-19');
+  assert.equal(d.buckets['1–7'].in,123);assert.equal(d.buckets['8–30'].out,234);assert.equal(d.buckets['61+'].in,500);assert.equal(d.buckets.undated.in,400);assert.equal(d.buckets.today.out,900);
+ });
+ const report=await imp('report-export');
+ test('Exportação CSV: UTF-8, separador brasileiro, valores negativos, aspas, quebra de linha e proteção de fórmula',()=>{
+  const result=ui.serializeCsv(['Nome','Valor','Texto'],[['João',-12.34,'a;"b"\nlinha'],['Ana',0,' =1+1']]);assert(result.startsWith('\ufeff'));assert(result.includes('"-12,34"'));assert(result.includes('"a;""b""\nlinha"'));assert(result.includes("' =1+1"));assert(result.endsWith('\r\n'));assert.throws(()=>ui.serializeCsv(['A'],[[1,2]]));
+ });
+ test('Exportação PDF: arquivo real, paginação, offsets e acentos, QR vetorial',()=>{
+  const pdf=report.makePdf('Relatório', [{type:'table',header:['Nome','Valor'],rows:Array.from({length:140},(_,i)=>['João '+i,'R$ 1,00'])},{type:'qr',size:9,runs:[[3,3,3]]}]);
+  assert(pdf.startsWith('%PDF-1.4'));assert(+pdf.match(/\/Count (\d+)/)[1]>1);assert.equal(pdf.slice(+pdf.match(/startxref\n(\d+)/)[1],+pdf.match(/startxref\n(\d+)/)[1]+4),'xref');assert(pdf.includes('4a6fe36f'));assert(pdf.includes(' re f'));assert(pdf.endsWith('%%EOF\n'));
  });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}

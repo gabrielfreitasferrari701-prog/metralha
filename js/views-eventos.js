@@ -1,3 +1,5 @@
+import {commitLocal} from './local-commit.js';
+import {doorSearchMatches} from './events-core.js';
 import {renderEventOps} from './views-operacao.js';
 import {postTx} from './members-core.js';
 import {duplicateEvent,validateEventReservation,doorEligibility,doorHistory,transferTicket} from './events-core.js';
@@ -168,7 +170,7 @@ function viewOrders(ctx, ev) {
   const { rerender } = ctx;
   const all = ev.orders;
   let list = all.filter(o => matchOrderChip(o, orderFilter));
-  if (orderSearch) { const q = orderSearch.toLowerCase(); list = list.filter(o => o.buyer.toLowerCase().includes(q) || o.code.toLowerCase().includes(q) || (o.cpf || '').includes(q) || o.tickets.some(t => t.holder.toLowerCase().includes(q))); }
+  if (orderSearch) { const q = orderSearch.toLowerCase(); list = list.filter(o => String(o.buyer||'').toLowerCase().includes(q) || o.code.toLowerCase().includes(q) || (o.cpf || '').includes(q) || o.tickets.some(t => String(t.holder||'').toLowerCase().includes(q))); }
   const chips = ['Todos', 'Aprovado', 'A pagar', 'Em análise', 'Pendente', 'Rejeitado', 'Estornado', 'Online', 'PDV', 'Externa', 'Promoter', 'Cortesia'].map(id => ({ id, label: id, count: all.filter(o => matchOrderChip(o, id)).length }));
   return {
     html: `<div class="card"><div class="card-header"><div><div class="card-title">Pedidos de ingressos (${all.length})</div><div class="card-subtitle">Clique num pedido para ver comprovantes, parcelas a receber, titulares e QR Codes</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" id="ordQ" placeholder="Nome, código, CPF ou titular" value="${esc(orderSearch)}" style="width:230px;"/><button class="btn btn-secondary btn-sm" id="ordSyncProofs" title="Buscar comprovantes enviados pelos links">🔄 Comprovantes</button><button class="btn btn-secondary btn-sm" id="ordCsv">CSV</button><button class="btn btn-secondary btn-sm" id="ordHolders">Lista de titulares</button><button class="btn btn-secondary btn-sm" id="ordPdf">PDF</button></div></div>${filterChips(chips, orderFilter)}
@@ -297,12 +299,12 @@ function beepDoor(ok = true) {
 function viewDoor(ctx, ev) {
   const { state, persist, toast, openModal, rerender } = ctx;
   const tickets = ev.orders.filter(o => o.status === 'Aprovado').flatMap(o => o.tickets.map(t => ({ t, o })));
-  const allTickets = ev.orders.flatMap(o => (o.tickets || []).map(t => ({ t, o })));
+  
   const inn = tickets.filter(x => x.t.checkedInAt).length;
   const waiting = tickets.length - inn;
   const matchList = ({ t, o }) => {
     const q = doorSearch.trim().toLowerCase();
-    const okQ = !q || t.holder.toLowerCase().includes(q) || (t.cpf || '').toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || o.buyer.toLowerCase().includes(q);
+    const okQ = !q || String(t.holder||'').toLowerCase().includes(q) || (t.cpf || '').toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || String(o.buyer||'').toLowerCase().includes(q);
     const okF = doorFilter === 'Todos' || (doorFilter === 'Na festa' ? !!t.checkedInAt : !t.checkedInAt);
     return okQ && okF;
   };
@@ -310,29 +312,10 @@ function viewDoor(ctx, ev) {
   const checkIn = (t) => {
     const o=ev.orders.find(o=>o.tickets.some(x=>x.id===t.id)),err=doorEligibility(ev,o,t);if(err){toast(err);beepDoor(false);return false;}
     if (t.checkedInAt) { toast(`${t.holder} já compareceu às ${fmtDate(t.checkedInAt, true).slice(-5)}.`); beepDoor(false); return false; }
-    t.checkedInAt = new Date().toISOString();
-    t.checkedBy = state.user.name;doorHistory(ev,t,'Entrada',state.user.name);
-    persist();
+    try{commitLocal(state,persist,()=>{t.checkedInAt=new Date().toISOString();t.checkedBy=state.user.name;doorHistory(ev,t,'Entrada',state.user.name);});}catch(e){toast(e.message);beepDoor(false);return false;}
     beepDoor(true);
     toast(`✓ Presença confirmada e baixa realizada: ${t.holder} (${t.typeName})`);
     return true;
-  };
-  const findDoorHit = (raw) => {
-    const q = String(raw || '').trim();
-    if (!q) return null;
-    const sc = parseTicketScan(q);
-    if (sc.code) {
-      const hit = allTickets.find(x => String(x.t.code).toUpperCase() === sc.code);
-      return hit ? { ...hit, badSig: !!sc.sig && sc.sig !== ticketSig(ev, hit.t.code) } : null;
-    }
-    const digits = q.replace(/\D/g, '');
-    if (digits.length >= 11) {
-      const hit = tickets.find(x => (x.t.cpf || '').replace(/\D/g, '') === digits && !x.t.checkedInAt) || tickets.find(x => (x.t.cpf || '').replace(/\D/g, '') === digits);
-      if (hit) return { ...hit, badSig: false };
-    }
-    const ql = q.toLowerCase();
-    const byName = tickets.find(x => x.t.holder.toLowerCase() === ql && !x.t.checkedInAt) || tickets.find(x => x.t.holder.toLowerCase().includes(ql) && !x.t.checkedInAt) || tickets.find(x => x.t.holder.toLowerCase().includes(ql));
-    return byName ? { ...byName, badSig: false } : null;
   };
   const filterDefs = [
     ['Aguardando', `Fila • Aguardando (${waiting})`],
@@ -362,7 +345,7 @@ function viewDoor(ctx, ev) {
       const getPair = (v) => { const [oid, tid] = v.split('|'); const o = ev.orders.find(x => x.id === oid); return { o, t: o?.tickets.find(x => x.id === tid) }; };
       root.querySelectorAll('[data-ci]').forEach(b => b.addEventListener('click', () => {
         const { t } = getPair(b.dataset.ci); if (!t) return;
-        if(t.checkedInAt){confirmDialog(ctx.openModal,ctx.closeModal,'Desfazer entrada','Confirme a reversão de '+t.holder+'.',()=>{t.checkedInAt='';t.checkedBy='';doorHistory(ev,t,'Reversão',state.user.name);persist();rerender();},'Desfazer');return;}
+        if(t.checkedInAt){confirmDialog(ctx.openModal,ctx.closeModal,'Desfazer entrada','Confirme a reversão de '+t.holder+'.',()=>{try{commitLocal(state,persist,()=>{t.checkedInAt='';t.checkedBy='';doorHistory(ev,t,'Reversão',state.user.name);});rerender();}catch(e){toast(e.message);}},'Desfazer');return;}
         else checkIn(t);
         rerender();
       }));
@@ -390,16 +373,18 @@ function viewDoor(ctx, ev) {
             rerender();
             m.querySelector('#qrForm input')?.focus();
           };
-          const handle = (raw) => {
-            const hit = findDoorHit(raw);
+          const handle = (raw, selected=null) => {
+            const matches=selected?[selected]:doorSearchMatches(ev,raw);
+            if(matches.length>1){showMsg(false,'Mais de um ingresso encontrado. Selecione o titular e o código correto.');const box=m.querySelector('#scanResult');box.innerHTML+=matches.map((x,i)=>`<button type="button" class="btn btn-secondary" style="display:block;width:100%;margin-top:6px;text-align:left" data-door-match="${i}">${esc(x.t.holder)} · ${esc(x.t.code)} · ${esc(ticketState(x.o,x.t).label)}</button>`).join('');box.querySelectorAll('[data-door-match]').forEach(b=>b.onclick=()=>handle(raw,matches[+b.dataset.doorMatch]));return;}
+            const hit=matches[0];
             if (!hit) { beepDoor(false); showMsg(false, '✕ Ingresso não encontrado. Confira o código MTR, CPF ou nome.'); return; }
             const { t, o, badSig } = hit;
-            if (badSig) { beepDoor(false); showMsg(false, '✕ Selo criptográfico do QR inválido! Código adulterado.'); return; }
+            if (badSig) { beepDoor(false); showMsg(false, '✕ Código de verificação do QR não confere.'); return; }
             const st = ticketState(o, t);
             if (st.key === 'pending') { beepDoor(false); showMsg(false, `⏳ <strong>${esc(t.holder)}</strong>: pagamento ainda pendente (#${esc(o.code)}). Confirme o pagamento em Pedidos antes.`); return; }
             if (st.key === 'cancelled') { beepDoor(false); showMsg(false, `✕ <strong>${esc(t.holder)}</strong>: ingresso cancelado (${esc(o.status)}).`); return; }
             if (st.key === 'used') { beepDoor(false); showMsg(false, `✕ JÁ UTILIZADO: <strong>${esc(t.holder)}</strong> já entrou às ${fmtDate(t.checkedInAt, true).slice(-5)}${t.checkedBy ? ` (por ${esc(t.checkedBy)})` : ''}.`); return; }
-            const block=doorEligibility(ev,o,t);if(block){showMsg(false,esc(block));return;}if (doorAutoConfirm) { finalizeCheckIn(t, o); return; }
+            const block=doorEligibility(ev,o,t);if(block){showMsg(false,esc(block));return;}if (doorAutoConfirm && hit.byCode && !selected) { finalizeCheckIn(t, o); return; }
             const fin = orderFinance(o);
             m.querySelector('#scanResult').innerHTML = `
               <div class="card" style="background:var(--bg-elevated);border:2px solid ${fin.hasDebt ? 'var(--gold)' : '#10b981'};padding:14px;">
