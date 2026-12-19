@@ -89,3 +89,52 @@ export function integrityChecks(scope){
  add('agenda','Tarefas abertas sem prazo',scope.tasks.filter(t=>t.status!=='Concluída'&&!date(t.due)).length,'tarefas','Defina um prazo para acompanhamento.');
  return out;
 }
+
+/* Fases 35–37: triagem local, fila de decisões e automação assistida. */
+export function managementActor(state){
+ let as='';try{as=sessionStorage.getItem('metralha_view_as')||'';}catch{}
+ return JSON.stringify([state.user?.email||state.user?.id||'demo',as]);
+}
+const signature=a=>JSON.stringify([a.key,a.count,a.priority,a.due]);
+export function alertInbox(state,alerts,today=todayIso()){
+ const records=state.managementInbox?.[managementActor(state)]||{};
+ return alerts.map(a=>{const r=Object.hasOwn(records,a.key)?records[a.key]:null,match=r?.signature===signature(a);
+  return {...a,triage:match&&r.until>today?'Adiado':match&&r.read?'Lido':'Novo',until:match?r.until||'':''};});
+}
+export function triageAlert(state,key,action,today=todayIso()){
+ const a=currentAlerts(scopeFor(state),state.managementRules||{},today).find(x=>x.key===key);
+ if(!a||!['read','snooze','reset'].includes(action))return false;
+ const inbox=state.managementInbox||={},actor=managementActor(state),records={...(inbox[actor]||{})};
+ if(action==='reset')delete records[key];else records[key]={signature:signature(a),read:action==='read',until:action==='snooze'?addDays(today,1):''};
+ state.managementInbox={...inbox,[actor]:records};return true;
+}
+export function approvalQueue(state,scope=scopeFor(state),today=todayIso()){
+ const out=[];
+ const add=(route,tab,title,items,ref='',name='')=>{if(scope.allowed.has(route)&&items.length)out.push({route,tab,title,count:items.length,ref,name});};
+ if(scope.allowed.has('financeiro')){
+  const obs=arr(state.finObligations).filter(o=>!o.cancelled&&o.kind==='out'&&!o.approved&&number(o.amount)>sum(arr(o.payments),p=>p.amount));
+  add('financeiro','pagar','Contas aguardando aprovação',obs);
+  add('financeiro','reembolsos','Pedidos de reembolso',arr(state.reimbursements).filter(r=>r.status==='Pendente'));
+  add('financeiro','reembolsos','Reembolsos aprovados aguardando baixa',arr(state.reimbursements).filter(r=>r.status==='Aprovado'));
+  add('financeiro','conciliacao','Conciliações aguardando conferência',scope.reconciliations.filter(r=>r.status==='Pendente'));
+  add('financeiro','receber','Links de pagamento em análise',arr(state.paymentLinks).filter(l=>l.status==='Em análise'));
+ }
+ add('lojinha','pedidos','Pedidos pendentes da Lojinha',scope.orders.filter(o=>o.status==='Pendente'));
+ for(const e of scope.events.filter(e=>!e.cancelled))add('eventos','pedidos','Pedidos pendentes de evento',arr(e.orders).filter(o=>o.status==='Pendente'),e.id,e.name);
+ for(const t of scope.trips.filter(t=>!['Já rolou','Cancelada'].includes(tripStatus(t,today))))add('viagens','documentos','Inscrições com documentos em análise',arr(t.registrations).filter(r=>!['Cancelada','Lista de espera'].includes(r.status)&&docStatus(t,r)==='Em análise'),t.id,t.name);
+ return out;
+}
+export function automationPreview(state,priority='all',today=todayIso()){
+ const scope=scopeFor(state);if(!scope.allowed.has('gerencia')||!scope.allowed.has('agenda'))return [];
+ return alertInbox(state,currentAlerts(scope,state.managementRules||{},today),today).filter(a=>a.rule!=='task-late'&&a.triage!=='Adiado'&&(priority==='all'||a.priority===priority)&&!scope.tasks.some(t=>t.automationKey===a.key&&t.status!=='Concluída'));
+}
+export function runTaskAutomation(state,confirmed,priority='all',today=todayIso()){
+ if(!Array.isArray(confirmed)||!['all','Alta','Normal'].includes(priority))throw Error('Seleção inválida.');
+ const keys=new Set(confirmed),candidates=automationPreview(state,priority,today).filter(a=>keys.has(signature(a)));
+ if(!candidates.length)return null;
+ const tasks=candidates.map(a=>makeAlertTask(state,a,today)).filter(Boolean);
+ if(!tasks.length)return null;
+ const run={id:uid('run'),actor:managementActor(state),at:new Date().toISOString(),count:tasks.length,routes:[...new Set(candidates.map(a=>a.route))]};
+ state.managementRuns=[run,...arr(state.managementRuns)].slice(0,100);return run;
+}
+export const automationSelection=alerts=>alerts.map(signature);
