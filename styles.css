@@ -1510,3 +1510,31 @@ details.act-menu .act-menu-pop .btn {
     font-size: 16px;
   }
 }
+
+/* Fase 03 — financeiro responsivo */
+.fin-flex, .fin-bulk {display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.fin-flex>.input {width:auto;max-width:100%;min-width:0}
+.fin-bulk {margin-top:14px;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;font-size:12px}
+.fin-bulk label{display:flex;gap:8px;align-items:center}
+.fin-bulk input,.ledger-table input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+.fin-ob-list {margin-top:12px}
+.fin-ob-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px 0;border-top:1px solid var(--border-subtle);overflow-wrap:anywhere}
+.fin-ob-row[hidden], #obNoMatch[hidden], #obCount[hidden] {display:none!important}
+.fin-ob-row .text-dim,.fin-ob-row .text-muted{font-size:12px;margin-top:4px}
+.fin-ob-value{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
+.fin-ob-value strong{font-size:17px}
+.fin-ob-actions{grid-column:1/-1;justify-content:flex-end}
+@media(max-width:768px){
+  .ledger-table tbody tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .ledger-table tbody tr td{grid-area:auto!important;grid-column:1/-1!important;text-align:left!important}
+  .ledger-table tbody td:has([data-fsel]){grid-column:1/-1!important}
+  .ledger-table tbody td[data-label="Data"], .ledger-table tbody td[data-label="Valor"]{grid-column:auto!important}
+  .ledger-table tbody td[data-label="Descrição"]{grid-column:1/-1!important}
+  .ledger-table tbody td[data-label]::before{content:attr(data-label);display:block;font-size:10px;color:var(--text-dim);margin-bottom:2px}
+  .ledger-table tbody td:last-child .pill-btns{justify-content:flex-start;flex-wrap:wrap}
+  .fin-ob-row{grid-template-columns:minmax(0,1fr) auto}
+  .fin-ob-actions{justify-content:flex-start}
+  .fin-flex>.input{width:100%;font-size:16px}
+  .fin-ob-actions .btn,.fin-bulk .btn{min-height:44px}
+  .fin-bulk{align-items:flex-start}
+}
