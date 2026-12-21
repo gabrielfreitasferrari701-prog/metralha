@@ -145,7 +145,7 @@ function renderProductCard(p) {
           </div>
           ${pi.socio !== null ? `<div class="sf-price-socio tabular">${isMemberLogged && pi.reason === 'socio' ? 'Preço de associado aplicado ✓' : `Associado: ${fmtBRL(Math.min(pi.socio, pi.final))}`}</div>` : ''}
         </div>
-        <button class="sf-btn sf-btn-navy sf-btn-sm" style="width:100%;margin-top:8px;" data-open-prod="${p.id}" ${st === 0 ? 'disabled' : ''}>${st === 0 ? 'Esgotado' : 'Escolher opções'}</button>
+        <button type="button" class="sf-quick-add" data-quick-add="${p.id}" ${st === 0 ? 'disabled' : ''} aria-label="${st === 0 ? 'Esgotado' : 'Adicionar ' + esc(p.name) + ' ao carrinho'}" title="${st === 0 ? 'Esgotado' : 'Adicionar ao carrinho'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
     </article>
   `;
@@ -213,6 +213,23 @@ function openProductModal(prodId) {
       openCartDrawer();
     });
   });
+}
+/* Botão "+" do card: produto de opção única entra direto no carrinho; com tamanhos ou cores, abre a escolha. */
+function quickAdd(prodId) {
+  const p = state.products.find(x => x.id === prodId && x.published);
+  if (!p) { toast('Produto indisponível na loja.'); return; }
+  const opts = optionList(p);
+  if (opts.length !== 1 || (p.colors || []).length > 1) { openProductModal(prodId); return; }
+  if (state.storeConfig.isOnline === false) { toast('A lojinha está pausada no momento.'); return; }
+  const opt = opts[0], color = p.colors?.[0] || '';
+  const inCart = cart.filter(it => it.id === p.id).reduce((s, it) => s + it.qty, 0);
+  const s = stockOf(p, opt, color); const avail = s === Infinity ? Infinity : Math.max(0, s - inCart);
+  if (avail < 1) { toast('Sem estoque disponível.'); return; }
+  if (p.limitPerOrder && inCart + 1 > p.limitPerOrder) { toast(`Limite de ${p.limitPerOrder} por pedido.`); return; }
+  const pi = priceInfo(p, isMemberLogged);
+  const existing = cart.find(it => it.id === p.id && it.option === opt && it.color === color);
+  if (existing) existing.qty += 1; else cart.push({ id: p.id, name: p.name, img: variantOf(p, opt, color)?.photo || prodImg(p), option: opt, color, price: pi.final, qty: 1 });
+  saveCart(); updateHeaderUI(); toast(`${p.name} adicionado ao carrinho!`);
 }
 function saveCart() { try { localStorage.setItem('metralha_cart', JSON.stringify(cart)); } catch { toast('Sua sacola está disponível nesta página, mas não pôde ser salva neste navegador.'); } }
 
@@ -590,8 +607,9 @@ function render() {
             <select class="sf-select" id="sfAvailability" aria-label="Disponibilidade">${[['Todos','Todos os produtos'],['disponivel','Pronta entrega'],['encomenda','Sob encomenda'],['promo','Promoções']].map(([v,l])=>`<option value="${v}" ${availability===v?'selected':''}>${l}</option>`).join('')}</select>
             <select class="sf-select" id="sfSortCatalog" aria-label="Ordenação">${[['destaques','Destaques'],['menor','Menor preço'],['maior','Maior preço'],['nome','Nome A–Z']].map(([v,l])=>`<option value="${v}" ${catalogSort===v?'selected':''}>${l}</option>`).join('')}</select>
           </div>
+          ${!searchQuery && selectedCat === 'Todas' && priceRange === 'Todos' && availability === 'Todos' && pubProducts.length > 4 ? `<div class="sf-featured"><h3 class="sf-featured-title">Destaques</h3><div class="sf-prod-grid sf-featured-grid">${pubProducts.slice(0, 4).map(renderProductCard).join('')}</div></div>` : ''}
           <div class="sf-catalog-results"><span aria-live="polite">${filtered.length} produto(s)</span><button class="sf-btn sf-btn-outline sf-btn-sm" id="sfClearFilters">Limpar filtros</button></div>
-          <div class="sf-prod-grid">
+          <div class="sf-prod-grid" id="sfCatalogGrid">
             ${filtered.length?filtered.map(renderProductCard).join(''):'<div class="sf-no-results">Nenhum produto encontrado. Altere a busca ou limpe os filtros.</div>'}
           </div>
         </div>
@@ -656,12 +674,14 @@ function render() {
   main.querySelectorAll('[data-home-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.homeTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-go-cat]').forEach(el => el.addEventListener('click', () => { selectedCat = el.dataset.goCat; setTab('loja'); }));
   main.querySelectorAll('[data-open-prod]').forEach(el => el.addEventListener('click', () => openProductModal(el.dataset.openProd)));
+  main.querySelectorAll('[data-quick-add]').forEach(el => el.addEventListener('click', () => quickAdd(el.dataset.quickAdd)));
   main.querySelector('#sfCatalogSearch')?.addEventListener('input', e => {
     searchQuery=e.target.value;
     const list=filterCatalog(pubProducts,{query:searchQuery,category:selectedCat,range:priceRange,availability,sort:catalogSort,isSocio:isMemberLogged});
-    const grid=main.querySelector('.sf-prod-grid');
+    const grid=main.querySelector('#sfCatalogGrid');
     grid.innerHTML=list.length?list.map(renderProductCard).join(''):'<div class="sf-no-results">Nenhum produto encontrado. Altere a busca ou limpe os filtros.</div>';
     grid.querySelectorAll('[data-open-prod]').forEach(el=>el.addEventListener('click',()=>openProductModal(el.dataset.openProd)));
+    grid.querySelectorAll('[data-quick-add]').forEach(el=>el.addEventListener('click',()=>quickAdd(el.dataset.quickAdd)));
     main.querySelector('.sf-catalog-results span').textContent=list.length+' produto(s)';
     main.querySelector('.sf-heading h2').innerHTML=S('loja.title',{n:list.length});
   });

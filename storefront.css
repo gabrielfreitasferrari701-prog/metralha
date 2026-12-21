@@ -930,3 +930,12 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
  .sf-filter-bar .sf-select{width:100%!important}
  .sf-whatsapp-float{max-width:44px;white-space:nowrap;overflow:hidden;padding-inline:12px!important}
 }
+
+/* Vitrine: Destaques em 4 colunas e botão redondo "+" no card */
+.sf-featured { margin: 8px 0 28px; }
+.sf-featured-title { font-size: 18px; font-weight: 800; color: var(--navy); margin-bottom: 12px; }
+.sf-prod-body { position: relative; padding-bottom: 56px; }
+.sf-quick-add { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--navy); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 12px rgba(31,18,90,.25); transition: transform .15s ease, background .15s ease; }
+.sf-quick-add:hover { background: var(--red); }
+.sf-quick-add:active { transform: scale(.94); }
+.sf-quick-add:disabled { background: #a3a3a3; cursor: not-allowed; box-shadow: none; }
