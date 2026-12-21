@@ -399,7 +399,8 @@ function initDirectorGate() {
   const gate = document.getElementById('directorGate');
   if (!gate) return;
   const unlock = () => gate.classList.add('hidden');
-  if (authUser || sessionStorage.getItem('metralha_director_ok') === '1') { unlock(); return; }
+  /* Demonstração: o painel abre direto, sem tela de entrada. O login da nuvem continua no rodapé da barra lateral. */
+  sessionStorage.setItem('metralha_director_ok', '1'); unlock(); return;
   gate.classList.remove('hidden');
   document.getElementById('gateDemoBtn')?.addEventListener('click', () => {
     sessionStorage.setItem('metralha_director_ok', '1');
