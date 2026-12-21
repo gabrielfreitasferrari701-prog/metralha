@@ -164,12 +164,13 @@ export function resolvePdvCharge(state,id,action,now=Date.now(),meta={}){
   if(state.pdvCharges.some(c=>c.id!==id&&(c.requestId||c.id)===group&&c.status==='Aprovado'))throw Error('Outra tentativa já foi aprovada.');
   const reference=String(meta.reference||'').trim()||'DEMO-'+charge.id;
   if(!meta.bankTxId&&meta.requireReason&&!String(meta.manualReason||'').trim())throw Error('Informe o motivo da aprovação sem retorno bancário.');
+  if(meta.requireProof&&!String(meta.proof||'').startsWith('data:'))throw Error('Anexe o comprovante do Pix antes de confirmar.');
   const original=charge.cobradorId?{id:charge.cobradorId,name:charge.operator}:actorFrom(state,charge.operator);
   saleShift(state,{...charge.draft,shiftId:charge.shiftId||charge.draft.shiftId},original);
   ({next,sale}=executeSaleRaw(state,{...charge.draft,shiftId:charge.shiftId||charge.draft.shiftId||'',cobrador:original,paymentReference:reference,confirmedDemoPayment:true}));
-  sale.chargeId=id;sale.chargeCode=charge.code;sale.payerName=String(meta.payer||'').trim()||'Não identificado';sale.confirmedBy=actor.name;if(meta.bankTxId)sale.bankTxId=meta.bankTxId;
+  sale.chargeId=id;sale.chargeCode=charge.code;sale.payerName=String(meta.payer||'').trim()||'Não identificado';sale.confirmedBy=actor.name;if(meta.bankTxId)sale.bankTxId=meta.bankTxId;if(meta.proof)sale.proof=meta.proof;
  }else next=structuredClone(state);
- const updated=next.pdvCharges.find(c=>c.id===id);updated.status=action;updated.resolvedAt=at;updated.resolvedBy=actor.name;
+ const updated=next.pdvCharges.find(c=>c.id===id);updated.status=action;updated.resolvedAt=at;updated.resolvedBy=actor.name;if(meta.proof)updated.proof=meta.proof;if(meta.manualReason&&!meta.bankTxId)updated.manualReason=String(meta.manualReason).trim();
  (updated.history||=[]).push({status:action,at,actor:actor.name});
  if(sale){Object.assign(updated,{saleId:sale.id,saleCode:sale.code,payerName:sale.payerName,paymentReference:sale.paymentReference,received:sale.received,accountId:sale.receivingAccountId,accountName:sale.receivingAccountName,txIds:sale.details.map(d=>d.txId).filter(Boolean),confirmedBy:actor.name,confirmedAt:at});if(meta.bankTxId){updated.bankTxId=meta.bankTxId;updated.approvalSource='Banco';updated.history[updated.history.length-1].note='Retorno bancário '+meta.bankTxId;}else{updated.approvalSource='Manual';updated.manualReason=String(meta.manualReason||'').trim();if(updated.manualReason)updated.history[updated.history.length-1].note='Sem retorno bancário: '+updated.manualReason;}}
  return {next,charge:updated,sale};

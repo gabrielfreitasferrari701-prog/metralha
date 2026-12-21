@@ -737,3 +737,11 @@ body.theme-light .card, body.theme-light .kpi-card { box-shadow: 0 2px 8px rgba(
 @media (prefers-reduced-motion:reduce){.pdvc-watch-dot{animation:none}}
 @media(max-width:900px){.pdvc-desktop{display:none}.pdvc-mobile{display:grid}.pdvc-split{grid-template-columns:1fr}.pdvc-bank-row{grid-template-columns:1fr auto}.pdvc-bank-row>div:nth-child(3){text-align:right}.pdvc-bank-row>div:nth-child(4),.pdvc-bank-row>div:nth-child(5){grid-column:1/-1}.pdvc-hrow{grid-template-columns:1fr auto}.pdvc-hrow>.pdvc-htype{grid-column:1/-1}.pdvc-hrow>small{grid-column:1/-1}}
 @media(max-width:760px){.pdvc-filters .select,.pdvc-filters .input{max-width:none;flex:1 1 calc(50% - 4px);min-width:0}.pdvc-filters .pdvc-q{max-width:none;flex:1 1 100%;min-width:0}.pdvc-date{flex:1 1 calc(50% - 4px)}.pdvc-date .input{min-width:0;flex:1}.pdvc-filters [data-pf-clear]{flex:1 1 100%;min-height:40px}.pdvc-live{margin-left:0;flex-basis:100%}.pdvc-watch{right:12px;bottom:calc(80px + env(safe-area-inset-bottom));padding:8px 12px;font-size:12px}.pdvc-sim-btns .btn{flex:1 1 calc(50% - 6px);min-height:40px}.pdvc-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Caixa e maquininha enxuto: aviso de turno, chave Pix do aparelho e link no cabeçalho */
+.maq-hero .link-btn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;opacity:.9}
+.pdvc-warn{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:12.5px}
+.pdvc-warn-strip{border-color:rgba(245,158,11,.45)}
+.pdv-extra summary{list-style:revert}
+.pdv-pix-key .pdv-tools{display:flex;gap:8px;flex-wrap:wrap}
+.pdv-pix-key .pdv-tools .input{flex:1;min-width:200px}

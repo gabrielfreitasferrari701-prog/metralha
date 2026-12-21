@@ -61,10 +61,17 @@ export function buildPixBrCode({ pixKey, merchantName = 'ATLETICA METRALHA', mer
   return body + crc16Ccitt(body);
 }
 
+// Chave Pix de teste guardada só neste aparelho (fora do estado sincronizado e do código público).
+export const DEVICE_PIX_KEY='metralha_pix_teste_v1';
+export function devicePixKey(){try{return String(globalThis.localStorage?.getItem(DEVICE_PIX_KEY)||'').trim();}catch{return '';}}
+export function setDevicePixKey(raw){const key=normalizePixKey(raw);if(raw&&!validPixKey(key))throw Error('Chave Pix inválida. Use CPF, CNPJ, e-mail, celular com DDD ou chave aleatória.');try{if(key)localStorage.setItem(DEVICE_PIX_KEY,key);else localStorage.removeItem(DEVICE_PIX_KEY);}catch{throw Error('Este navegador não deixou salvar a chave.');}return key;}
+export function validPixKey(k){return /^\d{11}$/.test(k)||/^\d{14}$/.test(k)||/^\+55\d{10,11}$/.test(k)||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k)||/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k);}
 export function resolveReceivingPixAccount(state) {
+  const deviceKey=devicePixKey();
   const accs = (state?.accounts || []).filter(a => a.active !== false);
   const recvId = state?.storeConfig?.receivingAccountId;
   const primary = accs.find(a => a.id === recvId && a.pixKey) || accs.find(a => a.pixKey);
+  if(deviceKey){const base=primary||accs.find(a=>a.id===recvId)||accs[0];return {id:base?.id||'acc-1',name:base?.name||'Conta de recebimento',bank:'Chave de teste deste aparelho',pixKey:deviceKey,device:true};}
   if (primary) return { id: primary.id, name: primary.name, bank: primary.bank || '', pixKey: primary.pixKey };
   const fallbackKey = state?.cnpj || '31.736.574/0001-56';
   const baseAcc = accs.find(a => a.id === recvId) || accs[0];
@@ -78,7 +85,7 @@ export function pixCheckoutCardHtml(state, { amount = 0, txid = 'METRALHA', desc
     <div class="pix-pay-box" style="background:#f8fafc;color:#0f172a;border:1px solid #e2e8f0;border-radius:14px;padding:16px;text-align:center;margin:12px 0;">
       <div style="font-size:11.5px;font-weight:700;color:#c01a1a;letter-spacing:.05em;text-transform:uppercase;">⚡ Pagamento via Pix Oficial • A.A.A.P.H.K.</div>
       <div style="font-size:28px;font-weight:800;margin:4px 0;color:#0f172a;" class="tabular">${fmtBRL(amount)}</div>
-      <div style="font-size:12px;color:#475569;margin-bottom:10px;">Favorecido: <strong>Atlética Metralha (A.A.A.P.H.K.)</strong>${acc.bank ? ` • ${esc(acc.bank)}` : ''}</div>
+      <div style="font-size:12px;color:#475569;margin-bottom:10px;">${acc.device ? 'Recebedor: <strong>dono da chave de teste deste aparelho</strong> (o app do banco mostra o nome)' : `Favorecido: <strong>Atlética Metralha (A.A.A.P.H.K.)</strong>${acc.bank ? ` • ${esc(acc.bank)}` : ''}`}</div>
       <div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;border:1px solid #cbd5e1;box-shadow:0 2px 8px rgba(15,23,42,.06);">${renderQrSvg(brcode, 204)}</div>
       <div style="font-size:11.5px;color:#64748b;margin:8px 0 10px;">Abra o app do seu banco e escolha <strong>Ler QR Code Pix</strong> ou use o <strong>Pix Copia e Cola</strong> abaixo:</div>
       <div style="display:flex;gap:6px;margin-bottom:8px;">

@@ -422,5 +422,20 @@ try{
   const big=structuredClone(mm);for(let i=0;i<400;i++)big.pdvCharges.push({...structuredClone(big.pdvCharges[0]),id:'x'+i,code:'COB-X'+i,requestId:'x'+i,status:'Aguardando',expiresAt:new Date(now-1).toISOString()});
   const t0=Date.now();const many=reports.chargeRows(big,now);assert.equal(reports.chargeTotals(many).expired>=400,true);assert(Date.now()-t0<3000,'Central lenta com centenas de cobranças');
  });
+ test('Pix real: chave só no aparelho, BR Code válido e confirmação exige comprovante',()=>{
+  assert.throws(()=>sales.setDevicePixKey('abc'));sales.setDevicePixKey('123.456.789-09');
+  const acc=sales.resolveReceivingPixAccount({accounts:[{id:'acc-1',name:'Conta',pixKey:'31736574000156',active:true}],storeConfig:{receivingAccountId:'acc-1'}});
+  assert.equal(acc.pixKey,'12345678909');assert.equal(acc.device,true);
+  const code=sales.buildPixBrCode({pixKey:acc.pixKey,amount:0.1,txid:'COB-ABC'});
+  assert(code.includes('0014br.gov.bcb.pix011112345678909'));assert(code.includes('54040.10'));assert.equal(code.slice(-4),sales.crc16Ccitt(code.slice(0,-4)));
+  sales.setDevicePixKey('');assert.equal(sales.devicePixKey(),'');
+  const st=JSON.parse(JSON.stringify(state()));st.pdvShifts=[];st.pdvOperatorId='';
+  const cobr=pdv.pdvActor(st);pdv.openPdvShift(st,{point:'Bar',openingCash:0});
+  const {next,charge}=pdv.createPdvCharge(st,{requireShift:true,items:[],extra:0.1,customDesc:'Teste',expectedTotal:0.1,pay:'Pix',buyer:'QA'});
+  assert.throws(()=>pdv.resolvePdvCharge(next,charge.id,'Aprovado',Date.now(),{requireReason:true,manualReason:'ok',requireProof:true}),/comprovante/);
+  const ok=pdv.resolvePdvCharge(next,charge.id,'Aprovado',Date.now(),{requireReason:true,manualReason:'Pix conferido',requireProof:true,proof:'data:image/png;base64,AAA'});
+  assert.equal(ok.charge.proof,'data:image/png;base64,AAA');assert.equal(ok.charge.approvalSource,'Manual');assert.equal(ok.next.transactions.length,next.transactions.length+1);
+  const row=reports.chargeRows(ok.next).find(r=>r.charge.id===charge.id);assert.equal(row.divergent,false);assert(cobr.name);
+ });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}

@@ -35,7 +35,9 @@ export function chargeRows(state,now=Date.now(),bank=analyzeBank(state,now)){
  return (state.pdvCharges||[]).map(c=>{
   const status=pdvChargeStatus(c,now),recon=pdvReconciliationStatus(state,c),b=bank.charges.get(c.id)||{rows:[],issues:[]},sale=c.saleId&&sales.get(c.saleId);
   const fin=sale?pdvSaleFinance(state,sale):null;
-  const issues=[...b.issues.filter(i=>i.severity!=='info')];
+  // Sem fonte bancária ligada (ou com comprovante anexado), a falta de retorno do banco não é divergência.
+ const noBank=!(state.bankFeed||[]).length;
+ const issues=[...b.issues.filter(i=>i.severity!=='info'&&!(i.code==='sem_recebimento'&&(noBank||c.proof)))];
   if(recon==='Divergente')issues.push({code:'extrato',label:'Extrato divergente',severity:'danger'});
   if(fin&&fin.refunded>0&&!issues.some(i=>i.code.startsWith('estorno')))issues.push({code:'estorno_sistema',label:fin.status==='Estornado'?'Estornado':'Estorno parcial',severity:'warning'});
   const approved=status==='Aprovado';
