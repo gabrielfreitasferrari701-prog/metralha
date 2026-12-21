@@ -54,6 +54,27 @@ try{
   const {next,sale}=pdv.executePdvSale(s,draft);assert.equal(sale.change,20);assert.equal(next.accounts[1].balance,100);assert.equal(shop.stockOf(next.products[0],'M'),2);assert.equal(shop.pickupStatus(next.orders[0]),'Concluído');
   assert.equal(pdv.shiftSummary(next,'QA').cash,100);assert.equal(pdv.closePdvShift(next,'QA',100,0).cashDiff,0);assert.equal(pdv.shiftSummary(next,'QA').sales.length,0);
  });
+ test('Cobrança PDV: pendência persistível, confirmação única e conciliação simulada',()=>{
+  const s=state(),draft={items:[{kind:'shop',...line(1),unit:100}],pay:'Pix',expectedTotal:100,deliveredNow:true,buyer:'QA'};
+  const initial=structuredClone(s),now=Date.now(),{next,charge}=pdv.createPdvCharge(s,draft,now);
+  assert.deepEqual(s,initial);assert.equal(charge.status,'Aguardando');assert.equal(next.transactions.length,0);assert.equal(shop.stockOf(next.products[0],'M'),3);assert.equal(next.orders.length,0);
+  const reloaded=JSON.parse(JSON.stringify(next));const settled=pdv.resolvePdvCharge(reloaded,charge.id,'Aprovado',now+1000);
+  assert.equal(settled.charge.status,'Aprovado');assert.equal(settled.sale.chargeId,charge.id);assert.equal(settled.next.transactions.length,1);assert.equal(shop.stockOf(settled.next.products[0],'M'),2);assert.equal(settled.next.accounts[0].balance,200);assert.equal(settled.next.orders.length,1);
+  assert.throws(()=>pdv.resolvePdvCharge(settled.next,charge.id,'Aprovado',now+2000));assert.equal(settled.next.transactions.length,1);
+ });
+ test('Cobrança PDV: recusa, cancelamento, expiração, estoque e preço alterados',()=>{
+  const s=state(),draft={items:[{kind:'shop',...line(1),unit:100}],pay:'Pix',expectedTotal:100,buyer:'QA'},now=Date.now(),{next,charge}=pdv.createPdvCharge(s,draft,now);
+  for(const action of ['Recusado','Cancelado']){const result=pdv.resolvePdvCharge(next,charge.id,action,now+1000);assert.equal(result.charge.status,action);assert.equal(result.next.transactions.length,0);assert.equal(shop.stockOf(result.next.products[0],'M'),3);assert.throws(()=>pdv.resolvePdvCharge(result.next,charge.id,'Aprovado',now+2000));}
+  assert.equal(pdv.pdvChargeStatus(charge,now+21*60000),'Expirado');assert.throws(()=>pdv.resolvePdvCharge(next,charge.id,'Aprovado',now+21*60000));
+  next.products[0].price=120;assert.throws(()=>pdv.resolvePdvCharge(next,charge.id,'Aprovado',now+1000));assert.equal(next.pdvCharges[0].status,'Aguardando');assert.equal(next.transactions.length,0);
+  next.products[0].price=100;next.products[0].stockByOption.M=0;assert.throws(()=>pdv.resolvePdvCharge(next,charge.id,'Aprovado',now+1000));assert.equal(next.orders.length,0);
+ });
+ test('Cobrança PDV: cartão com taxa, terminal e parcelamento apenas após aprovação',()=>{
+  const s=state();s.pagbankTerminals=[{id:'t',active:true}];const draft={items:[{kind:'shop',...line(1),unit:100}],pay:'Crédito 1x',terminalId:'t',rate:5,expectedTotal:100,buyer:'QA'};
+  const {next,charge}=pdv.createPdvCharge(s,draft);assert.equal(charge.fee,5);assert.equal(charge.net,95);assert.equal(next.transactions.length,0);
+  const done=pdv.resolvePdvCharge(next,charge.id,'Aprovado');assert.equal(done.sale.received,95);assert.equal(done.next.accounts[0].balance,195);assert.equal(pdv.shiftSummary(done.next,'QA').card,100);
+  const parcel=pdv.createPdvCharge(s,{...draft,pay:'Pix parcelado',rate:0,instN:2});assert.equal(parcel.charge.amount,50);const paid=pdv.resolvePdvCharge(parcel.next,parcel.charge.id,'Aprovado');assert.equal(paid.sale.received,50);assert.equal(paid.next.orders[0].installments.length,2);
+ });
  test('Viagens: vagas, CPF duplicado, fila, parcelas, assentos, documentos e comissão',()=>{
   const t={id:'t',kind:'Intermed',packages:[{id:'p',price:100,capacity:2,includesBus:true}],registrations:[],requiredDocs:[{id:'d',required:true}],buses:[{id:'b',seats:2}],addons:[]};
   const reg=cpf=>trips.buildRegistration(t,{name:'QA',cpf,packageId:'p'});const a=reg('11111111111');t.registrations.push(a);assert.throws(()=>reg('11111111111'));const b=reg('22222222222');t.registrations.push(b);const w=reg('33333333333');t.registrations.push(w);assert.equal(w.status,'Lista de espera');assert.throws(()=>trips.addPayment(w,{amount:20}));assert.throws(()=>trips.addPayment(a,{amount:101}));trips.addPayment(a,{amount:30});trips.addPayment(a,{amount:70});assert.equal(a.status,'Confirmada');

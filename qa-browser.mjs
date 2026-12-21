@@ -1,7 +1,7 @@
 const out=document.querySelector('#result'),frame=document.querySelector('#app');
 const routeMap={
  dashboard:[''],gerencia:[''],agenda:['','tarefas','reunioes'],lojinha:['produtos','estoque','pedidos','comercial','encomendas','retirada','posvenda','pdv','cupons','formularios','pagina','config'],
- eventos:['lista','geral','ingressos','pedidos','porta','pdv','promoters','financeiro','operacao','config'],maquininha:['vendas','cobrar','turnos','config'],
+ eventos:['lista','geral','ingressos','pedidos','porta','pdv','promoters','financeiro','operacao','config'],maquininha:['vendas','cobrar','cobrancas','turnos'],
  viagens:['lista','geral','inscricoes','documentos','onibus','programacao','tarefas','checklist','quartos','financeiro','config'],
  membros:['lista','pedidos','planos','parceiros','carteirinha','operacao','cargos'],financeiro:['rotina','projecao','vencimentos','extrato','receber','pagar','conciliacao','reembolsos','planejamento','diretorias','prestacao','parcerias','relatorios','metas','custos','viabilidade','consolidado','contas','config'],
  esportes:['times','atletas','calendario','operacao','solicitacoes'],formularios:[''],institucional:['patrimonio','patrocinadores','diretorias','documentos','transicao','comunicados'],site:['aviso','inicio','paginas','atletica','rodape','politicas','versoes','midias','campanhas'],historico:[''],turmas:[''],perfil:['carteirinha','conta','aparencia','turma','documentos','plano']
@@ -130,5 +130,21 @@ document.querySelector('#run').onclick=async()=>{
  await scenario('Viagem nova: grava registro e navega',async()=>{
   reset('viagens','lista');const n=api.state.trips.length;await click('#tpNew');check(api.state.trips.length===n+1&&saved().trips.length===n+1,'Não criou viagem');
  });
+ const startPdv=async(pay='Pix')=>{reset('maquininha','cobrar');await pause(30);await click('[data-u-maq$="|1"]');if(pay!=='Pix'){await click('#uPdvForm input[name="pay"][value="'+pay+'"]');}return d.querySelector('#uPdvForm');};
+ await scenario('PDV Pix: gerar QR, voltar de outra aba, aprovar, conferir caixa e impedir repetição',async()=>{
+  const form=await startPdv(),n=api.state.transactions.length,stock=api.state.posMachineProducts[0].sold||0;
+  form.requestSubmit();await pause(30);const c=api.state.pdvCharges?.[0];check(c?.status==='Aguardando','Não criou cobrança');check(d.querySelector('.pdv-demo-qr svg'),'QR não abriu');check(api.state.transactions.length===n,'Creditou antes da aprovação');check(saved().pdvCharges[0].id===c.id,'Não persistiu cobrança');
+  api.closeModal();api.navigate('financeiro','extrato');api.navigate('maquininha','cobrancas');await click('[data-charge-open]');check(d.querySelector('.pdv-demo-qr svg'),'QR não foi recuperado');
+  await click('[data-charge-resolve="Aprovado"]');check(api.state.pdvCharges[0].status==='Aprovado','Aprovação não persistiu');check(api.state.transactions.length===n+1,'Não creditou exatamente uma vez');check(api.state.posMachineProducts[0].sold===stock+1,'Quantidade vendida errada');check(!d.querySelector('[data-charge-resolve]'),'Permitiu nova aprovação');
+  api.closeModal();api.navigate('maquininha','turnos');check(d.querySelector('[data-history-charge]'),'Venda sem vínculo à cobrança');await click('[data-history-charge]');check(d.querySelector('#chargeReceipt'),'Resumo indisponível');
+ });
+ for(const action of ['Recusado','Cancelado'])await scenario('PDV '+action+': sem venda nem crédito',async()=>{
+  const f=await startPdv(),n=api.state.transactions.length;f.requestSubmit();await pause(20);await click('[data-charge-resolve="'+action+'"]');check(api.state.pdvCharges[0].status===action,'Estado incorreto');check(api.state.transactions.length===n,'Crédito indevido');check(!d.querySelector('[data-charge-resolve]'),'Ação repetível');
+ });
+ await scenario('PDV: falha ao gerar e aprovar mantém carrinho e cobrança',async()=>{
+  let f=await startPdv(),n=api.state.transactions.length;w.qaFailSave=true;f.requestSubmit();await pause(20);check(!(api.state.pdvCharges||[]).length,'Cobrança fantasma');check(!d.querySelector('#uPdvSubmitBtn').disabled,'Carrinho perdido');w.qaFailSave=false;f.requestSubmit();await pause(20);check(api.state.pdvCharges[0].status==='Aguardando','Falhou ao repetir');w.qaFailSave=true;await click('[data-charge-resolve="Aprovado"]');check(api.state.pdvCharges[0].status==='Aguardando','Falsa aprovação');check(api.state.transactions.length===n,'Crédito fantasma');
+ });
+ await scenario('PDV cartão: selecionar terminal, gerar e confirmar',async()=>{let f=await startPdv('Débito');check(f.elements.terminalId.value,'Terminal ausente');let n=api.state.transactions.length;f.requestSubmit();await pause(20);check(api.state.pdvCharges[0].pay==='Débito','Forma errada');check(!d.querySelector('.pdv-demo-qr'),'Cartão exibiu QR');check(api.state.transactions.length===n,'Crédito prematuro');await click('[data-charge-resolve="Aprovado"]');check(api.state.transactions.length===n+1,'Sem crédito');});
+ await scenario('PDV: catálogo operacional editar produto sem configuração técnica',async()=>{reset('maquininha','cobrar');check(!d.querySelector('[data-subtab="config"]'),'Configuração técnica exposta');await click('#uPdvAddProd');await click('[data-edit-mp]');const f=d.querySelector('#uMpForm');f.elements.name.value='Produto QA';f.requestSubmit();check(api.state.posMachineProducts[0].name==='Produto QA','Produto não editado');});
  const report={screens,controls,disabled,actions,exports,formsOpened:forms.length,filesChecked:filesChecked.length,fileErrors,scenarios,unbound,nested,nestedUnbound,nestedErrors,formsInventoried:formInventory.size,formInventory:[...formInventory],stateChanges,unpersisted,skipped,noEffect,actionErrors,routeErrors};report.width=frame.contentWindow.innerWidth;out.textContent='CONCLUÍDO\n'+JSON.stringify(report,null,2);await fetch('/qa-result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});document.querySelector('#run').disabled=false;
 };
