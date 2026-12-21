@@ -3,3 +3,6 @@
 .env*
 node_modules
 .DS_Store
+
+qa-local.cjs
+qa-browser.mjs
