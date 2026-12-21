@@ -16,7 +16,7 @@ try{
  const imp=n=>import(pathToFileURL(join(dir,'js',n+'.js')).href);
  const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};};
  globalThis.localStorage=storage();globalThis.sessionStorage=storage();globalThis.location={origin:'https://example.test',search:'',hash:''};
- const shop=await imp('shop-core'),evc=await imp('events-core'),sales=await imp('sales-extras'),members=await imp('members-core'),trips=await imp('trips-core'),pdv=await imp('pdv-core'),sheet=await imp('sheet-core'),ui=await imp('ui'),site=await imp('site-revision');
+ const pb=await imp('pdv-import'),shop=await imp('shop-core'),evc=await imp('events-core'),sales=await imp('sales-extras'),members=await imp('members-core'),trips=await imp('trips-core'),pdv=await imp('pdv-core'),sheet=await imp('sheet-core'),ui=await imp('ui'),site=await imp('site-revision');
  const state=()=>({products:[{id:'p',name:'Teste',price:100,stockControl:true,options:['M'],stockByOption:{M:3},colors:[],socioDiscount:{type:'pct',value:20}}],orders:[],coupons:[],events:[],accounts:[{id:'acc-1',name:'Banco',balance:100},{id:'cash',name:'Caixa',type:'Caixa',balance:0}],transactions:[],storeConfig:{receivingAccountId:'acc-1'},user:{name:'QA'},members:[]});
  const line=qty=>({productId:'p',option:'M',qty});
  const event=()=>({id:'ev',name:'Teste',ticketTypes:[{id:'t',name:'Pista',lots:[{id:'l',name:'Lote',price:50,qty:3,sold:0,active:true}]}],combos:[{id:'cb',name:'Dupla',price:90,active:true,limit:1,sold:0,items:[{typeId:'t',qty:2}]}],orders:[],capacity:3,maxPerOrder:3});
@@ -89,6 +89,48 @@ try{
   const meta={reference:paid.charge.paymentReference,amount:12.34,accountId:'met'};
   for(const wrong of [{reference:paid2.charge.paymentReference},{amount:12.33},{accountId:'acc-1'}])assert.throws(()=>pdv.reconcilePdvCharge(paid2.next,a.charge.id,{...meta,...wrong}));
   const matched=pdv.reconcilePdvCharge(paid2.next,a.charge.id,meta);assert.equal(matched.charge.reconciledBy,'Conferente QA');assert.equal(matched.next.accounts[2].balance,1024.68);assert.equal(matched.next.transactions.length,2);assert.throws(()=>pdv.reconcilePdvCharge(matched.next,a.charge.id,meta));assert.throws(()=>pdv.retryPdvCharge(matched.next,b.charge.id));
+ });
+ test('PDV: cobrança em processamento ou análise expira e libera reserva; duas cobranças não excedem estoque',()=>{
+  const s=state(),now=Date.now(),draft={items:[{kind:'shop',...line(3),unit:100}],pay:'Pix',expectedTotal:300,buyer:'QA'};
+  const a=pdv.createPdvCharge(s,draft,now);assert.throws(()=>pdv.createPdvCharge(a.next,draft,now+1),/Estoque/);
+  const processing=pdv.resolvePdvCharge(a.next,a.charge.id,'Processando',now+1000);
+  assert.equal(pdv.pdvChargeStatus(processing.charge,now+1200001),'Expirado');assert.throws(()=>pdv.resolvePdvCharge(processing.next,a.charge.id,'Aprovado',now+1200001));
+  const retry=pdv.retryPdvCharge(processing.next,a.charge.id,now+1200001);assert.equal(retry.charge.attempt,2);assert.equal(retry.next.transactions.length,0);
+  const analise=pdv.resolvePdvCharge(retry.next,retry.charge.id,'Em análise',now+1200100);assert.equal(pdv.pdvChargeStatus(analise.charge,now+2400002),'Expirado');
+  assert.equal(shop.stockOf(analise.next.products[0],'M'),3);
+ });
+ test('PDV: turno obrigatório, ponto, homônimos, bloqueio de pendências, reforço, sangria, fechamento e revisão',()=>{
+  const s=state(),draft={requireShift:true,items:[],extra:10,customDesc:'QA',expectedTotal:10,pay:'Pix',buyer:'QA'};
+  s.members=[{id:'a',name:'Mesmo Nome',role:'Eventos'},{id:'b',name:'Mesmo Nome',role:'Tesouraria'}];s.pdvOperatorId='a';
+  assert.throws(()=>pdv.createPdvCharge(s,draft),/Abra um turno/);
+  const cashBefore=s.accounts[1].balance,shift=pdv.openPdvShift(s,{point:'Bar 01',openingCash:100});
+  assert.equal(s.accounts[1].balance,cashBefore);assert.throws(()=>pdv.openPdvShift(s,{point:'Bar 02',openingCash:0}));
+  pdv.movePdvCash(s,{kind:'Reforço',amount:20,note:'Troco'});pdv.movePdvCash(s,{kind:'Sangria',amount:40,note:'Cofre'});assert.throws(()=>pdv.movePdvCash(s,{kind:'Sangria',amount:81,note:'Cofre'}));
+  const a=pdv.createPdvCharge(s,draft);assert.equal(a.charge.shiftId,shift.id);assert.throws(()=>pdv.closePdvShift(a.next,pdv.pdvActor(a.next),80,0,'',0),/cobranças abertas/);
+  let paid=pdv.resolvePdvCharge(a.next,a.charge.id,'Aprovado').next;paid.pdvOperatorId='b';
+  assert.equal(pdv.shiftSummary(paid).sales.length,0);assert.throws(()=>pdv.openPdvShift(paid,{point:'Bar 01',openingCash:0}));pdv.openPdvShift(paid,{point:'Bar 02',openingCash:0});
+  paid.pdvOperatorId='a';assert.equal(pdv.shiftSummary(paid).pix,10);assert.equal(pdv.shiftSummary(paid).expectedCash,80);
+  assert.throws(()=>pdv.closePdvShift(paid,pdv.pdvActor(paid),79,0,'',10));const c=pdv.closePdvShift(paid,pdv.pdvActor(paid),79,0,'Diferença contagem',10);assert.equal(c.cashDiff,-1);assert.equal(c.pixDiff,0);assert.equal(pdv.activePdvShift(paid),null);assert.throws(()=>pdv.reviewPdvShift(paid,c.id,'Conferido'));
+  paid.pdvOperatorId='b';pdv.reviewPdvShift(paid,c.id,'Divergente','Recontar');pdv.reviewPdvShift(paid,c.id,'Conferido','Verificado');assert.equal(c.reviewStatus,'Conferido');assert.equal(paid.accounts[1].balance,cashBefore);assert.equal(paid.transactions.length,1);
+ });
+ test('PDV: pagamentos parciais evoluem pelo extrato, estornos refletem e conciliação divergente é sinalizada',()=>{
+  const s=state(),draft={items:[{kind:'shop',...line(1),unit:100}],pay:'Pix parcelado',expectedTotal:100,buyer:'QA',instN:2};
+  const a=pdv.createPdvCharge(s,draft),paid=pdv.resolvePdvCharge(a.next,a.charge.id,'Aprovado'),sale=paid.sale;
+  assert.equal(sale.status,'Parcial');assert.equal(pdv.pdvSaleFinance(paid.next,sale).pending,50);
+  const reconciled=pdv.reconcilePdvCharge(paid.next,a.charge.id,{reference:paid.charge.paymentReference,amount:50,accountId:'acc-1'});
+  assert.equal(pdv.pdvReconciliationStatus(reconciled.next,reconciled.charge),'Conciliado');
+  const tx=reconciled.next.transactions.find(t=>t.id===paid.charge.txIds[0]);tx.notes='Observação editável';assert.equal(pdv.pdvReconciliationStatus(reconciled.next,reconciled.charge),'Conciliado');tx.amount=49;assert.equal(pdv.pdvReconciliationStatus(reconciled.next,reconciled.charge),'Divergente');tx.amount=50;
+  const order=reconciled.next.orders[0],prefix='shop:'+order.id;
+  const tx2=sales.recordSalePayment(reconciled.next,{amount:50,origin:prefix+':p2'});order.installments[1].status='Pago';
+  assert.equal(pdv.pdvSaleFinance(reconciled.next,sale).status,'Aprovado');assert.equal(pdv.pdvSaleFinance(reconciled.next,sale).received,100);
+  order.status='Estornado';for(const t of [tx,tx2])members.postTx(reconciled.next,{accountId:t.accountId,amount:t.amount,kind:'out',origin:'shop-refund:'+order.id+':'+t.id});
+  const f=pdv.pdvSaleFinance(reconciled.next,sale);assert.equal(f.status,'Estornado');assert.equal(f.refunded,100);assert.equal(f.received,0);assert.equal(f.pending,0);
+ });
+ test('PagBank CSV: status explícito, datas válidas, centavos, IDs únicos e lançamento idempotente',()=>{
+  assert.equal(pb.parsePagBankCsv('ID;Data;Valor bruto;Taxa\n1;20/12/2026;100,00;5,00').rows.length,0);
+  const r=pb.parsePagBankCsv('ID;Data;Valor bruto;Taxa;Líquido;Status;Descrição\n1;20/12/2026;100,00;5,00;95,00;Pago;"Item; teste"\n2;31/02/2026;100,00;5,00;95,00;Pago;Inválida\n3;20/12/2026;100,00;5,00;97,00;Pago;Diverge\n4;20/12/2026;100,00;;;Pendente;Aguardando\n5;20/12/2026;100,00;5,00;95,00;Pago;Duplicado\n5;20/12/2026;100,00;5,00;95,00;Pago;Duplicado');
+  assert.equal(r.rows.length,2);assert.equal(r.issues.length,3);assert.equal(r.rows[0].description,'Item; teste');assert.equal(r.rows[1].status,'WAITING');
+  const s=state();s.events=[event()];s.pagbankImported=r.rows;assert.throws(()=>pb.postPagBankDemoRow(s,r.rows[1]));const posted=pb.postPagBankDemoRow(s,{...r.rows[0],event_id:'ev'});assert.equal(s.transactions.length,0);assert.equal(posted.next.accounts[0].balance,195);assert.equal(posted.next.events[0].transactions.length,1);assert.throws(()=>pb.postPagBankDemoRow(posted.next,r.rows[0]));assert.equal(posted.next.transactions.length,1);
  });
  test('Viagens: vagas, CPF duplicado, fila, parcelas, assentos, documentos e comissão',()=>{
   const t={id:'t',kind:'Intermed',packages:[{id:'p',price:100,capacity:2,includesBus:true}],registrations:[],requiredDocs:[{id:'d',required:true}],buses:[{id:'b',seats:2}],addons:[]};
