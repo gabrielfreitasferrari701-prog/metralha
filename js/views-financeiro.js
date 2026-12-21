@@ -849,3 +849,5 @@ function viewGoals(ctx){
  root.querySelector('#goalsLedger').onclick=()=>{f=cleanFilter();f.period='custom';f.from=month+'-01';const [y,m]=month.split('-').map(Number);f.to=month+'-'+String(new Date(y,m,0).getDate());chosenTx.clear();navigate('financeiro','extrato');};
  }};
 }
+// Abre o extrato já filtrado por um texto (usado pela central de cobranças do PDV).
+export function focusExtrato(q){f={...cleanFilter(),period:'all',q:String(q||'')};}
