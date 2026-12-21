@@ -339,9 +339,9 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
     });
     row.querySelector('[data-se-ireject]')?.addEventListener('click', () => {
       if(ev.cancelled||!['Pendente','Aprovado'].includes(o.status)||inst.status==='Pago')return;
-      if (inst.proofId) updatePaymentProofStatus(inst.proofId, 'Recusado');
       inst.status = 'Pendente';
-      persist();
+      if(persist()===false)return;
+      if (inst.proofId) updatePaymentProofStatus(inst.proofId, 'Recusado');
       toast(`Comprovante da parcela ${inst.n} recusado. Ela voltou para Pendente.`);
       reopen();
     });

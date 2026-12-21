@@ -92,9 +92,9 @@ export function renderSite(ctx) {
       const $ = (s) => root.querySelector(s);
       bindSiteManageTabs(root,ctx);
       $('#msDraft')?.addEventListener('click',()=>{if(!live.siteDraft)live.siteDraft={base:siteSnapshot(live),snapshot:siteSnapshot(live),updatedAt:new Date().toISOString()};if(commit()===false)return toast('Não foi possível guardar o rascunho.');draftMode=true;msRef=null;ctx.rerender();});
-      $('#msExitDraft')?.addEventListener('click',()=>{persist();draftMode=false;msRef=null;ctx.rerender();});
+      $('#msExitDraft')?.addEventListener('click',()=>{if(persist()===false)return;draftMode=false;msRef=null;ctx.rerender();});
       $('#msCheckpoint')?.addEventListener('click',()=>{saveVersion(live,'Versão manual');if(commit()!==false)toast('Versão guardada.');});
-      $('#msPublish')?.addEventListener('click',()=>{persist();if(!siteEqual(siteSnapshot(live),live.siteDraft.base))return toast('O conteúdo publicado mudou desde a criação do rascunho. Guarde uma versão e revise o rascunho antes de publicar.', 'error');confirmDialog(ctx.openModal,ctx.closeModal,'Publicar rascunho?','O conteúdo editorial atual será guardado como versão anterior. Produtos, membros, pedidos e financeiro não serão alterados.',()=>{const before=siteSnapshot(live),draft=live.siteDraft,versions=[...(live.siteVersions||[])];saveVersion(live,'Antes da publicação');applySiteSnapshot(live,draft.snapshot);delete live.siteDraft;if(commit()===false){applySiteSnapshot(live,before);live.siteDraft=draft;live.siteVersions=versions;return toast('Publicação não salva.');}draftMode=false;msRef=null;toast('Rascunho publicado neste ambiente.');ctx.rerender();},'Publicar');});
+      $('#msPublish')?.addEventListener('click',()=>{if(persist()===false)return;if(!siteEqual(siteSnapshot(live),live.siteDraft.base))return toast('O conteúdo publicado mudou desde a criação do rascunho. Guarde uma versão e revise o rascunho antes de publicar.', 'error');confirmDialog(ctx.openModal,ctx.closeModal,'Publicar rascunho?','O conteúdo editorial atual será guardado como versão anterior. Produtos, membros, pedidos e financeiro não serão alterados.',()=>{const before=siteSnapshot(live),draft=live.siteDraft,versions=[...(live.siteVersions||[])];saveVersion(live,'Antes da publicação');applySiteSnapshot(live,draft.snapshot);delete live.siteDraft;if(commit()===false){applySiteSnapshot(live,before);live.siteDraft=draft;live.siteVersions=versions;return toast('Publicação não salva.');}draftMode=false;msRef=null;toast('Rascunho publicado neste ambiente.');ctx.rerender();},'Publicar');});
 
       const frame = $('#msFrame'), stage = $('#msStage'), fields = $('#msFields');
       const post = (m) => { try { frame.contentWindow.postMessage(m, location.origin); } catch {} };
@@ -105,7 +105,7 @@ export function renderSite(ctx) {
       bindQuick(quick, {
         state, toast, ref: () => (msRef ? parseRef(msRef) : null),
         setRef: (k) => { if (k) openRef(k, false); else { msRef = null; drawQuick(); } },
-        save: (commit, redraw) => { post({ type: 'sc-set', ...slices() }); if (commit) { clearTimeout(qt); persist(); } if (redraw) drawQuick(); if (commit) { refreshTabs(); if (msMode === 'build') drawBuild(); } }
+        save: (commit, redraw) => { post({ type: 'sc-set', ...slices() }); if (commit) { clearTimeout(qt); if(persist()===false)return; } if (redraw) drawQuick(); if (commit) { refreshTabs(); if (msMode === 'build') drawBuild(); } }
       });
       const build = $('#msBuild'), textBox = $('#msText');
       const drawBuild = () => { build.innerHTML = buildHtml(state); };
@@ -121,7 +121,7 @@ export function renderSite(ctx) {
         else { const g = SITE_GROUPS.find(x => x.id === msGid); if (g && g.id !== 'aviso') sync(g.fields[0].k, false); }
       };
       root.querySelectorAll('[data-ms-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.msMode)));
-      const changed = (goto) => { persist(); post({ type: 'sc-set', ...slices() }); drawBuild(); if (goto) setTimeout(() => post({ type: 'sc-goto', tab: msBp }), 60); };
+      const changed = (goto) => { if(persist()===false)return; post({ type: 'sc-set', ...slices() }); drawBuild(); if (goto) setTimeout(() => post({ type: 'sc-goto', tab: msBp }), 60); };
       build.addEventListener('click', (e) => {
         const add = e.target.closest('[data-bd-add]');
         if (add) {
@@ -238,7 +238,7 @@ export function renderSite(ctx) {
         if (k === 'brand.tab') $('#msTabTitle').textContent = sc(state, 'brand.tab');
       };
       const replaceField = (k) => { const old = fields.querySelector(`[data-fk="${k}"]`); if (!old) return; const tmp = document.createElement('div'); tmp.innerHTML = fieldHtml(state, SITE_FIELD[k]); old.replaceWith(tmp.firstElementChild); refreshTabs(); };
-      const save = (k, val) => { apply(k, val); persist(); toast(draftMode?'Salvo no rascunho.':'Salvo no site.'); replaceField(k); liveSet(k); };
+      const save = (k, val) => { apply(k, val); if(persist()===false)return; toast(draftMode?'Salvo no rascunho.':'Salvo no site.'); replaceField(k); liveSet(k); };
 
       fields.addEventListener('input', (e) => { const el = e.target.closest('[data-sk]'); if (!el || el.type === 'checkbox') return; apply(el.dataset.sk, el.value); liveSet(el.dataset.sk); });
       fields.addEventListener('change', async (e) => {
@@ -246,18 +246,18 @@ export function renderSite(ctx) {
         const el = e.target.closest('[data-sk]');
         if (el) return save(el.dataset.sk, el.type === 'checkbox' ? el.checked : el.value);
         const fi = e.target.closest('[data-sk-file]');
-        if (fi && fi.files[0]) { const k = fi.dataset.skFile; apply(k, await compressImage(fi.files[0], k === 'brand.logo' ? 900 : 1600, 0.82)); persist(); toast(draftMode?'Imagem salva no rascunho.':'Imagem salva no site.'); replaceField(k); sync(k); }
+        if (fi && fi.files[0]) { const k = fi.dataset.skFile; apply(k, await compressImage(fi.files[0], k === 'brand.logo' ? 900 : 1600, 0.82)); if(persist()===false)return; toast(draftMode?'Imagem salva no rascunho.':'Imagem salva no site.'); replaceField(k); sync(k); }
       });
       fields.addEventListener('focusin', (e) => { const el = e.target.closest('[data-sk]'); if (el && el.type !== 'checkbox') sync(el.dataset.sk); });
       fields.addEventListener('click', (e) => {
         const see = e.target.closest('[data-sk-see]'); if (see) { setView('prev'); sync(see.dataset.skSee); return; }
-        const rs = e.target.closest('[data-sk-reset]'); if (rs) { const f = SITE_FIELD[rs.dataset.skReset]; apply(f.k, f.type === 'toggle' ? f.def : ''); persist(); toast('Voltou ao original.'); replaceField(f.k); sync(f.k); }
+        const rs = e.target.closest('[data-sk-reset]'); if (rs) { const f = SITE_FIELD[rs.dataset.skReset]; apply(f.k, f.type === 'toggle' ? f.def : ''); if(persist()===false)return; toast('Voltou ao original.'); replaceField(f.k); sync(f.k); }
       });
       $('#msResetAll').addEventListener('click', (e) => {
         const b = e.currentTarget;
         if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Clique de novo para confirmar'; return; }
         const g = SITE_GROUPS.find(x => x.id === msGid); g.fields.forEach(f => { if (state.siteContent) delete state.siteContent[f.k]; });
-        persist(); toast('Aba restaurada.'); showGroup(msGid);
+        if(persist()===false)return; toast('Aba restaurada.'); showGroup(msGid);
       });
     }
   };

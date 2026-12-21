@@ -87,7 +87,7 @@ function renderTeams(ctx) {
         confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar time', `Apagar "${t.name}"? Os atletas continuam cadastrados nos outros times.`, () => {
           state.sports = state.sports.filter(x => x.id !== t.id);
           (state.athletes || []).forEach(a => { a.teamIds = a.teamIds.filter(id => id !== t.id); });
-          persist(); toast('Time apagado.'); rerender();
+          if(persist()===false)return; toast('Time apagado.'); rerender();
         }, 'Apagar');
       }));
     }
@@ -131,7 +131,7 @@ function openTeamModal(ctx, team = null) {
       const data = { name: fd.get('name').trim(), modality, icon: fd.get('icon') || '🏅', kind: fd.get('kind'), coach: fd.get('coach').trim(), location: fd.get('location'), schedule: draft.schedule.filter(s => s.start), description: fd.get('description'), directors: fd.get('directors').split('\n').map(x => x.trim()).filter(Boolean), image: draft.image, published: !!fd.get('published'), publicSignup: !!fd.get('publicSignup'), requireAttestation: !!fd.get('requireAttestation') };
       if (team) Object.assign(team, data);
       else state.sports.push({ id: uid('sp'), slug: '', instagram: 'atleticametralha', trainings: [], ...data });
-      persist(); closeModal(); toast(team ? 'Time atualizado!' : 'Time criado!'); rerender();
+      if(persist()===false)return; closeModal(); toast(team ? 'Time atualizado!' : 'Time criado!'); rerender();
     });
   }, true);
 }
@@ -170,22 +170,22 @@ function renderTeam(ctx, team) {
       root.querySelector('#backTeams').addEventListener('click', () => { activeTeamId = null; rerender(); });
       root.querySelector('#editTeam').addEventListener('click', () => openTeamModal(ctx, team));
       root.querySelectorAll('[data-ttab]').forEach(b => b.addEventListener('click', () => { teamTab = b.dataset.ttab; rerender(); }));
-      if (teamTab === 'fotos') { team.photos = team.photos || []; bindPhotoManager(root, team.photos, () => { persist(); toast('Fotos do time atualizadas.'); rerender(); }, { toast, onCover: (u) => { team.image = u; } }); }
+      if (teamTab === 'fotos') { team.photos = team.photos || []; bindPhotoManager(root, team.photos, () => { if(persist()===false)return; toast('Fotos do time atualizadas.'); rerender(); }, { toast, onCover: (u) => { team.image = u; } }); }
       root.querySelector('#addNew')?.addEventListener('click', () => openAthleteModal(ctx, null, team));
       root.querySelector('#addExisting')?.addEventListener('click', () => {
         const others = (state.athletes || []).filter(a => !a.teamIds.includes(team.id));
         openModal('Adicionar atleta existente', others.length ? `<input class="input" id="athSearch" placeholder="Buscar pelo nome" style="margin-bottom:10px;"/><div class="stack-16" id="athList" style="max-height:340px;overflow:auto;">${others.map(a => `<label class="product-item" data-name="${esc(a.name.toLowerCase())}" style="cursor:pointer;"><input type="checkbox" value="${a.id}"/> <span><strong>${esc(a.name)}</strong> <span class="text-dim" style="font-size:12px;">${a.teamIds.map(id => state.sports.find(s => s.id === id)?.name).filter(Boolean).join(', ')}</span></span></label>`).join('')}</div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary" id="addSel">Adicionar</button></div>` : '<p class="text-muted">Todos os atletas cadastrados já estão neste time.</p>', (m) => {
           m.querySelector('#athSearch')?.addEventListener('input', (e) => m.querySelectorAll('#athList [data-name]').forEach(l => { l.style.display = l.dataset.name.includes(e.target.value.toLowerCase()) ? '' : 'none'; }));
-          m.querySelector('#addSel')?.addEventListener('click', () => { const ids = [...m.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value); ids.forEach(id => state.athletes.find(a => a.id === id).teamIds.push(team.id)); persist(); closeModal(); toast(`${ids.length} atleta(s) adicionados.`); rerender(); });
+          m.querySelector('#addSel')?.addEventListener('click', () => { const ids = [...m.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value); ids.forEach(id => state.athletes.find(a => a.id === id).teamIds.push(team.id)); if(persist()===false)return; closeModal(); toast(`${ids.length} atleta(s) adicionados.`); rerender(); });
         });
       });
       root.querySelectorAll('[data-edit-ath]').forEach(b => b.addEventListener('click', () => openAthleteModal(ctx, state.athletes.find(a => a.id === b.dataset.editAth), team)));
-      root.querySelectorAll('[data-rm-ath]').forEach(b => b.addEventListener('click', () => { const a = state.athletes.find(x => x.id === b.dataset.rmAth); a.teamIds = a.teamIds.filter(id => id !== team.id); persist(); toast(`${a.name} saiu de ${team.name}.`); rerender(); }));
+      root.querySelectorAll('[data-rm-ath]').forEach(b => b.addEventListener('click', () => { const a = state.athletes.find(x => x.id === b.dataset.rmAth); a.teamIds = a.teamIds.filter(id => id !== team.id); if(persist()===false)return; toast(`${a.name} saiu de ${team.name}.`); rerender(); }));
       root.querySelectorAll('[data-roll-slot]').forEach(b => b.addEventListener('click', () => { const [date, start, end] = b.dataset.rollSlot.split('|'); const t = { id: uid('tr'), date, start, end, location: team.location || '', notes: '', kind: 'Fixo', presentIds: [] }; openRollCall(ctx, team, t, true); }));
       root.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => openRollCall(ctx, team, team.trainings.find(t => t.id === b.dataset.roll), false)));
-      root.querySelectorAll('[data-del-tr]').forEach(b => b.addEventListener('click', () => { team.trainings = team.trainings.filter(t => t.id !== b.dataset.delTr); persist(); toast('Treino removido.'); rerender(); }));
+      root.querySelectorAll('[data-del-tr]').forEach(b => b.addEventListener('click', () => { team.trainings = team.trainings.filter(t => t.id !== b.dataset.delTr); if(persist()===false)return; toast('Treino removido.'); rerender(); }));
       root.querySelector('#newAvulso')?.addEventListener('click', () => openModal('Novo treino avulso', `<form id="avForm"><div class="grid-3"><div class="form-group"><label class="form-label">Data</label><input class="input" type="date" name="date" required value="${todayIso()}"/></div><div class="form-group"><label class="form-label">Início</label><input class="input" type="time" name="start" required value="19:00"/></div><div class="form-group"><label class="form-label">Fim</label><input class="input" type="time" name="end" value="21:00"/></div></div><div class="form-group"><label class="form-label">Local</label><input class="input" name="location" value="${esc(team.location || '')}"/></div><div class="form-group"><label class="form-label">Observação</label><input class="input" name="notes" placeholder="Ex.: Amistoso, coletivo, preparação Intermed"/></div>${toggleRow('agenda', 'Colocar na agenda da atlética', '', true)}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Criar</button></div></form>`, (m) => {
-        m.querySelector('#avForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const t = { id: uid('tr'), date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), location: fd.get('location'), notes: fd.get('notes'), kind: 'Avulso', presentIds: [], attendanceRecorded:false }; team.trainings.push(t); if (fd.get('agenda')) (state.agenda = state.agenda || []).push({ id: uid('ag'), date: t.date, time: t.start, endTime: t.end, title: `Treino ${team.name}${t.notes ? ' — ' + t.notes : ''}`, category: 'Esportes', location: t.location, visibility: 'Toda a turma' }); persist(); closeModal(); toast('Treino criado!'); rerender(); });
+        m.querySelector('#avForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const t = { id: uid('tr'), date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), location: fd.get('location'), notes: fd.get('notes'), kind: 'Avulso', presentIds: [], attendanceRecorded:false }; team.trainings.push(t); if (fd.get('agenda')) (state.agenda = state.agenda || []).push({ id: uid('ag'), date: t.date, time: t.start, endTime: t.end, title: `Treino ${team.name}${t.notes ? ' — ' + t.notes : ''}`, category: 'Esportes', location: t.location, visibility: 'Toda a turma' }); if(persist()===false)return; closeModal(); toast('Treino criado!'); rerender(); });
       }));
       root.querySelector('#repFrom')?.addEventListener('change', (e) => { reportFrom = e.target.value; rerender(); });
       root.querySelector('#repTo')?.addEventListener('change', (e) => { reportTo = e.target.value; rerender(); });
@@ -215,7 +215,7 @@ function openRollCall(ctx, team, training, isNew) {
       training.notes = m.querySelector('#rcNotes').value;
       training.cancelled = !!m.querySelector('input[name=cancelled]').checked;
       if (isNew) team.trainings.push(training);
-      persist(); closeModal(); toast('Chamada salva!'); rerender();
+      if(persist()===false)return; closeModal(); toast('Chamada salva!'); rerender();
     });
   });
 }
@@ -229,13 +229,13 @@ function openAthleteModal(ctx, athlete, team) {
   <div class="form-group"><label class="form-label">Atestado médico</label><input type="file" class="input" id="athAtt" accept="image/*,application/pdf"/>${attestation ? '<div class="text-dim" style="font-size:12px;margin-top:4px;">Já existe um atestado anexado.</div>' : ''}</div>
   <div class="modal-footer">${athlete ? '<button type="button" class="btn btn-danger" id="athDel" style="margin-right:auto;">Excluir atleta</button>' : ''}<button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (m) => {
     m.querySelector('#athAtt').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 3 * 1048576) { toast('Arquivo acima de 3 MB.'); return; } attestation = await compressImage(f, 1400); });
-    m.querySelector('#athDel')?.addEventListener('click', () => { state.athletes = state.athletes.filter(a => a.id !== athlete.id); persist(); closeModal(); toast('Atleta excluído.'); rerender(); });
+    m.querySelector('#athDel')?.addEventListener('click', () => { state.athletes = state.athletes.filter(a => a.id !== athlete.id); if(persist()===false)return; closeModal(); toast('Atleta excluído.'); rerender(); });
     m.querySelector('#athForm').addEventListener('submit', (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       const data = { name: fd.get('name').trim(), turma: fd.get('turma'), phone: fd.get('phone'), email: fd.get('email'), teamIds: fd.getAll('teams'), attestation, naipe: fd.getAll('teams').includes('sp-bateria') ? (fd.get('naipe') || '') : '' };
       if (!data.name || state.athletes.some(a=>a!==athlete && data.email && String(a.email||'').trim().toLowerCase()===String(data.email).trim().toLowerCase())) return toast('Nome inválido ou e-mail já cadastrado.','error');
       if (athlete) Object.assign(athlete, data); else (state.athletes = state.athletes || []).push({ id: uid('at'), joinedAt: todayIso(), ...data });
-      persist(); closeModal(); toast('Atleta salvo!'); rerender();
+      if(persist()===false)return; closeModal(); toast('Atleta salvo!'); rerender();
     });
   });
 }
@@ -292,12 +292,12 @@ function renderRequests(ctx) {
         if (!a) { a = { id: uid('at'), name, turma: r.turma || '', phone: r.phone || '', email: r.email || '', teamIds: [], attestation: r.attestation || '', joinedAt: todayIso() }; state.athletes.push(a); }
         if (!a.teamIds.includes(r.sportId)) a.teamIds.push(r.sportId);
         if (r.attestation && !a.attestation) a.attestation = r.attestation;
-        r.status = 'Aprovado'; persist(); toast(`${name} entrou no time!`); rerender();
+        r.status = 'Aprovado'; if(persist()===false)return; toast(`${name} entrou no time!`); rerender();
       }));
       root.querySelectorAll('[data-deny]').forEach(b => b.addEventListener('click', () => {
         const r = reqs.find(x => x.id === b.dataset.deny);
         openModal('Recusar inscrição', `<div class="form-group"><label class="form-label">Motivo (opcional, fica no histórico)</label><input class="input" id="denyReason" placeholder="Ex.: atestado ilegível, time completo"/></div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger" id="denyOk">Recusar</button></div>`, (m) => {
-          m.querySelector('#denyOk').addEventListener('click', () => { r.status = 'Recusado'; r.reason = m.querySelector('#denyReason').value; persist(); closeModal(); toast('Inscrição recusada.'); rerender(); });
+          m.querySelector('#denyOk').addEventListener('click', () => { r.status = 'Recusado'; r.reason = m.querySelector('#denyReason').value; if(persist()===false)return; closeModal(); toast('Inscrição recusada.'); rerender(); });
         });
       }));
     }

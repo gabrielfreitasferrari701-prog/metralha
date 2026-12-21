@@ -313,7 +313,7 @@ function viewPbVendas(ctx, allRows) {
         for (const item of parsed) {
           if (!seen.has(item.external_id)) { list.unshift(item); seen.add(item.external_id); added++; }
         }
-        persist();
+        if(persist()===false)return;
         toast(`${added} venda(s) da Moderninha PagBank importada(s)! Revise e clique em Lançar no Extrato.`);
         rerender();
       });
@@ -353,18 +353,18 @@ function viewPbVendas(ctx, allRows) {
         if (loc) loc.event_id = sel.value;
         const cl = pbCloudRows.find(x => x.external_id === key);
         if (cl) cl.event_id = sel.value;
-        persist();
+        if(persist()===false)return;
       }));
 
       root.querySelectorAll('[data-pb-post]').forEach(b => b.addEventListener('click', async () => {
         const r = allRows.find(x => x.external_id === b.dataset.pbPost);
-        if (await postRow(r)) { persist(); toast(`Líquido ${fmtBRL(r.net_amount)} lançado no Extrato!`); rerender(); }
+        if (await postRow(r)) { if(persist()===false)return; toast(`Líquido ${fmtBRL(r.net_amount)} lançado no Extrato!`); rerender(); }
       }));
 
       root.querySelector('#pbApproveAll')?.addEventListener('click', async () => {
         let n = 0;
         for (const r of pendRows) { if (await postRow(r)) n++; }
-        persist(); toast(`${n} venda(s) PagBank lançada(s) no Extrato!`); rerender();
+        if(persist()===false)return; toast(`${n} venda(s) PagBank lançada(s) no Extrato!`); rerender();
       });
     }
   };
@@ -398,7 +398,7 @@ function viewPbConfig(ctx) {
         const data = { name: String(fd.get('name')).trim(), price: round2(fd.get('price')), category: String(fd.get('category') || 'Bar / Bebidas'), active: fd.has('active') };
         if (p) Object.assign(p, data);
         else maqProds.unshift({ id: uid('mp'), sold: 0, ...data });
-        persist(); closeModal(); toast('Produto salvo!'); rerender();
+        if(persist()===false)return; closeModal(); toast('Produto salvo!'); rerender();
       });
     });
   };
@@ -416,7 +416,7 @@ function viewPbConfig(ctx) {
         e.preventDefault(); const fd = new FormData(e.target);
         const data = { name: String(fd.get('name')).trim(), model: String(fd.get('model')), serial: String(fd.get('serial') || '').trim(), active: true };
         if (t) Object.assign(t, data); else terms.push({ id: uid('tm'), ...data });
-        persist(); closeModal(); toast('Moderninha salva!'); rerender();
+        if(persist()===false)return; closeModal(); toast('Moderninha salva!'); rerender();
       });
     });
   };
@@ -555,12 +555,12 @@ function viewPbConfig(ctx) {
         const bank = String(fd.get('bank') || '').trim();
         const acc = (state.accounts || []).find(a => a.id === recvAcc.id) || (state.accounts || [])[0];
         if (acc) { acc.pixKey = key; if (bank) acc.bank = bank; }
-        persist(); toast('Chave Pix oficial atualizada em todo o site!'); rerender();
+        if(persist()===false)return; toast('Chave Pix oficial atualizada em todo o site!'); rerender();
       });
       root.querySelector('#pbRatesForm')?.addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target);
         state.posConfig = { ...(state.posConfig || {}), rates: { debito: Number(fd.get('debito')) || 0, credito1x: Number(fd.get('credito1x')) || 0, creditoParc: Number(fd.get('creditoParc')) || 0, pixMaq: Number(fd.get('pixMaq')) || 0 } };
-        persist(); toast('Taxas PagBank salvas!'); rerender();
+        if(persist()===false)return; toast('Taxas PagBank salvas!'); rerender();
       });
       root.querySelector('#cfgMpNew')?.addEventListener('click', () => openProdModal(null));
       root.querySelectorAll('[data-cfg-mp-edit]').forEach(b => b.addEventListener('click', () => openProdModal(maqProds.find(x => x.id === b.dataset.cfgMpEdit))));
@@ -568,7 +568,7 @@ function viewPbConfig(ctx) {
         const p = maqProds.find(x => x.id === b.dataset.cfgMpDel);
         confirmDialog(openModal, closeModal, 'Apagar produto', `Tem certeza que deseja apagar "${p?.name || 'este produto'}" da Maquininha? Essa ação não pode ser desfeita.`, () => {
           state.posMachineProducts = maqProds.filter(x => x.id !== b.dataset.cfgMpDel);
-          persist(); toast('Produto apagado.'); rerender();
+          if(persist()===false)return; toast('Produto apagado.'); rerender();
         }, 'Apagar');
       }));
       root.querySelector('#tmNew')?.addEventListener('click', () => openTermModal(null));
@@ -577,7 +577,7 @@ function viewPbConfig(ctx) {
         const t = terms.find(x => x.id === b.dataset.tmDel);
         confirmDialog(openModal, closeModal, 'Remover Moderninha', `Tem certeza que deseja remover "${t?.name || 'esta maquininha'}" da lista?`, () => {
           state.pagbankTerminals = terms.filter(x => x.id !== b.dataset.tmDel);
-          persist(); toast('Moderninha removida.'); rerender();
+          if(persist()===false)return; toast('Moderninha removida.'); rerender();
         }, 'Remover');
       }));
     }
@@ -781,7 +781,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
       m.querySelector('#uMpForm').addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target);
         maqProds.unshift({ id: uid('mp'), name: String(fd.get('name')).trim(), price: round2(fd.get('price')), category: String(fd.get('category') || 'Bar / Bebidas'), active: true, sold: 0 });
-        persist(); closeModal(); toast('Produto adicionado!'); rerender();
+        if(persist()===false)return; closeModal(); toast('Produto adicionado!'); rerender();
       });
     });
   };

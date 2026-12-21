@@ -7,7 +7,7 @@ import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } f
 import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen, bindFormLogic, realResponses } from './shop-core.js';
 import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
 import { modalidadesHtml, atleticaHtml, policyHtml, POLICY_TITLES } from './public-pages.js';
-import { compressImage, readFileAsDataUrl, fmtDate } from './ui.js';
+import { compressImage, readFileAsDataUrl, fmtDate, copyText } from './ui.js';
 import { eventsHtml, bindEvents, getPromoFromUrl } from './public-events.js';
 import { tripsHtml, bindTrips, getTripFromUrl } from './public-trips.js';
 import { eventStatus, eventDateLabel, currentLot, ticketUrl, ticketSig, ticketState, parseTicketScan, findTicket, orderFinance } from './events-core.js';
@@ -195,7 +195,7 @@ function openProductModal(prodId) {
     const updateTotal=()=>{const submit=f.querySelector('[type=submit]');submit.textContent=state.storeConfig.isOnline===false?'Loja pausada':'Adicionar ao carrinho • '+fmtBRL(pi.final*(Number(f.qty.value)||1));};hint();updateTotal();f.addEventListener('input',updateTotal);f.querySelectorAll('[name="opt"],[name="color"]').forEach(r=>r.addEventListener('change',hint));
     mRoot.querySelectorAll('[data-gal]').forEach(b => b.addEventListener('click', () => { mRoot.querySelector('#sfGalMain').src = imgs[+b.dataset.gal]; mRoot.querySelectorAll('[data-gal]').forEach(x => x.classList.toggle('active', x === b)); }));
     mRoot.querySelector('#sfBeSocio')?.addEventListener('click', (e) => { e.preventDefault(); closeModal(); openMemberAreaModal(); });
-    mRoot.querySelector('#sfShareProd').addEventListener('click', () => { const url = `${location.origin}/?produto=${p.id}`; navigator.clipboard?.writeText(url).then(() => toast('Link copiado!'), () => toast(url)); });
+    mRoot.querySelector('#sfShareProd').addEventListener('click', () => { const url = `${location.origin}/?produto=${p.id}`; copyText(url,toast); });
     f.addEventListener('submit', e => {
       e.preventDefault();
       const fd = new FormData(f);
@@ -366,7 +366,7 @@ function openCheckoutModal() {
       try { const mine = JSON.parse(localStorage.getItem('metralha_my_orders') || '[]'); mine.unshift(order.id); localStorage.setItem('metralha_my_orders', JSON.stringify(mine.slice(0, 30))); } catch {}
       cart = []; saveCart();
       updateHeaderUI();
-      openModal(pending ? 'Pedido recebido!' : 'Pedido confirmado!', `<div style="text-align:center;"><div style="font-size:42px;">${pending ? '⏳' : '🦁'}</div><p style="margin:8px 0;">Pedido <strong>#${esc(order.code)}</strong> • ${fmtBRL(order.total)}</p><p style="font-size:13px;color:var(--text-muted);">${pending ? 'Pedido de teste aguardando conferência.' : 'Pagamento simulado aprovado; nenhum valor cobrado.'} ${esc(sc.pickupInstructions || '')}</p><div style="background:var(--surface);border-radius:10px;padding:10px;margin:12px 0;font-size:12.5px;text-align:left;">${esc(order.items)}</div><a class="sf-btn sf-btn-primary" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;" href="https://wa.me/55${String(sc.sellerPhone || BRAND.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! Fiz o pedido #${order.code} na Lojinha Metralha (${order.items}) e quero combinar a retirada.`)}">Combinar retirada no WhatsApp</a><button class="sf-btn sf-btn-outline" id="sfReceiptOrders" style="width:100%;margin-top:8px;">Meus pedidos</button><button class="sf-btn sf-btn-outline sf-btn-sm" id="sfReceiptCopy" style="width:100%;margin-top:8px;">Copiar número do pedido</button></div>`,m=>{m.querySelector('#sfReceiptOrders').onclick=()=>{closeModal();openAccount(accountApi(),'compras');};m.querySelector('#sfReceiptCopy').onclick=()=>navigator.clipboard?.writeText(String(order.code)).then(()=>toast('Código copiado.'));});
+      openModal(pending ? 'Pedido recebido!' : 'Pedido confirmado!', `<div style="text-align:center;"><div style="font-size:42px;">${pending ? '⏳' : '🦁'}</div><p style="margin:8px 0;">Pedido <strong>#${esc(order.code)}</strong> • ${fmtBRL(order.total)}</p><p style="font-size:13px;color:var(--text-muted);">${pending ? 'Pedido de teste aguardando conferência.' : 'Pagamento simulado aprovado; nenhum valor cobrado.'} ${esc(sc.pickupInstructions || '')}</p><div style="background:var(--surface);border-radius:10px;padding:10px;margin:12px 0;font-size:12.5px;text-align:left;">${esc(order.items)}</div><a class="sf-btn sf-btn-primary" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;" href="https://wa.me/55${String(sc.sellerPhone || BRAND.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! Fiz o pedido #${order.code} na Lojinha Metralha (${order.items}) e quero combinar a retirada.`)}">Combinar retirada no WhatsApp</a><button class="sf-btn sf-btn-outline" id="sfReceiptOrders" style="width:100%;margin-top:8px;">Meus pedidos</button><button class="sf-btn sf-btn-outline sf-btn-sm" id="sfReceiptCopy" style="width:100%;margin-top:8px;">Copiar número do pedido</button></div>`,m=>{m.querySelector('#sfReceiptOrders').onclick=()=>{closeModal();openAccount(accountApi(),'compras');};m.querySelector('#sfReceiptCopy').onclick=()=>copyText(String(order.code),toast);});
       render();
     });
   });
@@ -651,7 +651,7 @@ function render() {
   main.querySelectorAll('[data-sf-tab]').forEach(el => el.addEventListener('click', () => setTab(el.dataset.sfTab)));
   main.querySelectorAll('[data-lk-ev]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openTripId = ''; openEventId = el.dataset.lkEv; currentTab = 'eventos'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-lk-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.lkTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));
-  main.querySelector('#lkShare')?.addEventListener('click', async () => { const url = location.origin + '/?aba=links'; try { if (navigator.share) await navigator.share({ title: 'Atlética Metralha', url }); else { await navigator.clipboard.writeText(url); toast('Link copiado!'); } } catch {} });
+  main.querySelector('#lkShare')?.addEventListener('click', async () => { const url = location.origin + '/?aba=links'; try { if (navigator.share) await navigator.share({ title: 'Atlética Metralha', url }); else await copyText(url,toast); } catch(err) {if(err?.name!=='AbortError')await copyText(url,toast);} });
   main.querySelectorAll('[data-home-ev]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openTripId = ''; openEventId = el.dataset.homeEv; currentTab = 'eventos'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-home-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.homeTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-go-cat]').forEach(el => el.addEventListener('click', () => { selectedCat = el.dataset.goCat; setTab('loja'); }));
@@ -989,12 +989,14 @@ async function openInstallmentPage(tok) {
             notes
           });
           if (error) throw error;
-          inst.status = 'Em análise'; inst.proof = dataUrl; saveState(state);
+          try{commitLocal(state,()=>saveState(state),()=>{inst.status='Em análise';inst.proof=dataUrl;});}catch{
+            toast('Comprovante recebido na nuvem, mas não foi possível atualizar a cópia deste aparelho. Reabra o link para conferir.');btn.type='button';btn.disabled=false;btn.textContent='Recarregar o link para conferir';btn.form.querySelectorAll('input').forEach(el=>el.disabled=true);btn.onclick=()=>openInstallmentPage(tok);return;
+          }
           toast('Comprovante enviado com sucesso para a Tesouraria!');
           mountModal(dataUrl);
         } catch (err) {
           btn.disabled = false; btn.textContent = '✅ Enviar comprovante para a Atlética';
-          toast('Erro ao enviar comprovante: tente uma imagem menor (print).');
+          toast('Não foi possível enviar o comprovante. Confira a conexão e o arquivo antes de tentar novamente.');
         }
       });
     });
@@ -1038,18 +1040,21 @@ async function openPaymentLinkPage(code) {
       e.preventDefault();
       const file = m.querySelector('#sfLinkProofFile')?.files?.[0];
       if (!file) return;
+      if(file.size>5*1048576){toast('Arquivo muito grande (máximo 5 MB).');return;}
       const btn = m.querySelector('#sfLinkProofBtn'); btn.disabled = true; btn.textContent = 'Enviando...';
       try {
         const dataUrl = file.type.startsWith('image/') ? await compressImage(file, 1050, 0.76) : await readFileAsDataUrl(file);
         const payer = lk.payerName || String(new FormData(e.target).get('payerName') || 'Pagador').trim();
         const { error } = await submitPaymentProof({ targetKey, scope: 'link', payerName: payer, payerWhatsapp: lk.payerWhatsapp || '', amount: lk.amount, proofDataUrl: dataUrl, proofName: file.name });
         if (error) throw error;
-        lk.status = 'Em análise'; lk.proof = dataUrl; lk.payerName = payer; saveState(state);
+        try{commitLocal(state,()=>saveState(state),()=>{lk.status='Em análise';lk.proof=dataUrl;lk.payerName=payer;});}catch{
+          toast('Comprovante recebido na nuvem, mas não foi possível atualizar a cópia deste aparelho. Reabra o link para conferir.');btn.type='button';btn.disabled=false;btn.textContent='Recarregar o link para conferir';btn.form.querySelectorAll('input').forEach(el=>el.disabled=true);btn.onclick=()=>openPaymentLinkPage(code);return;
+        }
         toast('Comprovante recebido pela Tesouraria!');
         openPaymentLinkPage(code);
       } catch {
         btn.disabled = false; btn.textContent = '✅ Enviar comprovante para a Tesouraria';
-        toast('Erro ao enviar comprovante. Tente um print menor.');
+        toast('Não foi possível enviar o comprovante. Confira a conexão e o arquivo antes de tentar novamente.');
       }
     });
   });
@@ -1058,7 +1063,7 @@ function openValidation(code, partnerId = '') {
   const partner = (state.partners || []).find(p => p.id === partnerId);
   const show = (c) => {
     const m = c ? findMemberByCard(state, c) : null; const st = m ? memberStatus(m) : 'Não encontrada'; const ok = st === 'Ativo';
-    if (c) { (state.cardValidations = state.cardValidations || []).unshift({ id: 'cv-' + Date.now(), at: new Date().toISOString(), code: c, name: m?.name || '', memberId: m?.id || '', partnerId, ok, status: st, source: 'site' }); saveState(state); }
+    if(c){try{commitLocal(state,()=>saveState(state),()=>{(state.cardValidations||=[]).unshift({id:'cv-'+Date.now(),at:new Date().toISOString(),code:c,name:m?.name||'',memberId:m?.id||'',partnerId,ok,status:st,source:'site'});});}catch{toast('Consulta realizada, mas não foi possível registrar o histórico neste aparelho.');}}
     return !c ? '' : `<div style="margin-top:14px;padding:16px;border-radius:14px;text-align:center;background:${ok ? '#ecfdf5' : '#fef2f2'};border:2px solid ${ok ? '#10b981' : '#ef4444'};"><div style="font-size:40px;">${ok ? '✅' : '❌'}</div><div style="font-size:18px;font-weight:800;color:${ok ? '#047857' : '#b91c1c'};">${ok ? 'Carteirinha válida' : st === 'Não encontrada' ? 'Código não encontrado' : 'Carteirinha ' + st.toLowerCase()}</div>${m ? `<div style="margin-top:6px;font-size:14px;"><strong>${esc(m.name)}</strong><br/>${esc(m.plan || '')}${m.turma ? ' • ' + esc(m.turma) : ''}<br/>${m.validUntil ? 'Válida até ' + m.validUntil.split('-').reverse().join('/') : ''}</div>` : ''}<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Consultado em ${new Date().toLocaleString('pt-BR')}</div></div>`;
   };
   openModal('Validar carteirinha Metralha', `${partner ? `<p style="font-size:13px;">Parceiro: <strong>${esc(partner.name)}</strong> — ${esc(partner.benefit)}</p>` : ''}<form id="sfValForm" style="display:flex;gap:8px;"><input class="sf-input" name="code" value="${esc(code)}" placeholder="Código da carteirinha" required /><button class="sf-btn sf-btn-primary">Validar</button></form><div id="sfValOut">${show(code)}</div>`, (r) => {
