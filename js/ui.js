@@ -347,3 +347,22 @@ export function modalA11y(root,box,close){
 export function releaseModalFocus(root){
  const prev=root?.__modalFocus;if(root){delete root.__modalFocus;root.onkeydown=null;}if(prev?.isConnected)prev.focus({preventScroll:true});
 }
+
+// Debounced live filtering, without stealing focus on rerender or after navigation.
+export function bindLiveSearch(input, update, rerender, delay=180) {
+  if(!input)return;
+  let timer, composing=false;
+  const apply=()=>{
+    clearTimeout(timer);
+    if(!input.isConnected||composing)return;
+    const focused=document.activeElement===input, a=input.selectionStart, b=input.selectionEnd, direction=input.selectionDirection;
+    update(input.value); rerender();
+    const next=document.getElementById(input.id);
+    if(focused&&next){next.focus({preventScroll:true});try{if(a!==null)next.setSelectionRange(a,b,direction);}catch{}}
+  };
+  const schedule=()=>{clearTimeout(timer);timer=setTimeout(apply,delay);};
+  input.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);});
+  input.addEventListener('compositionend',()=>{composing=false;schedule();});
+  input.addEventListener('input',()=>{if(!composing)schedule();});
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!composing){e.preventDefault();apply();}});
+}

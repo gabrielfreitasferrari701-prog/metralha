@@ -1,3 +1,5 @@
+import { bindLiveSearch } from './ui.js';
+import { validateCoupon } from './shop-core.js';
 import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts,createPdvCharge,resolvePdvCharge,pdvChargeStatus,pdvChargeOpen,pdvActor,pdvActors,retryPdvCharge,reconcilePdvCharge,pdvReconciliationStatus,pdvSaleFinance,activePdvShift,openPdvShift,movePdvCash,reviewPdvShift} from './pdv-core.js';
 import {downloadCsvRows,printDocument} from './ui.js';
 import {viewConference} from './views-pdv-central.js';
@@ -140,7 +142,7 @@ function viewPdvHistory(ctx){
  return {html:`${pixCard}<div class="grid-4" style="margin-bottom:14px">${kpi('Vendas no turno',t.sales.length)}${kpi('Recebido',fmtBRL(t.received),'Líquido registrado','success')}${kpi('Dinheiro esperado',fmtBRL(t.expectedCash))}${kpi('Pendente / a receber',fmtBRL(t.pending))}</div><div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title">Caixas em operação</div></div>${(state.pdvShifts||[]).filter(x=>x.status==='Aberto').map(x=>`<div class="pdv-shift-row"><div><strong>${esc(x.operator)} · ${esc(x.point)}</strong><div class="text-dim">${esc(x.eventName||'Operação geral')} · Aberto ${fmtDate(x.openedAt,true)}</div></div><div>${badge('Aberto','success')}</div></div>`).join('')||emptyState('','Nenhum caixa aberto','Abra um turno para registrar novas vendas.')}</div><div class="card" style="margin-bottom:14px"><div class="card-header"><div><div class="card-title">Histórico de vendas do PDV</div><div class="card-subtitle">Vendas de demonstração · valores atualizados pelo extrato</div></div><button class="btn btn-secondary btn-sm" id="pdvExport">Exportar CSV</button></div><div class="pdv-tools"><input class="input" id="pdvHistoryQ" placeholder="Nome, produto, código ou cobrador" value="${esc(historySearch)}"/><input class="input" type="date" id="pdvHistoryDate" value="${esc(historyDate)}"/><select class="select" id="pdvHistoryPay">${['Todos',...PAY_METHODS.map(p=>p.id)].map(p=>`<option ${historyPay===p?'selected':''}>${esc(p)}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" id="pdvHistoryClear">Limpar</button></div>
  ${sales.length?`<div class="table-wrap"><table class="data-table pdv-history-table"><thead><tr><th>Venda</th><th>Operador / cliente</th><th>Pagamento</th><th>Total</th><th>Recebido</th><th>Status</th><th></th></tr></thead><tbody>${sales.map(s=>`<tr><td>#${esc(s.code)}<div class="text-dim">${fmtDate(s.createdAt,true)}</div></td><td>${esc(s.operator)}<div class="text-dim">${esc(s.buyer)}</div></td><td>${esc(s.pay)}</td><td>${fmtBRL(s.total)}</td><td>${fmtBRL(s.received)}</td><td>${statusBadge(s.status)}</td><td><button class="btn btn-secondary btn-sm" data-pdv-detail="${esc(s.id)}">Detalhes</button>${s.chargeId?` <button class="btn btn-ghost btn-sm" data-history-charge="${esc(s.chargeId)}">Cobrança</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:emptyState('🧾','Nenhuma venda neste filtro','Novas vendas feitas pelo PDV unificado aparecem aqui.')}</div>
  <div class="card"><div class="card-header"><div class="card-title">Fechamentos registrados</div></div>${(state.pdvClosings||[]).length?(state.pdvClosings||[]).map(c=>`<div class="pdv-shift-row"><div><strong>${fmtDate(c.at,true)} • ${esc(c.operator)}</strong><div class="text-dim">${c.count} vendas • ${fmtBRL(c.received)} recebido</div></div><div>${badge('Diferença dinheiro '+fmtBRL(c.cashDiff),c.cashDiff?'warn':'success')} ${badge('Diferença cartão '+fmtBRL(c.cardDiff),c.cardDiff?'warn':'success')}</div>${c.note?`<div class="text-dim">${esc(c.note)}</div>`:''}<div>${badge(c.reviewStatus||'A conferir',c.reviewStatus==='Conferido'?'success':'warning')} <button class="btn btn-secondary btn-sm" data-close-detail="${esc(c.id)}">Conferir / detalhes</button></div></div>`).join(''):emptyState('📋','Nenhum turno fechado','Use Fechar turno para registrar a conferência.')}</div>`,
- bind(root){root.querySelector('#pdvPixKeyForm')?.addEventListener('submit',e=>{e.preventDefault();try{setDevicePixKey(e.target.elements.key.value);ctx.toast('Chave salva neste aparelho.');rerender();}catch(err){ctx.toast(err.message);}});root.querySelector('#pdvPixKeyRemove')?.addEventListener('click',()=>{setDevicePixKey('');ctx.toast('Chave removida deste aparelho.');rerender();});root.querySelectorAll('[data-close-detail]').forEach(b=>b.onclick=()=>closingDetail(ctx,b.dataset.closeDetail));root.querySelectorAll('[data-history-charge]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.historyCharge));root.querySelector('#pdvHistoryQ').onchange=e=>{historySearch=e.target.value;rerender();};root.querySelector('#pdvHistoryDate').onchange=e=>{historyDate=e.target.value;rerender();};root.querySelector('#pdvHistoryPay').onchange=e=>{historyPay=e.target.value;rerender();};root.querySelector('#pdvHistoryClear').onclick=()=>{historyDate=historySearch='';historyPay='Todos';rerender();};root.querySelector('#pdvExport').onclick=()=>downloadCsvRows('vendas-pdv.csv',['Código','Data','Cobrador','Ponto','Turno','Cliente','Pagamento','Total','Taxa estimada','Recebido','Pendente','Estornado','Status'],sales.map(s=>[s.code,s.date,s.operator,s.point||'',s.shiftId||'',s.buyer,s.pay,s.total,s.fee,s.received,s.pending,s.refunded,s.status]));root.querySelectorAll('[data-pdv-detail]').forEach(b=>b.onclick=()=>{const s=sales.find(s=>s.id===b.dataset.pdvDetail);openModal('Venda #'+s.code,`<div class="pdv-summary">${s.items.map(i=>`<div>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</div>`).join('')}<p>Total ${fmtBRL(s.total)} • ${esc(s.pay)} • ${esc(s.status)}</p><p>Taxa ${fmtBRL(s.fee)} • Recebido ${fmtBRL(s.received)} • Pendente ${fmtBRL(s.pending)} • Estorno ${fmtBRL(s.refunded)}</p><p>Ponto: ${esc(s.point||'Caixa geral')} · Cobrador: ${esc(s.operator)}</p><p>Referências: ${esc(s.refs.map(r=>r.code).join(', ')||'Venda avulsa')}</p></div><div class="modal-footer"><button class="btn btn-secondary" id="pdvPrint">Imprimir resumo</button></div>`,m=>m.querySelector('#pdvPrint').onclick=()=>printDocument('Venda #'+s.code,`<p>${esc(s.buyer)} • ${esc(s.pay)} • ${fmtBRL(s.total)}</p>${s.items.map(i=>`<p>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));});}
+ bind(root){root.querySelector('#pdvPixKeyForm')?.addEventListener('submit',e=>{e.preventDefault();try{setDevicePixKey(e.target.elements.key.value);ctx.toast('Chave salva neste aparelho.');rerender();}catch(err){ctx.toast(err.message);}});root.querySelector('#pdvPixKeyRemove')?.addEventListener('click',()=>{setDevicePixKey('');ctx.toast('Chave removida deste aparelho.');rerender();});root.querySelectorAll('[data-close-detail]').forEach(b=>b.onclick=()=>closingDetail(ctx,b.dataset.closeDetail));root.querySelectorAll('[data-history-charge]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.historyCharge));bindLiveSearch(root.querySelector('#pdvHistoryQ'),value=>{historySearch=value;},rerender);root.querySelector('#pdvHistoryDate').onchange=e=>{historyDate=e.target.value;rerender();};root.querySelector('#pdvHistoryPay').onchange=e=>{historyPay=e.target.value;rerender();};root.querySelector('#pdvHistoryClear').onclick=()=>{historyDate=historySearch='';historyPay='Todos';rerender();};root.querySelector('#pdvExport').onclick=()=>downloadCsvRows('vendas-pdv.csv',['Código','Data','Cobrador','Ponto','Turno','Cliente','Pagamento','Total','Taxa estimada','Recebido','Pendente','Estornado','Status'],sales.map(s=>[s.code,s.date,s.operator,s.point||'',s.shiftId||'',s.buyer,s.pay,s.total,s.fee,s.received,s.pending,s.refunded,s.status]));root.querySelectorAll('[data-pdv-detail]').forEach(b=>b.onclick=()=>{const s=sales.find(s=>s.id===b.dataset.pdvDetail);openModal('Venda #'+s.code,`<div class="pdv-summary">${s.items.map(i=>`<div>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</div>`).join('')}<p>Total ${fmtBRL(s.total)} • ${esc(s.pay)} • ${esc(s.status)}</p><p>Taxa ${fmtBRL(s.fee)} • Recebido ${fmtBRL(s.received)} • Pendente ${fmtBRL(s.pending)} • Estorno ${fmtBRL(s.refunded)}</p><p>Ponto: ${esc(s.point||'Caixa geral')} · Cobrador: ${esc(s.operator)}</p><p>Referências: ${esc(s.refs.map(r=>r.code).join(', ')||'Venda avulsa')}</p></div><div class="modal-footer"><button class="btn btn-secondary" id="pdvPrint">Imprimir resumo</button></div>`,m=>m.querySelector('#pdvPrint').onclick=()=>printDocument('Venda #'+s.code,`<p>${esc(s.buyer)} • ${esc(s.pay)} • ${fmtBRL(s.total)}</p>${s.items.map(i=>`<p>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));});}
  };
 }
 function chargeBadge(c){const status=pdvChargeStatus(c);return badge(c.pay==='Pix parcelado'&&status==='Aprovado'?'Parcela aprovada':status,status==='Aprovado'?'success':pdvChargeOpen(c)?'warning':status==='Recusado'||status==='Cancelado'?'danger':'neutral');}
@@ -228,6 +230,7 @@ function viewPbCobrar(ctx) {
    ============================================================================ */
 let uPdv = {
   lastCtx: '',
+  shopStep: 1, couponCode: '',
   catalog: 'eventos', // 'eventos' | 'lojinha' | 'maq'
   evId: '',
   channel: 'PDV', // 'PDV' | 'Externa'
@@ -251,11 +254,11 @@ let uPdv = {
 };
 
 const PAY_METHODS = [
-  { id: 'Pix', label: '⚡ Pix', hint: 'À vista / QR' },
+  { id: 'Pix', label: 'Pix', hint: 'À vista / QR' },
   { id: 'Pix parcelado', label: '🗓️ Pix parcelado', hint: '2x a 4x' },
-  { id: 'Débito', label: '💳 Débito', hint: 'Maquininha' },
-  { id: 'Crédito 1x', label: '💳 Crédito 1x', hint: 'Maquininha' },
-  { id: 'Crédito 2x+', label: '💳 Crédito parc.', hint: 'Maquininha' },
+  { id: 'Débito', label: 'Débito', hint: 'Maquininha' },
+  { id: 'Crédito 1x', label: 'Crédito 1x', hint: 'Maquininha' },
+  { id: 'Crédito 2x+', label: 'Crédito parc.', hint: 'Maquininha' },
   { id: 'Dinheiro', label: '💵 Dinheiro', hint: 'Com troco' }
 ];
 
@@ -270,18 +273,19 @@ function pdvFeeRate(rates, pay) {
 
 function renderUnifiedPdv(ctx, opts = {}) {
   const { state, persist, toast, rerender, openModal, closeModal } = ctx;
+  const shopCheckout=opts.defaultCatalog==='lojinha';
   const ctxKey = `${opts.defaultCatalog || 'maq'}:${opts.forcedEvId || ''}`;
   if (uPdv.lastCtx !== ctxKey) {
     uPdv.lastCtx = ctxKey;
     uPdv.catalog = opts.defaultCatalog || 'maq';
     if (opts.forcedEvId) uPdv.evId = opts.forcedEvId;
-    uPdv.done = null;
+    uPdv.done = null; uPdv.shopStep=1;
   }
 
   // Caixa e maquininha usa a versão enxuta: venda presencial, 4 formas de pagamento e nada além do necessário.
   const simple = (opts.defaultCatalog || 'maq') === 'maq';
   if (simple) { uPdv.channel = 'PDV'; if (!SIMPLE_PAY.includes(uPdv.pay)) uPdv.pay = 'Pix'; }
-  const payMethods = simple ? PAY_METHODS.filter(m => SIMPLE_PAY.includes(m.id)).map(m => m.id === 'Crédito 1x' ? { ...m, label: '💳 Crédito' } : m) : PAY_METHODS;
+  const payMethods = simple ? PAY_METHODS.filter(m => SIMPLE_PAY.includes(m.id)).map(m => m.id === 'Crédito 1x' ? { ...m, label: 'Crédito' } : m) : PAY_METHODS;
   const events = visibleEvents(state).filter(e => !e.cancelled);
   const maqProds = ensureMaqProducts(state);
   const terms = ensureTerminals(state).filter(t => t.active !== false);
@@ -332,7 +336,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
         ${d.pbResult ? (
           d.pbResult.mode === 'pagbank_api'
             ? `<div style="text-align:center;background:#f8fafc;color:#0f172a;border-radius:14px;padding:16px;border:1px solid #cbd5e1;margin-bottom:14px;">
-                <div style="font-size:11.5px;font-weight:700;color:#059669;text-transform:uppercase;">🟢 Pedido PagBank API #${esc(d.pbResult.referenceId)}</div>
+                <div style="font-size:11.5px;font-weight:700;color:#059669;text-transform:uppercase;">Pedido PagBank API #${esc(d.pbResult.referenceId)}</div>
                 <div style="font-size:24px;font-weight:800;margin:4px 0;" class="tabular">${fmtBRL(d.pbResult.amount)}</div>
                 <div style="display:inline-block;background:#fff;padding:8px;border-radius:12px;margin:6px 0;">${renderQrSvg(d.pbResult.qrText, 180)}</div>
                 <div style="display:flex;gap:6px;margin-top:8px;">
@@ -343,7 +347,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
             : `<div style="margin-bottom:14px;">
                 ${pixCheckoutCardHtml(state, { amount: d.pbResult.amount, txid: d.pbResult.code, description: d.pbResult.desc })}
                 <div class="form-group" style="margin-top:10px;"><label class="form-label">Link público com QR Pix + envio de comprovante</label>
-                  <div style="display:flex;gap:6px;"><input class="input" readonly value="${esc(d.pbResult.url)}"/><button type="button" class="btn btn-secondary btn-sm" id="uPdvCopyUrl">🔗 Copiar link</button></div>
+                  <div style="display:flex;gap:6px;"><input class="input" readonly value="${esc(d.pbResult.url)}"/><button type="button" class="btn btn-secondary btn-sm" id="uPdvCopyUrl">Copiar link</button></div>
                 </div>
               </div>`
         ) : ''}
@@ -358,8 +362,8 @@ function renderUnifiedPdv(ctx, opts = {}) {
         <div class="pdv-bar" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${d.saleCode? `<button type="button" class="btn btn-secondary" id="uPdvReceipt">Imprimir resumo #${esc(d.saleCode)}</button>`:''}
-            ${d.phone ? `<a class="btn btn-secondary" target="_blank" rel="noopener" href="${waLink(d.phone, receiptText)}">📲 Enviar no WhatsApp</a>` : ''}
-            ${d.proof ? `<button type="button" class="btn btn-secondary" id="uPdvViewProof">📎 Ver comprovante</button>` : ''}
+            ${d.phone ? `<a class="btn btn-secondary" target="_blank" rel="noopener" href="${waLink(d.phone, receiptText)}">Enviar no WhatsApp</a>` : ''}
+            ${d.proof ? `<button type="button" class="btn btn-secondary" id="uPdvViewProof">Ver comprovante</button>` : ''}
           </div>
           <button type="button" class="btn btn-primary" id="uPdvNewSale">＋ Nova venda</button>
         </div>
@@ -396,7 +400,9 @@ function renderUnifiedPdv(ctx, opts = {}) {
 
   const extraAmt = Math.max(0, money(uPdv.customAmt));
   const rawSubtotal = round2(sum(resolvedItems, i => i.sub) + extraAmt);
-  const discVal = Math.min(rawSubtotal, Math.max(0, money(uPdv.discount)));
+  const couponInfo=()=>uPdv.couponCode ? (resolvedItems.every(i=>i.kind==='shop')&&extraAmt===0&&resolvedItems.length?validateCoupon(state,uPdv.couponCode,rawSubtotal,uPdv.phone.replace(/\D/g,'')):{ok:false,msg:'Use cupons apenas em vendas exclusivas da Lojinha.'}) : {ok:false,msg:''};
+  const cp=couponInfo();
+  const discVal = Math.min(rawSubtotal, Math.max(0, money(uPdv.discount))+(cp.ok?cp.discount:0));
   const total = round2(Math.max(0, rawSubtotal - discVal));
   const feePct = pdvFeeRate(rates, uPdv.pay);
   const feeAmt = round2(total * (feePct / 100));
@@ -482,22 +488,23 @@ function renderUnifiedPdv(ctx, opts = {}) {
       const price = priceInfo(p,uPdv.isSocio).final;
       const opts = optionList(p);
       const stk = totalStock(p);
-      const totalProdQ = sum(uPdv.items.filter(i => i.kind === 'shop' && i.productId === p.id), i => i.qty);const selection=uPdv.variants[p.id]||{};
+      const totalProdQ = sum(uPdv.items.filter(i => i.kind === 'shop' && i.productId === p.id), i => i.qty);const selection=uPdv.variants[p.id]||{};const selectedOption=selection.option||opts[0],selectedColor=selection.color||p.colors?.[0]||'';const selectedQty=sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===p.id&&i.option===selectedOption&&i.color===selectedColor),i=>i.qty);
       return `<div class="pdv-tile ${stk <= 0 ? 'disabled' : ''}" style="${totalProdQ > 0 ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);' : ''}">
+        <div class="shop-pdv-photo">${p.images?.[0]||p.img?`<img src="${esc(p.images?.[0]||p.img)}" alt="" loading="lazy"/>`:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7l9-4 9 4v10l-9 4-9-4Z M3 7l9 5 9-5 M12 12v9"/></svg>'}</div>
         <strong>${esc(p.name)}</strong>
         <div class="text-dim" style="font-size:11.5px;">${esc(p.category || 'Lojinha')} • ${stk === Infinity ? 'Sob encomenda' : stk + ' est.'}</div>
-        <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${fmtBRL(price)}</div>
+        <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${fmtBRL(price)} ${pi.socio!==null?`<small class="text-dim">Sócio ${fmtBRL(pi.socio)}</small>`:''}</div>
         ${opts.length>1 || opts[0]!=='Único' ? `<select class="select" data-u-shop-opt="${p.id}" style="min-height:32px;padding:4px 8px;font-size:12px;margin-bottom:6px;">
           ${opts.map(o => `<option value="${esc(o)}" ${selection.option===o?'selected':''}>${esc(o)} (${stk===Infinity?'encomenda':stockOf(p,o)})</option>`).join('')}
         </select>` : ''}
         ${p.colors?.length>1?`<select class="select" data-u-shop-color="${p.id}" aria-label="Cor de ${esc(p.name)}" style="min-height:32px;padding:4px 8px;font-size:12px;margin-bottom:6px;">${p.colors.map(c=>`<option value="${esc(c)}" ${selection.color===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
         <div class="qty-ctrl">
-          <button type="button" data-u-shop="${p.id}|-1">−</button>
-          <span>${totalProdQ}</span>
-          <button type="button" data-u-shop="${p.id}|1">+</button>
+          <button type="button" data-u-shop="${p.id}|-1" aria-label="Remover uma unidade" ${selectedQty===0?'disabled':''}>−</button>
+          <span>${selectedQty}</span>
+          <button type="button" data-u-shop="${p.id}|1" aria-label="Adicionar uma unidade" ${selectedQty>=stockOf(p,selectedOption,hasVariantStock(p)?selectedColor:undefined)||p.limitPerOrder&&totalProdQ>=p.limitPerOrder?'disabled':''}>+</button>
         </div>
       </div>`;
-    }).join('')}</div>` : emptyState('👕', 'Nenhum produto encontrado', 'Limpe a busca ou cadastre produtos na Lojinha.');
+    }).join('')}</div>` : emptyState('', 'Nenhum produto encontrado', 'Limpe a busca ou cadastre produtos na Lojinha.');
   } else {
     const filteredMaq = maqProds.filter(p => p.active !== false && (!qLower || p.name.toLowerCase().includes(qLower) || (p.category || '').toLowerCase().includes(qLower)));
     catalogHtml = filteredMaq.length ? `<div class="pdv-grid">${filteredMaq.map(p => {
@@ -517,12 +524,12 @@ function renderUnifiedPdv(ctx, opts = {}) {
   }
 
   return {
-    html: `${simple?(activePdvShift(state)?'':'<div class="pdv-charge-strip pdvc-warn-strip"><div><strong>Abra o turno para vender</strong><span class="text-dim"> Sem turno aberto nenhuma venda é registrada.</span></div><button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button></div>'):`<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeOpen(c)).length} aguardando pagamento</span></div><div class="pill-btns">${activePdvShift(state)?`<span class="text-dim">${esc(activePdvShift(state).point)}</span>`:'<button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button>'}<button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div></div>`}<div class="grid-2 pdv-unified" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
+    html: `${simple?(activePdvShift(state)?'':'<div class="pdv-charge-strip pdvc-warn-strip"><div><strong>Abra o turno para vender</strong><span class="text-dim"> Sem turno aberto nenhuma venda é registrada.</span></div><button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button></div>'):`<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeOpen(c)).length} aguardando pagamento</span></div><div class="pill-btns">${activePdvShift(state)?`<span class="text-dim">${esc(activePdvShift(state).point)}</span>`:'<button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button>'}<button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div></div>`}${shopCheckout?`<div class="shop-pdv-steps"><strong class="${uPdv.shopStep===1?'active':''}">1. Itens</strong><strong class="${uPdv.shopStep===2?'active':''}">2. Dados e pagamento</strong></div>`:''}<div class="grid-2 pdv-unified ${shopCheckout?`shop-pdv step-${uPdv.shopStep}`:''}" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
       <!-- ESQUERDA: CATÁLOGO UNIFICADO -->
-      <div class="card">
+      <div class="card shop-pdv-catalog" ${shopCheckout&&uPdv.shopStep===2?'hidden':''}>
         <div class="card-header" style="gap:8px;margin-bottom:12px;">
           <div>
-            <div class="card-title">${simple?'Produtos':'🛒 Ponto de Venda Unificado'}</div>
+            <div class="card-title">${simple?'Produtos':'Ponto de Venda Unificado'}</div>
             ${simple?'':'<div class="card-subtitle">Eventos, Lojinha e Maquininha</div>'}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -532,9 +539,9 @@ function renderUnifiedPdv(ctx, opts = {}) {
         </div>
 
         <div class="seg" style="margin-bottom:10px;">
-          <button type="button" class="${uPdv.catalog === 'eventos' ? 'active' : ''}" data-u-cat="eventos">🎟️ Ingressos</button>
-          <button type="button" class="${uPdv.catalog === 'lojinha' ? 'active' : ''}" data-u-cat="lojinha">👕 Lojinha (${shopAll.length})</button>
-          <button type="button" class="${uPdv.catalog === 'maq' ? 'active' : ''}" data-u-cat="maq">🍺 Bar (${maqProds.filter(p=>p.active!==false).length})</button>
+          <button type="button" class="${uPdv.catalog === 'eventos' ? 'active' : ''}" data-u-cat="eventos">Ingressos</button>
+          <button type="button" class="${uPdv.catalog === 'lojinha' ? 'active' : ''}" data-u-cat="lojinha">Lojinha (${shopAll.length})</button>
+          <button type="button" class="${uPdv.catalog === 'maq' ? 'active' : ''}" data-u-cat="maq">Bar (${maqProds.filter(p=>p.active!==false).length})</button>
         </div>
 
         <div style="margin-bottom:12px;">
@@ -556,20 +563,20 @@ function renderUnifiedPdv(ctx, opts = {}) {
       <div class="card" id="uPdvCheckout">
         <div class="card-header" style="margin-bottom:10px;">
           <div>
-            <div class="card-title">${uPdv.channel === 'Externa' ? '📲 Fechar Venda Externa' : simple ? 'Carrinho' : '⚡ Fechar Caixa'}</div>
+            <div class="card-title">${uPdv.channel === 'Externa' ? 'Fechar Venda Externa' : simple ? 'Carrinho' : 'Fechar Caixa'}</div>
             <div class="card-subtitle">${totalQty} item(ns) no carrinho</div>
           </div>
           <strong class="tabular text-success" id="uPdvLiveTotal" style="font-size:22px;">${fmtBRL(total)}</strong>
         </div>
 
         ${simple?'':`<div class="seg" style="margin-bottom:12px;">
-          <button type="button" class="${uPdv.channel === 'PDV' ? 'active' : ''}" data-u-ch="PDV">⚡ Caixa presencial</button>
-          <button type="button" class="${uPdv.channel === 'Externa' ? 'active' : ''}" data-u-ch="Externa">📲 Venda externa (WhatsApp)</button>
+          <button type="button" class="${uPdv.channel === 'PDV' ? 'active' : ''}" data-u-ch="PDV">Caixa presencial</button>
+          <button type="button" class="${uPdv.channel === 'Externa' ? 'active' : ''}" data-u-ch="Externa">Venda externa (WhatsApp)</button>
         </div>`}
 
         ${(resolvedItems.length || extraAmt > 0) ? `<div style="background:var(--bg-elevated);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">
           ${resolvedItems.map(i => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;">
-            <span>${i.qty}x ${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''}</span>
+            <span>${i.qty}x ${esc(i.name)}${i.option ? ` (${esc(i.option)})` : ''}${shopCheckout&&uPdv.shopStep===1? `<span class="shop-line-qty"><button type="button" class="icon-btn" data-cart-delta="${esc(i.key)}" data-delta="-1" aria-label="Diminuir quantidade">−</button><button type="button" class="icon-btn" data-cart-delta="${esc(i.key)}" data-delta="1" aria-label="Aumentar quantidade">+</button></span>` : ''}</span>
             <div style="display:flex;align-items:center;gap:7px"><strong class="tabular">${fmtBRL(i.sub)}</strong><button type="button" class="btn btn-ghost btn-xs" data-u-line-remove="${esc(i.key)}" aria-label="Remover ${esc(i.name)}">✕</button></div>
           </div>`).join('')}
           ${extraAmt > 0 ? `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${esc(uPdv.customDesc || 'Valor avulso')}</span><strong class="tabular">${fmtBRL(extraAmt)}</strong></div>` : ''}
@@ -577,7 +584,9 @@ function renderUnifiedPdv(ctx, opts = {}) {
           <div style="text-align:right;margin-top:6px;"><button type="button" class="btn btn-ghost btn-xs" id="uPdvClear">Limpar carrinho</button></div>
         </div>` : ''}
 
-        <form id="uPdvForm">
+        ${shopCheckout&&uPdv.shopStep===1?`<div class="shop-pdv-coupon"><label for="uShopCoupon" class="form-label">Cupom</label><div class="shop-inline"><input class="input" id="uShopCoupon" value="${esc(uPdv.couponCode)}" placeholder="Código do cupom"/><button class="btn btn-secondary" id="uShopCouponApply" type="button">Aplicar</button></div><p class="form-help ${cp.ok?'text-success':'text-warning'}">${esc(cp.msg)}</p><div class="shop-pdv-subtotal">Subtotal <strong>${fmtBRL(rawSubtotal)}</strong></div><button class="btn btn-primary" id="uShopNext" ${total>0?'':'disabled'}>Avançar para pagamento</button></div>`:''}
+        <form id="uPdvForm" ${shopCheckout&&uPdv.shopStep===1?'hidden':''}>
+          ${shopCheckout?'<button type="button" class="btn btn-secondary" id="uShopBack">Voltar aos itens</button>':''}
           <div class="grid-2">
             ${simple?'':`<div class="form-group"><label class="form-label">Vendedor (opcional)</label><select class="select" name="sellerId">${actorOptions(state,uPdv.sellerId||'',true)}</select><small class="text-dim">Cobrado por ${esc(pdvActor(state).name)}</small></div>`}<div class="form-group"><label class="form-label">Comprador ${hasEvItems || uPdv.channel === 'Externa' ? '*' : ''}</label><input class="input" name="buyer" ${hasEvItems || uPdv.channel === 'Externa' ? 'required' : ''} value="${esc(uPdv.buyer)}" placeholder="${hasEvItems?'Nome completo':'Opcional'}"/></div>
             ${simple?'':`<div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="phone" value="${esc(uPdv.phone)}" placeholder="(65) 99999-9999"/></div>`}
@@ -632,7 +641,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
             <label class="form-label">Comprovante de teste (anexo opcional)</label>
             <input class="input" type="file" accept="image/*,application/pdf" id="uPdvProofIn"/>
             ${uPdv.proof ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--success);">
-              <span>📎 Comprovante anexado</span>
+              <span>Comprovante anexado</span>
               <div style="display:flex;gap:6px;">
                 <button type="button" class="btn btn-secondary btn-xs" id="uPdvPreviewProof">Ver</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="uPdvRemoveProof">Remover</button>
@@ -643,12 +652,12 @@ function renderUnifiedPdv(ctx, opts = {}) {
           `}
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
             <button type="submit" class="btn btn-primary" style="width:100%;" id="uPdvSubmitBtn" ${total > 0 ? '' : 'disabled'}>
-              ${submitLabel(uPdv.pay,simple)} • ${fmtBRL(total)}
+              ${shopCheckout?'Finalizar venda':submitLabel(uPdv.pay,simple)} • ${fmtBRL(total)}
             </button>
             ${simple?'':'<p class="text-dim" style="font-size:12px">Demonstração: cartão e Pix são confirmados manualmente.</p>'}
           </div>
         </form>
-      </div><button type="button" class="btn btn-primary pdv-mobile-checkout" id="uPdvJump">Carrinho • ${totalQty} itens • ${fmtBRL(total)}</button>
+      </div><button type="button" class="btn btn-primary pdv-mobile-checkout" id="uPdvJump" ${shopCheckout&&uPdv.shopStep===2?'hidden':''}>${shopCheckout?'Avançar para pagamento · ':'Carrinho • '}${totalQty} itens • ${fmtBRL(total)}</button>
     </div>`,
     bind(root) {
       root.querySelector('#uPdvOpen')?.addEventListener('click',()=>openShiftModal(ctx));
@@ -663,12 +672,16 @@ function renderUnifiedPdv(ctx, opts = {}) {
       const filterTiles=()=>{const q=norm(uPdv.search.trim());root.querySelectorAll('.pdv-grid .pdv-tile').forEach(t=>{t.style.display=!q||norm(t.querySelector('strong')?.textContent+' '+t.textContent).includes(q)?'':'none';});};
       root.querySelector('#uPdvSearch').addEventListener('input',e=>{uPdv.search=e.target.value;filterTiles();});
       root.querySelector('#uPdvSearch').onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
-      root.querySelector('#uPdvJump')?.addEventListener('click',()=>root.querySelector('#uPdvCheckout').scrollIntoView({behavior:'smooth'}));
+      const nextStep=()=>{if(total<=0)return toast('Adicione itens ao carrinho.','error');if(uPdv.couponCode&&!cp.ok)return toast(cp.msg,'error');uPdv.shopStep=2;rerender();document.getElementById('uPdvCheckout')?.scrollIntoView({block:'start'});};
+      root.querySelector('#uShopNext')?.addEventListener('click',nextStep);root.querySelector('#uShopBack')?.addEventListener('click',()=>{uPdv.shopStep=1;rerender();});
+      root.querySelector('#uShopCouponApply')?.addEventListener('click',()=>{const code=root.querySelector('#uShopCoupon').value.trim().toUpperCase();if(!code&&!uPdv.couponCode)return toast('Informe o código do cupom.','error');uPdv.couponCode=code;rerender();});
+      root.querySelector('#uShopCoupon')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();root.querySelector('#uShopCouponApply').click();}});
+      root.querySelector('#uPdvJump')?.addEventListener('click',()=>shopCheckout?nextStep():root.querySelector('#uPdvCheckout').scrollIntoView({behavior:'smooth'}));
       root.querySelectorAll('[data-u-line-remove]').forEach(b=>b.onclick=()=>{uPdv.items=uPdv.items.filter(i=>i.key!==b.dataset.uLineRemove);rerender();});
-      root.querySelectorAll('[data-u-shop-opt],[data-u-shop-color]').forEach(sel=>sel.onchange=()=>{const id=sel.dataset.uShopOpt||sel.dataset.uShopColor,a=uPdv.variants[id]||={};if(sel.dataset.uShopOpt)a.option=sel.value;else a.color=sel.value;});
+      root.querySelectorAll('[data-u-shop-opt],[data-u-shop-color]').forEach(sel=>sel.onchange=()=>{const id=sel.dataset.uShopOpt||sel.dataset.uShopColor,a=uPdv.variants[id]||={};if(sel.dataset.uShopOpt)a.option=sel.value;else a.color=sel.value;rerender();});
       
-      root.querySelector('#uPdvApplyExtra').onclick=()=>{const amt=root.querySelector('#uPdvCustomAmt').value,desc=root.querySelector('#uPdvCustomDesc').value.trim();if(money(amt)>0&&!desc){toast('Informe a descrição do valor avulso.');return;}uPdv.customAmt=amt;uPdv.customDesc=desc;rerender();};
-      root.querySelector('#uPdvClear')?.addEventListener('click', () => { uPdv.items = []; uPdv.customDesc = ''; uPdv.customAmt = ''; uPdv.discount = ''; rerender(); });
+      root.querySelector('#uPdvApplyExtra').onclick=()=>{const amt=root.querySelector('#uPdvCustomAmt').value,desc=root.querySelector('#uPdvCustomDesc').value.trim();if(!money(amt)&&!money(uPdv.customAmt)){toast('Informe um valor avulso positivo.','error');return;}if(money(amt)>0&&!desc){toast('Informe a descrição do valor avulso.');return;}uPdv.customAmt=amt;uPdv.customDesc=desc;rerender();};
+      root.querySelector('#uPdvClear')?.addEventListener('click', () => { uPdv.items = []; uPdv.customDesc = ''; uPdv.customAmt = ''; uPdv.discount = '';uPdv.couponCode=''; rerender(); });
 
       const addDelta = (itemObj, delta) => {
         const ex = uPdv.items.find(x => x.key === itemObj.key);
@@ -699,6 +712,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
         addDelta({ key: `evc:${evId}:${comboId}`, kind: 'ev_combo', evId, comboId, name: `${c.name} (${evObj.name})`, unit: c.price }, Number(dStr));
       }));
 
+      root.querySelectorAll('[data-cart-delta]').forEach(b=>b.onclick=()=>{const it=uPdv.items.find(i=>i.key===b.dataset.cartDelta),delta=Number(b.dataset.delta);if(!it)return;if(delta>0&&it.kind==='shop'){const p=state.products.find(p=>p.id===it.productId);if(!p)return toast('Produto indisponível.','error');const same=sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===p.id&&i.option===it.option&&(!hasVariantStock(p)||i.color===it.color)),i=>i.qty);const all=sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===p.id),i=>i.qty);if(same>=stockOf(p,it.option,hasVariantStock(p)?it.color:undefined)||p.limitPerOrder&&all>=p.limitPerOrder)return toast('Limite ou estoque atingido.','error');}addDelta(it,delta);});
       root.querySelectorAll('[data-u-shop]').forEach(b => b.addEventListener('click', () => {
         const [prodId, dStr] = b.dataset.uShop.split('|');
         const p = (state.products || []).find(x => x.id === prodId);
@@ -733,8 +747,8 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const delChk = f.querySelector('[name="deliveredNow"]');
         if (delChk) uPdv.deliveredNow = delChk.checked;
       };
-      const liveAmounts=()=>pdvAmounts(resolvedItems,extraAmt,money(uPdv.discount),pdvFeeRate(rates,uPdv.pay),money(uPdv.cashIn));
-      const refreshAmounts=()=>{const a=liveAmounts(),set=(sel,v)=>{const el=root.querySelector(sel);if(el)el.textContent=v;};set('#uPdvLiveTotal',fmtBRL(a.total));set('#uPdvLiveFee','− '+fmtBRL(a.fee));set('#uPdvLiveNet','Líquido estimado: '+fmtBRL(a.net));set('#uPdvLiveChange',fmtBRL(a.change));set('#uPdvJump','Carrinho • '+totalQty+' itens • '+fmtBRL(a.total));const line=root.querySelector('#uPdvDiscountLine');if(line){line.style.display=a.discount>0?'flex':'none';line.querySelector('strong').textContent='− '+fmtBRL(a.discount);}const btn=root.querySelector('#uPdvSubmitBtn');btn.disabled=a.total<=0;btn.textContent=submitLabel(uPdv.pay,simple)+' • '+fmtBRL(a.total);const inst=f.elements.instN;if(inst)for(const opt of inst.options)opt.textContent=opt.value+'x de '+fmtBRL(round2(a.total/Number(opt.value)));};
+      const liveAmounts=()=>{const c=couponInfo();return pdvAmounts(resolvedItems,extraAmt,money(uPdv.discount)+(c.ok?c.discount:0),pdvFeeRate(rates,uPdv.pay),money(uPdv.cashIn));};
+      const refreshAmounts=()=>{const a=liveAmounts(),set=(sel,v)=>{const el=root.querySelector(sel);if(el)el.textContent=v;};set('#uPdvLiveTotal',fmtBRL(a.total));set('#uPdvLiveFee','− '+fmtBRL(a.fee));set('#uPdvLiveNet','Líquido estimado: '+fmtBRL(a.net));set('#uPdvLiveChange',fmtBRL(a.change));set('#uPdvJump','Carrinho • '+totalQty+' itens • '+fmtBRL(a.total));const line=root.querySelector('#uPdvDiscountLine');if(line){line.style.display=a.discount>0?'flex':'none';line.querySelector('strong').textContent='− '+fmtBRL(a.discount);}const btn=root.querySelector('#uPdvSubmitBtn');btn.disabled=a.total<=0;btn.textContent=(shopCheckout?'Finalizar venda':submitLabel(uPdv.pay,simple))+' • '+fmtBRL(a.total);const inst=f.elements.instN;if(inst)for(const opt of inst.options)opt.textContent=opt.value+'x de '+fmtBRL(round2(a.total/Number(opt.value)));};
       f?.addEventListener('input',e=>{syncForm();if(['discount','cashIn'].includes(e.target.name))refreshAmounts();});
       f?.addEventListener('change', (e) => {syncForm();if(['pay','instN'].includes(e.target.name))rerender();else if(['discount','cashIn'].includes(e.target.name))refreshAmounts();});
 
@@ -758,17 +772,18 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const btn=root.querySelector('#uPdvSubmitBtn');busy=true;btn.disabled=true;
         try{
           if(String(root.querySelector('#uPdvCustomAmt').value)!==String(uPdv.customAmt)||String(root.querySelector('#uPdvCustomDesc').value)!==String(uPdv.customDesc)){throw Error('Aplique o valor avulso antes de gerar a cobrança.');}
-          const a=liveAmounts(),draft={...uPdv,requireShift:true,seller:pdvActors(state).find(a=>a.id===uPdv.sellerId),point:terms.find(t=>t.id===uPdv.terminalId)?.name||'Caixa geral',items:resolvedItems,extra:extraAmt,discount:a.discount,rate:pdvFeeRate(rates,uPdv.pay),expectedTotal:a.total};
+          const currCoupon=couponInfo();if(uPdv.couponCode&&!currCoupon.ok)throw Error(currCoupon.msg);if(currCoupon.coupon?.onePerPerson&&!/^\d{10,11}$/.test(uPdv.phone.replace(/\D/g,'')))throw Error('Informe WhatsApp com DDD para cupom de uso individual.');
+          const a=liveAmounts(),draft={...uPdv,requireShift:true,seller:pdvActors(state).find(a=>a.id===uPdv.sellerId),point:terms.find(t=>t.id===uPdv.terminalId)?.name||'Caixa geral',items:resolvedItems,extra:extraAmt,discount:Math.max(0,money(uPdv.discount)),rate:pdvFeeRate(rates,uPdv.pay),expectedTotal:a.total};
           if(uPdv.pay!=='Dinheiro'){
             const {next,charge}=createPdvCharge(state,draft);applyPdvNext(ctx,next);
-            Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,done:null});
+            Object.assign(uPdv,{items:[],shopStep:1,couponCode:'',customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,done:null});
             rerender();chargeDetail(ctx,charge.id);toast(uPdv.pay==='Pix'?'Mostre o QR Code para o cliente pagar.':'Passe o valor na maquininha.');return;
           }
           const {next,sale}=executePdvSale(state,draft);
           const previous={...state};Object.assign(state,next);if(persist()===false){Object.assign(state,previous);throw Error('Não foi possível salvar. O carrinho foi mantido.');}
           const evRef=sale.refs.find(r=>r.kind==='ev'),shopRef=sale.refs.find(r=>r.kind==='shop');
           uPdv.done={pending:sale.status==='Pendente',total:sale.total,net:sale.net,fee:sale.fee,discount:sale.discount,pay:sale.pay,channel:sale.channel,buyer:sale.buyer,phone:sale.phone,change:sale.change,proof:uPdv.proof,evId:evRef?.evId,evOrderId:evRef?.id,shopOrderId:shopRef?.id,saleCode:sale.code,summaryItems:sale.items};
-          Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,saleCode:''});
+          Object.assign(uPdv,{items:[],shopStep:1,couponCode:'',customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,saleCode:''});
           toast(sale.status==='Pendente'?'Pedido pendente registrado.':'Venda simulada registrada: '+fmtBRL(sale.total));rerender();
         }catch(err){toast(err.message||'Erro ao registrar venda.');busy=false;btn.disabled=false;}
       });

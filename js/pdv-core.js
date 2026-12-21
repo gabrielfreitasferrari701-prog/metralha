@@ -83,11 +83,12 @@ function executeSaleRaw(state,draft){
  if(evGroups.size>1)throw Error('Conclua um evento por venda.');
  if(evGroups.size&&!draft.buyer?.trim())throw Error('Informe o comprador dos ingressos.');
  for(const [id,lines] of evGroups){const ev=next.events.find(e=>e.id===id);validateEvent(ev,lines);const o=buildOrder(ev,{items:lines.map(i=>i.kind==='ev_combo'?{kind:'combo',comboId:i.comboId,qty:i.qty}:{kind:'lot',typeId:i.typeId,qty:i.qty}),buyer,cpf:draft.cpf||'',phone,isSocio:draft.isSocio,channel,payment:pay,promoterId:channel==='Externa'?draft.promoterId||'':'',sellerName:seller?.name||'',status:pending?'Pendente':'Aprovado'});groups.push({kind:'ev',ev,o,raw:cents(o.total)});}
- if(shop.length){const o=buildShopOrder(next,{lines:shop.map(i=>({productId:i.productId,option:i.option,color:i.color,qty:i.qty})),buyer,phone,isSocio:draft.isSocio,channel,payment:pay,sellerName:seller?.name||'',status:pending?'Pendente':'Aprovado',deliveredNow:false});groups.push({kind:'shop',o,raw:cents(o.total)});}
+ if(draft.couponCode&&(evGroups.size||maq.length||extra>0||!shop.length))throw Error('Cupom exclusivo da Lojinha.');
+ if(shop.length){const o=buildShopOrder(next,{lines:shop.map(i=>({productId:i.productId,option:i.option,color:i.color,qty:i.qty})),buyer,phone,isSocio:draft.isSocio,couponCode:draft.couponCode||'',channel,payment:pay,sellerName:seller?.name||'',status:pending?'Pendente':'Aprovado',deliveredNow:false});if(o.coupon&&next.coupons.find(c=>c.code===o.coupon)?.onePerPerson&&!/^\d{10,11}$/.test(phone.replace(/\D/g,'')))throw Error('Informe WhatsApp com DDD para cupom individual.');groups.push({kind:'shop',o,raw:cents(o.subtotal)});}
  if(maq.length||extra>0){let raw=cents(extra);for(const i of maq){const p=next.posMachineProducts.find(p=>p.id===i.prodId&&p.active!==false);if(!p)throw Error('Produto de maquininha indisponível.');raw+=cents(p.price)*i.qty;}groups.push({kind:'maq',raw,lines:maq});}
  if(pending&&groups.length>1)throw Error('Venda externa pendente: separe cada catálogo para não duplicar cobranças.');
  if(pay==='Pix parcelado'&&(groups.length!==1||groups[0].kind==='maq'))throw Error('Pix parcelado: venda apenas de uma encomenda ou de um evento por vez.');
- const weights=groups.map(g=>g.raw),gross=sum(weights),discount=Math.min(gross,Math.max(0,cents(draft.discount))),total=gross-discount;
+ const weights=groups.map(g=>g.raw),gross=sum(weights),discount=Math.min(gross,Math.max(0,cents(draft.discount))+sum(groups,g=>g.kind==='shop'?cents(g.o.discount):0)),total=gross-discount;
  if(total<=0)throw Error('Informe um valor final positivo.');
  if(cents(draft.expectedTotal)!==total)throw Error('O preço mudou. Revise o carrinho antes de confirmar.');
  if(pay==='Dinheiro'&&(!validMoney(draft.cashIn)||cents(draft.cashIn)<total))throw Error('Valor recebido menor que o total.');

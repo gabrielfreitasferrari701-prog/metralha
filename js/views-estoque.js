@@ -1,3 +1,4 @@
+import { bindLiveSearch } from './ui.js';
 import {commitLocal} from './local-commit.js';
 import {countSnapshot,registerCount} from './shop-service.js';
 import {purchaseSummary,reorderPlan,supplierPerformance,acquisitionHistory,editPurchaseCosts,transitionPurchase,receivePurchase} from './procurement-core.js';
@@ -35,12 +36,12 @@ export function renderEstoque(ctx){
  bind(root){
  root.querySelectorAll('[data-inv-tab]').forEach(b=>b.onclick=()=>{mode=b.dataset.invTab;rerender();});
  root.querySelector('#purchaseFilter')?.addEventListener('change',e=>{purchaseFilter=e.target.value;rerender();});
- root.querySelector('#planQuery')?.addEventListener('change',e=>{planQuery=e.target.value;rerender();});
+ bindLiveSearch(root.querySelector('#planQuery'),value=>{planQuery=value;},rerender);
  root.querySelector('#planSupplier')?.addEventListener('change',e=>{planSupplier=e.target.value;rerender();});
  root.querySelector('#planOrder')?.addEventListener('click',()=>purchaseForm(ctx,planSupplier));
  root.querySelector('#planCsv')?.addEventListener('click',()=>downloadCsvRows('reposicao.csv',['Produto','Variante','Disponível','Demanda','Mínimo','Solicitado','Rascunho','Sugestão','Custo estimado'],planned.map(r=>[r.name,r.option+' '+r.color,r.available??'Encomenda',r.demand,r.minimum,r.ordered,r.draft,r.need,r.estimate??''])));
  root.querySelector('#acqCsv')?.addEventListener('click',()=>downloadCsvRows('aquisicoes.csv',['Data','Pedido','Fornecedor','Produto','Opção','Cor','Quantidade','Custo unitário','Total conhecido'],acquisitions.map(r=>[r.at,r.code,r.supplier,r.name,r.option,r.color,r.qty,r.cost??'',r.amount??''])));
- root.querySelector('#invQ')?.addEventListener('change',e=>{query=e.target.value;rerender();});root.querySelector('#invFilter')?.addEventListener('change',e=>{filter=e.target.value;rerender();});root.querySelector('#invSupplier')?.addEventListener('change',e=>{supplierFilter=e.target.value;rerender();});
+ bindLiveSearch(root.querySelector('#invQ'),value=>{query=value;},rerender);root.querySelector('#invFilter')?.addEventListener('change',e=>{filter=e.target.value;rerender();});root.querySelector('#invSupplier')?.addEventListener('change',e=>{supplierFilter=e.target.value;rerender();});
  root.querySelector('#invCsv')?.addEventListener('click',()=>downloadCsvRows('inventario-metralha.csv',['Produto','SKU','Coleção','Fornecedor','Opção','Cor','Físico estimado','Reservado','Disponível','Demanda sem reserva','Custo unitário'],detailRows.map(({p,v})=>[p.name,v.sku||p.sku,p.collection,supplierName(state,p),v.option,v.color,v.physical??'',v.reserved,p.stockControl===false?'Encomenda':v.qty,v.demand,unitCost(p)??''])));
  root.querySelector('#movesCsv')?.addEventListener('click',()=>downloadCsvRows('movimentacoes-estoque.csv',['Data','Produto','Opção','Cor','Tipo','Quantidade','Antes','Depois','Motivo','Responsável'],state.stockMovements.map(m=>[m.at,m.product,m.option,m.color,m.type,m.delta,m.before,m.after,m.reason,m.by])));
  root.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.adjust.split(':'),p=all.find(x=>x.id===id),v=stockDetail(state,p)[+i];adjustForm(ctx,p,v);});
