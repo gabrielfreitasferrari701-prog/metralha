@@ -11,7 +11,7 @@ const ALL_ON = Object.fromEntries(MODULES.map(([k]) => [k, true]));
 export const BASE_ROLES = {
   'Presidência': { ...ALL_ON },
   'Vice-presidência': { ...ALL_ON },
-  'Tesouraria': { dashboard: true, gerencia:true, agenda: true, lojinha: true, eventos: true, financeiro: true, membros: true },
+  'Tesouraria': { dashboard: true, gerencia:true, agenda: true, lojinha: true, eventos: true, viagens: true, financeiro: true, membros: true },
   'Secretaria': { dashboard: true, agenda: true, membros: true, formularios:true, institucional:true },
   'Produtos': { dashboard: true, agenda: true, lojinha: true },
   'Eventos': { dashboard: true, agenda: true, eventos: true, portaria: true, viagens: true },
