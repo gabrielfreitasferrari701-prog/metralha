@@ -437,5 +437,12 @@ try{
   assert.equal(ok.charge.proof,'data:image/png;base64,AAA');assert.equal(ok.charge.approvalSource,'Manual');assert.equal(ok.next.transactions.length,next.transactions.length+1);
   const row=reports.chargeRows(ok.next).find(r=>r.charge.id===charge.id);assert.equal(row.divergent,false);assert(cobr.name);
  });
+ test('PDV Lojinha: cupom real, uso individual, reserva sem consumir e baixa única',()=>{
+  const s=state();s.coupons=[{id:'c',code:'QA10',type:'pct',value:10,active:true,uses:0,maxUses:2,onePerPerson:true,usedBy:[]}];
+  const draft={items:[{kind:'shop',...line(1),unit:100}],pay:'Pix',expectedTotal:90,buyer:'QA',phone:'65999999999',couponCode:'QA10'};
+  assert.throws(()=>pdv.createPdvCharge(s,{...draft,phone:''}),/WhatsApp/);
+  const {next,charge}=pdv.createPdvCharge(s,draft);assert.equal(charge.total,90);assert.equal(next.coupons[0].uses,0);
+  const resolved=pdv.resolvePdvCharge(next,charge.id,'Aprovado');assert.equal(resolved.next.orders[0].coupon,'QA10');assert.equal(resolved.next.orders[0].total,90);assert.equal(resolved.next.orders[0].discount,10);assert.equal(resolved.next.coupons[0].uses,1);assert.throws(()=>pdv.createPdvCharge(resolved.next,draft),/usou este cupom/);
+ });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}

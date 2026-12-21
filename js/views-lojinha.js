@@ -1,3 +1,4 @@
+import { bindLiveSearch } from './ui.js';
 import {updatePaymentProofStatus} from './supabase.js';
 import {openReceiptReview} from './receipt-review.js';
 import {renderShopService} from './views-shop-service.js';
@@ -16,7 +17,7 @@ import { viewPdvLojinha } from './views-pdv.js';
 
 let prodFilter = 'Todos', prodSearch = '';
 let ordFilter = 'Todos', ordSearch = '', ordStage='Todos', ordChannel='Todos';
-let pdvCart = []; let pdvSearch = ''; let pdvSocio = false;
+
 
 /* Menu enxuto: 7 itens. As abas antigas continuam válidas como subabas internas, então links de outros módulos seguem funcionando. */
 const TABS = [['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['retirada', 'Retirada'], ['pdv', 'Ponto de Venda'], ['formularios', 'Formulários'], ['pagina', 'Prévia'], ['config', 'Configurações']];
@@ -43,11 +44,13 @@ export const ICO = {
 };
 
 /* Ordem única da loja: a mesma no painel, na prévia e na vitrine. Os 4 primeiros publicados viram Destaques. */
-export function shopOrder(state) { return state.products.slice().sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0)); }
+export function shopOrder(state) { return state.products.slice().sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)); }
 function applyOrder(state, ids) {
-  const rest = shopOrder(state).filter(p => !ids.includes(p.id)).map(p => p.id);
+  const ordered = shopOrder(state).map(p=>p.id);
+  const selected = new Set(ids); let cursor=0;
+  const merged = ordered.map(id=>selected.has(id)?ids[cursor++]:id);
   let pub = 0;
-  [...ids, ...rest].forEach((id, i) => { const p = state.products.find(x => x.id === id); if (!p) return; p.sortOrder = i; p.featured = !!p.published && pub++ < 4; });
+  merged.forEach((id, i) => { const p = state.products.find(x => x.id === id); if (!p) return; p.sortOrder = i; p.featured = !!p.published && pub++ < 4; });
 }
 
 export function renderLojinha(ctx) {
@@ -65,7 +68,8 @@ export function renderLojinha(ctx) {
     <nav class="shop-nav subtabs" aria-label="Lojinha">${TABS.map(([id, l]) => `<button class="subtab-btn ${main === id ? 'active' : ''}" data-subtab="${id}">${l}${count(id)}</button>`).join('')}</nav>${inner}${v.html}`,
     bind(root) {
       root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('lojinha', b.dataset.subtab)));
-      root.querySelector('#shopGoPdv')?.addEventListener('click', () => navigate('pdv', 'lojinha'));
+      const activeTab = root.querySelector('.shop-nav .active');
+      if (matchMedia('(max-width: 767px)').matches) activeTab?.scrollIntoView({inline:'center',block:'nearest'});
       v.bind?.(root);
       /* Link antigo "Cupons": abre o modal de cupons sobre a tela de Produtos. */
       if (subtab === 'cupons') queueMicrotask(() => { navigate('lojinha', 'produtos'); openCouponsModal(ctx); });
@@ -84,8 +88,7 @@ function prodCard(p, i, n) {
       <div class="prod-tile-thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy"/>` : ICO.box}</div>
       <div class="prod-tile-info">
         <strong class="prod-tile-name" title="${esc(p.name)}">${esc(p.name)}</strong>
-        <div class="prod-tile-price">${pi.struck ? `<s>${fmtBRL(pi.base)}</s>` : ''}<strong class="tabular">${fmtBRL(pi.final)}</strong>${pi.socio !== null ? `<span class="prod-tile-socio tabular">sócio ${fmtBRL(pi.socio)}</span>` : ''}</div>
-        <div class="prod-tile-stock ${stockCls}">${stockTxt}${p.isKit ? ' · kit' : ''}${promoActive(p) ? ' · em promoção' : ''}</div>
+        <div class="prod-tile-price">${pi.struck ? `<s>${fmtBRL(pi.base)}</s>` : ''}<strong class="tabular">${fmtBRL(pi.final)}</strong>${pi.socio !== null ? `<span class="prod-tile-socio tabular">sócio ${fmtBRL(pi.socio)}</span>` : ''}<span class="prod-tile-stock ${stockCls}">${stockTxt}${p.isKit ? ' · kit' : ''}${promoActive(p) ? ' · promoção' : ''}</span></div>
       </div>
       <span class="shop-pill ${p.published ? 'on' : ''}">${p.published ? 'Publicado' : 'Oculto'}</span>
     </div>
@@ -119,7 +122,7 @@ function viewProducts(ctx) {
     <div class="prod-grid" id="prodList">${list.map((p, i) => prodCard(p, filtered ? -1 : i, filtered ? -1 : list.length)).join('') || emptyState('', 'Nenhum produto', 'Ajuste o filtro ou crie um produto.')}</div></section>`,
     bind(root) {
       root.querySelector('#catalogFilter').addEventListener('change', event => { prodFilter = event.target.value; rerender(); });
-      const q = root.querySelector('#pQ'); q.addEventListener('change', () => { prodSearch = q.value; rerender(); });
+      bindLiveSearch(root.querySelector('#pQ'),value=>{prodSearch=value;},rerender);
       root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
         if (filtered) { toast('Limpe a busca e o filtro para reordenar.'); return; }
         const [id, d] = b.dataset.move.split('|'); const ids = prods.map(p => p.id); const i = ids.indexOf(id), j = i + Number(d);
@@ -129,12 +132,12 @@ function viewProducts(ctx) {
         if (persist() === false) { before.forEach(([pid, so, f]) => { const p = state.products.find(x => x.id === pid); if (p) { p.sortOrder = so; p.featured = f; } }); return; }
         rerender();
       }));
-      root.querySelectorAll('[data-pub]').forEach(c => c.addEventListener('change', () => { const p = state.products.find(x => x.id === c.dataset.pub); p.published = c.checked; if(persist()===false){p.published=!c.checked;c.checked=!c.checked;return;} toast(`${p.name}: ${p.published ? 'publicado' : 'oculto'}`); rerender(); }));
+      root.querySelectorAll('[data-pub]').forEach(c => c.addEventListener('change', () => { const p = state.products.find(x => x.id === c.dataset.pub); const before=state.products.map(x=>[x,x.sortOrder,x.featured]); p.published = c.checked; applyOrder(state,shopOrder(state).map(x=>x.id)); if(persist()===false){p.published=!c.checked;c.checked=!c.checked;before.forEach(([x,o,f])=>{x.sortOrder=o;x.featured=f;});return;} toast(`${p.name}: ${p.published ? 'publicado' : 'oculto'}`); rerender(); }));
       root.querySelector('#pNew').addEventListener('click', () => openProductModal(ctx, null, false));
       root.querySelector('#pNewKit').addEventListener('click', () => openProductModal(ctx, null, true));
       root.querySelector('#pCoupons').addEventListener('click', () => openCouponsModal(ctx));
       root.querySelectorAll('[data-edit-prod]').forEach(b => b.addEventListener('click', () => { const p = state.products.find(x => x.id === b.dataset.editProd); openProductModal(ctx, p, p.isKit); }));
-      root.querySelectorAll('[data-del-prod]').forEach(b => b.addEventListener('click', () => { const p = state.products.find(x => x.id === b.dataset.delProd); if(state.orders.some(o=>(o.lineItems||[]).some(li=>li.productId===p.id))||state.products.some(x=>(x.kitItems||[]).some(k=>k.productId===p.id))||(state.purchaseOrders||[]).some(po=>po.items.some(i=>i.productId===p.id))){toast('Produto com histórico: oculte em vez de apagar.');return;} confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar produto', `Apagar "${p.name}"? Pedidos antigos continuam com o nome do produto.`, () => { state.products = state.products.filter(x => x !== p); if(persist()===false)return; toast('Produto apagado.'); rerender(); }, 'Apagar'); }));
+      root.querySelectorAll('[data-del-prod]').forEach(b => b.addEventListener('click', () => { const p = state.products.find(x => x.id === b.dataset.delProd); if(state.orders.some(o=>(o.lineItems||[]).some(li=>li.productId===p.id))||state.products.some(x=>(x.kitItems||[]).some(k=>k.productId===p.id))||(state.purchaseOrders||[]).some(po=>po.items.some(i=>i.productId===p.id))){toast('Produto com histórico: use “Publicar na loja” para ocultar sem apagar pedidos ou estoque.','error');return;} confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar produto', `Apagar "${p.name}"? Pedidos antigos continuam com o nome do produto.`, () => { state.products = state.products.filter(x => x !== p); if(persist()===false)return; toast('Produto apagado.'); rerender(); }, 'Apagar'); }));
       root.querySelector('#pBulkPromo').addEventListener('click', () => openPromoModal(ctx, cats));
     }
   };
@@ -165,7 +168,7 @@ function viewPerformance(ctx) {
 
 export function openProductModal(ctx, p, isKit) {
   const { state, persist, toast, openModal, closeModal, rerender } = ctx;
-  const d = { images: [...(p?.images || [])], options: [...optionList(p || {})], stock: { ...(p?.stockByOption || {}) }, kitItems: [...(p?.kitItems || [])] };
+  const d = { images: [...(p?.images?.length ? p.images : p?.img ? [p.img] : [])], options: [...optionList(p || {})], stock: { ...(p?.stockByOption || {}) }, kitItems: structuredClone(p?.kitItems || []) };
   const cats = [...new Set(state.products.map(x => x.category))];
   const draw = (m) => {
     const f = m.querySelector('#prodForm');
@@ -177,15 +180,15 @@ export function openProductModal(ctx, p, isKit) {
   };
   const formHtml = (keep) => {
     const v = (k, def) => esc(keep?.[k] ?? def ?? '');
-    const promo = p?.promo || { active: false, type: 'pct', value: 10, startAt: '', endAt: '' };
+    const promo = {...(p?.promo || { active: false, type: 'pct', value: 10, startAt: '', endAt: '' }), ...(keep ? {type:keep.promo_type,value:keep.promo_value} : {})};
     const locked = p && hasVariantStock(p);
     const sc = keep ? keep.stockControl === 'on' : p ? p.stockControl !== false : true;
     return `<form id="prodForm" class="shop-form">
-      <div class="form-group"><label class="form-label">Fotos</label>${imageGrid(d.images, 6)}<p class="form-help">Até 6 fotos quadradas (ideal 1000×1000). A primeira é a capa.</p><input class="input" id="imgUrl" placeholder="…ou cole o link de uma imagem e tecle Enter"/></div>
+      <div class="form-group"><label class="form-label">Fotos</label>${imageGrid(d.images, 6)}<p class="form-help">Até 6 fotos quadradas (ideal 1000×1000). A primeira é a capa.</p><div class="shop-inline"><input class="input" id="imgUrl" name="imgUrl" value="${v('imgUrl','')}" placeholder="Link da foto (https://)"/><button class="btn btn-secondary" type="button" id="imgAdd">Adicionar</button></div></div>
       <div class="form-group"><label class="form-label">Nome *</label><input class="input" name="name" required value="${v('name', p?.name)}"/></div>
       <div class="form-group"><label class="form-label">Descrição</label><textarea class="textarea" name="description" rows="3">${v('description', p?.description)}</textarea></div>
       <div class="grid-2"><div class="form-group"><label class="form-label">Preço base (R$) *</label><input class="input" type="number" step="0.01" min="0" name="price" required value="${v('price', p?.price)}"/></div><div class="form-group"><label class="form-label">Categoria</label><input class="input" name="category" list="catList" value="${v('category', p?.category || (isKit ? 'Kit' : ''))}"/><datalist id="catList">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></div></div>
-      ${discountInput('socio', p?.socioDiscount || { type: 'pct', value: 0 }, 'Desconto de sócio', 'Em % ou R$. Aplicado quando o associado entra na loja.')}
+      ${discountInput('socio', keep ? {type:keep.socio_type,value:keep.socio_value} : (p?.socioDiscount || { type: 'pct', value: 0 }), 'Desconto de sócio', 'Em % ou R$. Aplicado quando o associado entra na loja.')}
       ${isKit ? `<div class="form-group"><label class="form-label">Itens do kit</label><p class="form-help">Kits têm estoque de conjuntos montados, independente do estoque dos componentes.</p><div id="kitBox">${d.kitItems.map((k, i) => `<div class="holder-row"><select class="select" data-kit-p="${i}">${state.products.filter(x => !x.isKit).map(x => `<option value="${x.id}" ${x.id === k.productId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><input class="input input-qty" type="number" min="1" data-kit-q="${i}" value="${k.qty}"/><button type="button" class="icon-btn" data-kit-del="${i}" aria-label="Remover item">${ICO.close}</button></div>`).join('')}</div><button type="button" class="btn btn-ghost btn-xs" id="kitAdd">+ Item no kit</button></div>` : ''}
       ${toggleRow('stockControl', 'Controlar estoque', 'Desligado = estoque ilimitado (sob encomenda).', sc)}
       <div class="form-group"><label class="form-label">Opções do produto (tamanhos) e estoque</label>
@@ -208,14 +211,17 @@ export function openProductModal(ctx, p, isKit) {
     m.querySelector('#prodDup')?.addEventListener('click', () => { const c = JSON.parse(JSON.stringify(p)); c.id = uid('p'); c.name += ' (cópia)'; c.published = false; c.featured = false; c.sold = 0; c.sku='';if(c.variants)c.variants.forEach(v=>{v.qty=0;v.sku='';});c.stockByOption=Object.fromEntries(optionList(c).map(o=>[o,0]));c.stock=0;c.sortOrder = -1; state.products.unshift(c); if(persist()===false){state.products.shift();return;} closeModal(); toast('Produto duplicado como oculto.'); rerender(); });
     bindSegs(m);
     bindImageGrid(m, d.images, () => draw(m), 6, toast);
-    m.querySelector('#imgUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.startsWith('http') && d.images.length < 6) { d.images.push(e.target.value.trim()); draw(m); } } });
+    const addUrl = (redraw=true) => { const input=m.querySelector('#imgUrl'), value=input.value.trim(); if(!value)return true; if(!/^https?:\/\//i.test(value)||d.images.length>=6){toast('Informe uma URL http(s) válida e respeite o limite de 6 fotos.','error');return false;} d.images.push(value);input.value='';if(redraw)draw(m);return true; };
+    m.querySelector('#imgAdd').onclick=()=>addUrl();
+    m.querySelector('#imgUrl').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addUrl();}};
     m.querySelectorAll('[data-opt-del]').forEach(b => b.addEventListener('click', () => { d.options = d.options.filter(o => o !== b.dataset.optDel); if (!d.options.length) d.options = ['Único']; draw(m); }));
     m.querySelector('#optAdd').addEventListener('click', () => { const v = m.querySelector('#optNew').value.trim(); if (v && !d.options.includes(v)) { d.options = d.options.filter(o => o !== 'Único'); d.options.push(v); draw(m); } });
     m.querySelector('#optSizes').addEventListener('click', () => { d.options = ['PP', 'P', 'M', 'G', 'GG']; draw(m); });
+    m.querySelectorAll('[data-kit-p],[data-kit-q]').forEach(el=>el.addEventListener('input',()=>{if(el.hasAttribute('data-kit-p'))d.kitItems[+el.dataset.kitP].productId=el.value;else d.kitItems[+el.dataset.kitQ].qty=Math.max(1,+el.value||1);}));
     m.querySelector('#kitAdd')?.addEventListener('click', () => { const first = state.products.find(x => !x.isKit); if (first) { d.kitItems.push({ productId: first.id, qty: 1 }); draw(m); } });
     m.querySelectorAll('[data-kit-del]').forEach(b => b.addEventListener('click', () => { d.kitItems.splice(+b.dataset.kitDel, 1); draw(m); }));
     m.querySelector('#prodForm').addEventListener('submit', (e) => {
-      e.preventDefault(); const f = e.target; const fd = new FormData(f);
+      e.preventDefault(); if(!addUrl(false))return; const f = e.target; const fd = new FormData(f);
       const stockByOption = Object.fromEntries(d.options.map(o => [o, Math.max(0, +(f.querySelector(`[name="st_${CSS.escape(o)}"]`)?.value || 0))]));
       const kitItems = isKit ? d.kitItems.map((k, i) => ({ productId: m.querySelector(`[data-kit-p="${i}"]`).value, qty: +m.querySelector(`[data-kit-q="${i}"]`).value || 1 })) : [];
       const data = { sku:String(fd.get('sku')||'').trim(),collection:String(fd.get('collection')||'').trim(),supplierId:fd.get('supplierId')||'',unitCost:fd.get('unitCost')===''?null:Number(fd.get('unitCost')),minStock:Math.max(0,Number(fd.get('minStock'))||0), name: fd.get('name').trim(), category: fd.get('category') || 'Geral', description: fd.get('description'), price: money(fd.get('price')), limitPerOrder: +fd.get('limitPerOrder') || 0, socioDiscount: readDiscount(fd, 'socio'), images: d.images, img: d.images[0] || '', options: d.options, stockByOption, stockControl: !!fd.get('stockControl'), colors: String(fd.get('colors') || '').split(',').map(x => x.trim()).filter(Boolean), promo: { active: !!fd.get('promoActive'), ...readDiscount(fd, 'promo'), startAt: fd.get('promoStart'), endAt: fd.get('promoEnd') }, published: !!fd.get('published'), featured: !!fd.get('published') && !!p?.featured, isKit, kitItems };
@@ -228,7 +234,7 @@ export function openProductModal(ctx, p, isKit) {
       data.socioPrice = priceInfo({ ...data, promo: null }, true).final; data.stock = data.stockControl ? sum(Object.values(stockByOption)) : 0;
       let saved=p;if(p)Object.assign(p,data);else {saved={id:uid('p'),emoji:isKit?'🎁':'🦁',sold:0,sortOrder:-1,...data};state.products.unshift(saved);}
       if(saved.stockControl&&!hasVariantStock(saved))for(const o of new Set([...Object.keys(original),...data.options])){const before=Number.isFinite(original[o])?original[o]:0,after=Number(stockByOption[o]||0);if(before!==after)stockLog(state,saved,{option:o,delta:after-before,type:'Cadastro / ajuste',reason:'Edição de produto',before,after});}
-      if(persist()===false)return; closeModal(); toast(p ? 'Produto salvo!' : 'Produto criado!'); rerender();
+      applyOrder(state,shopOrder(state).map(x=>x.id)); if(persist()===false)return; closeModal(); toast(p ? 'Produto salvo!' : 'Produto criado!'); rerender();
     });
   };
   openModal(p ? `Editar ${esc(p.name)}` : isKit ? 'Novo kit' : 'Novo produto', '<div id="prodBody"></div>', (m) => { m.querySelector('#prodBody').innerHTML = formHtml(null); bindAll(m); });
@@ -256,8 +262,9 @@ function viewOrders(ctx) {
       root.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { ordFilter = b.dataset.filter; rerender(); }));
       root.querySelector('#oStage').onchange=e=>{ordStage=e.target.value;rerender();};
       root.querySelector('#oChannel').onchange=e=>{ordChannel=e.target.value;rerender();};
-      const q = root.querySelector('#oQ'); q.addEventListener('change', () => { ordSearch = q.value; rerender(); });
-      root.querySelectorAll('[data-open-ord]').forEach(r => r.addEventListener('click', () => openOrderDrawer(ctx, state.orders.find(o => o.id === r.dataset.openOrd))));
+      bindLiveSearch(root.querySelector('#oQ'),value=>{ordSearch=value;},rerender);
+      root.querySelectorAll('[data-open-ord]').forEach(r => r.addEventListener('click', e=>{if(!e.target.closest('button,a,input'))openOrderDrawer(ctx,state.orders.find(o=>o.id===r.dataset.openOrd));}));
+      root.querySelectorAll('[data-view-ord]').forEach(b=>b.onclick=e=>{e.stopPropagation();openOrderDrawer(ctx,state.orders.find(o=>o.id===b.dataset.viewOrd));});
       root.querySelector('#oExport').addEventListener('click', () => openExport(ctx, list));
     }
   };
@@ -303,7 +310,7 @@ export function openOrderDrawer(ctx, o) {
     <div class="drawer-section"><h4>Operação</h4>${badge(orderStage(state,o),'accent')}<div class="text-dim shop-log">${(o.orderLog||[]).map(l=>`<div>${fmtDate(l.at,true)} · ${esc(l.text)} · ${esc(l.by||'')}</div>`).join('')||'Sem novos registros.'}</div><div class="order-tools"><input class="input" id="oNote" placeholder="Anotação interna"/><button class="btn btn-secondary btn-sm" id="oNoteSave">Salvar</button></div></div>
     <div class="drawer-section shop-inline">${o.status === 'Aprovado' ? '<button class="btn btn-secondary btn-sm" id="oPick">Ir para retirada</button><button class="btn btn-danger btn-sm" id="oRefund">Estornar</button>' : ''}<button class="btn btn-ghost btn-sm" id="oDel">Apagar pedido</button></div>`;
   openDrawer(html, (root) => {
-    root.querySelector('#oNoteSave').onclick=()=>{const v=root.querySelector('#oNote').value.trim();if(!v)return;orderLog(state,o,'Nota: '+v);if(persist()===false)return;openOrderDrawer(ctx,o);};
+    root.querySelector('#oNoteSave').onclick=()=>{const v=root.querySelector('#oNote').value.trim();if(!v)return toast('Digite uma anotação antes de salvar.','error');orderLog(state,o,'Nota: '+v);if(persist()===false)return;openOrderDrawer(ctx,o);};
     root.querySelector('#oViewProof')?.addEventListener('click',()=>openProofModal(ctx.openModal,o.proof,{title:'Comprovante #'+o.code}));
     root.querySelector('#oFinance')?.addEventListener('click',()=>{closeDrawer();ctx.navigate('financeiro','receber');});
     root.querySelectorAll('[data-inst-pay]').forEach(b=>b.addEventListener('click',()=>{
@@ -315,7 +322,8 @@ export function openOrderDrawer(ctx, o) {
     }));
     root.querySelector('#oProof').addEventListener('change', async (e) => {
       const fl = e.target.files[0]; if (!fl) return;
-      o.proof = /^image\//.test(fl.type) ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl);
+      if(fl.size>3*1048576||!(/^image\//.test(fl.type)||fl.type==='application/pdf'))return toast('Envie imagem ou PDF de até 3 MB.','error');
+      try{o.proof = /^image\//.test(fl.type) ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl);}catch(err){return toast('Não foi possível ler o comprovante.','error');}
       orderLog(state,o,'Comprovante anexado');if(persist()===false)return; toast('Comprovante anexado.'); openOrderDrawer(ctx, o);
     });
     root.querySelector('#oOk')?.addEventListener('click', () => {
@@ -338,7 +346,7 @@ export function openOrderDrawer(ctx, o) {
       confirmDialog(ctx.openModal,ctx.closeModal,'Estornar pedido (simulação)',`Cancelar #${o.code}, liberar estoque e registrar ${fmtBRL(amount)} de estorno sobre recebimentos vinculados? Nenhum pagamento externo será feito.`,()=>{try{commitLocal(state,persist,()=>{commitShopOrder(state,o,-1);for(const t of credits)postTx(state,{accountId:t.accountId,amount:t.amount,kind:'out',desc:'Estorno lojinha #'+o.code,category:'Estornos',origin:'shop-refund:'+o.id+':'+t.id});o.status='Estornado';o.reason='Estornado pela diretoria (simulação)';orderLog(state,o,o.reason);(state.refunds||=[]).unshift({id:uid('rf'),date:todayIso(),origin:'Lojinha',ref:o.code,name:buyerName,amount,reason:'Estorno simulado de pedido',status:'Concluído'});});}catch(err){return toast(err.message);}closeDrawer();toast('Estorno interno registrado.');rerender();},'Estornar');
     });
     root.querySelector('#oPick')?.addEventListener('click', () => { closeDrawer(); focusPickup(o.code); ctx.navigate('lojinha', 'retirada'); });
-    root.querySelector('#oDel').addEventListener('click', () => {if(isCommitted(o)||o.status==='Aprovado'||o.status==='Estornado'||(o.orderLog||[]).length){toast('Pedido com histórico operacional ou financeiro: mantenha o registro.');return;}confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar pedido', `Tem certeza que deseja apagar o pedido #${o.code} de ${buyerName}?`, () => { state.orders = state.orders.filter(x => x !== o); if(persist()===false)return; closeDrawer(); rerender(); }, 'Apagar');});
+    root.querySelector('#oDel').addEventListener('click', () => {if(isCommitted(o)||o.status==='Aprovado'||o.status==='Estornado'||(o.orderLog||[]).length){toast('Pedido com histórico operacional ou financeiro: mantenha o registro.','error');return;}confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar pedido', `Tem certeza que deseja apagar o pedido #${o.code} de ${buyerName}?`, () => { state.orders = state.orders.filter(x => x !== o); if(persist()===false)return; closeDrawer(); rerender(); }, 'Apagar');});
   }, 440);
 }
 function addFinTx(state, desc, amount, category) {
@@ -347,48 +355,6 @@ function addFinTx(state, desc, amount, category) {
 }
 
 /* ---------------- Retirada ---------------- */
-/* ---------------- PDV ---------------- */
-function viewPdv(ctx) {
-  const { state, persist, toast, openModal, closeModal, rerender } = ctx;
-  const prods = state.products.filter(p => p.published || p.isKit).filter(p => !pdvSearch || p.name.toLowerCase().includes(pdvSearch.toLowerCase())).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-  const lines = pdvCart.map(l => { const p = state.products.find(x => x.id === l.productId); return { ...l, p, unit: priceInfo(p, pdvSocio).final }; });
-  const total = sum(lines, l => l.unit * l.qty);
-  const mine = state.orders.filter(o => o.channel === 'PDV' && o.sellerName === state.user.name && o.status === 'Aprovado');
-  return {
-    html: `<div class="pdv-layout"><div class="card"><div class="card-header"><div class="card-title">Ponto de venda</div><input class="input" id="pdvQ" placeholder="Buscar produto" value="${esc(pdvSearch)}" style="max-width:220px;"/></div><div class="pdv-grid">${prods.map(p => { const st = totalStock(p); const pi = priceInfo(p, pdvSocio); return `<button class="pdv-tile ${st === 0 ? 'disabled' : ''}" data-pdv="${p.id}" ${st === 0 ? 'disabled' : ''}><div class="pdv-tile-emoji" style="overflow:hidden;padding:0;">${p.images?.[0] ? `<img src="${esc(p.images[0])}" alt="" style="width:100%;height:100%;object-fit:cover;" loading="lazy"/>` : p.emoji || '📦'}</div><strong style="font-size:13px;line-height:1.25;">${esc(p.name)}</strong><span class="text-accent tabular" style="font-weight:700;">${fmtBRL(pi.final)}</span><span class="text-dim" style="font-size:11px;">${st === Infinity ? 'sob encomenda' : st === 0 ? 'esgotado' : st + ' em estoque'}</span></button>`; }).join('')}</div></div>
-    <div class="card"><div class="card-header"><div class="card-title">Venda atual</div><label class="chip"><input type="checkbox" id="pdvSocio" ${pdvSocio ? 'checked' : ''}/> Comprador é sócio</label></div>
-      ${lines.length ? lines.map((l, i) => `<div class="product-item" style="justify-content:space-between;"><div><strong style="font-size:13px;">${esc(l.p.name)}</strong><div class="text-dim" style="font-size:11.5px;">${esc(l.option)}${l.color ? ' • ' + esc(l.color) : ''} • ${fmtBRL(l.unit)}</div></div><div class="qty-ctrl" style="margin:0;"><button data-pl="${i}|-1">−</button><span>${l.qty}</span><button data-pl="${i}|1">+</button></div></div>`).join('') : '<div class="text-dim" style="font-size:13px;padding:10px 0;">Toque nos produtos para adicionar.</div>'}
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg-elevated);border-radius:10px;margin:12px 0;"><span class="text-muted">Total</span><strong class="tabular" style="font-size:22px;">${fmtBRL(total)}</strong></div>
-      <form id="pdvForm"><div class="grid-2"><div class="form-group"><label class="form-label">Comprador *</label><input class="input" name="buyer" required/></div><div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="whatsapp"/></div></div><div class="grid-2"><div class="form-group"><label class="form-label">Pagamento</label><select class="select" name="payment"><option>Pix</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Dinheiro</option></select></div><div class="form-group"><label class="form-label">Cupom</label><input class="input" name="coupon" style="text-transform:uppercase;"/></div></div>${toggleRow('pickedNow', 'Cliente já levou os produtos', 'Marca a retirada como concluída.', true)}<button class="btn btn-primary" style="width:100%;margin-top:10px;" ${lines.length ? '' : 'disabled'}>Finalizar venda</button></form>
-      <div class="text-dim" style="font-size:12px;margin-top:14px;">Minhas vendas hoje: ${mine.filter(o => String(o.createdAt).slice(0, 10) === todayIso()).length} • ${fmtBRL(sum(mine.filter(o => String(o.createdAt).slice(0, 10) === todayIso()), o => o.total))}</div></div></div>`,
-    bind(root) {
-      const q = root.querySelector('#pdvQ'); q.addEventListener('change', () => { pdvSearch = q.value; rerender(); });
-      root.querySelector('#pdvSocio').addEventListener('change', (e) => { pdvSocio = e.target.checked; rerender(); });
-      root.querySelectorAll('[data-pdv]').forEach(b => b.addEventListener('click', () => {
-        const p = state.products.find(x => x.id === b.dataset.pdv); const opts = optionList(p);
-        const add = (option, color) => { const ex = pdvCart.find(l => l.productId === p.id && l.option === option && l.color === color); if (ex) ex.qty++; else pdvCart.push({ productId: p.id, option, color, qty: 1 }); rerender(); };
-        if (opts.length === 1 && (p.colors || []).length <= 1) { add(opts[0], p.colors?.[0] || ''); return; }
-        openModal(esc(p.name), `<div class="form-group"><label class="form-label">Opção</label><div class="chip-row">${opts.map(o => `<button class="chip" data-o="${esc(o)}" ${stockOf(p, o) === 0 ? 'disabled' : ''}>${esc(o)} <span class="chip-count">${stockOf(p, o) === Infinity ? '∞' : stockOf(p, o)}</span></button>`).join('')}</div></div>${(p.colors || []).length > 1 ? `<div class="form-group"><label class="form-label">Cor</label><select class="select" id="pc">${p.colors.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>` : ''}`, (m) => m.querySelectorAll('[data-o]').forEach(x => x.addEventListener('click', () => { const c = m.querySelector('#pc')?.value || p.colors?.[0] || ''; closeModal(); add(x.dataset.o, c); })));
-      }));
-      root.querySelectorAll('[data-pl]').forEach(b => b.addEventListener('click', () => { const [i, d] = b.dataset.pl.split('|'); pdvCart[i].qty += +d; if (pdvCart[i].qty <= 0) pdvCart.splice(i, 1); rerender(); }));
-      root.querySelector('#pdvForm').addEventListener('submit', (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        try {
-          const o = buildShopOrder(state, { lines: pdvCart, buyer: fd.get('buyer'), whatsapp: fd.get('whatsapp'), isSocio: pdvSocio, couponCode: fd.get('coupon'), channel: 'PDV', payment: fd.get('payment'), sellerName: state.user.name });
-          commitShopOrder(state, o, 1);
-          if (fd.get('pickedNow')) o.lineItems.forEach(li => { li.pickedUp = true; li.pickedAt = o.createdAt; li.pickedBy = o.buyer; });
-          state.orders.unshift(o);
-          const acc = fd.get('payment') === 'Dinheiro' ? state.accounts.find(a => /caixa/i.test(a.type + a.name)) : state.accounts.find(a => a.id === state.storeConfig.receivingAccountId); (acc || state.accounts[0]).balance += o.total;
-          addFinTx(state, `PDV Lojinha #${o.code} — ${o.buyer}`, o.total, 'Vendas Lojinha');
-          pdvCart = []; pdvSocio = false; if(persist()===false)return;
-          openModal('Venda registrada', `<div style="text-align:center;"><div class="kpi-value tabular text-success">${fmtBRL(o.total)}</div><p class="text-muted" style="margin:6px 0 12px;">${esc(o.buyer)} • ${esc(o.payment)} • pedido #${esc(o.code)}</p>${o.payment === 'Pix' ? `<div class="qr-box" style="margin:0 auto;">${renderQrSvg('PIX-' + o.code + '-' + o.total.toFixed(2), 130)}</div><div class="text-dim" style="font-size:11px;">Pix simulado</div>` : ''}</div><div class="modal-footer">${o.whatsapp ? `<a class="btn btn-secondary" target="_blank" href="${waLink(o.whatsapp, `🦁 Obrigado pela compra na Lojinha Metralha! Pedido #${o.code}: ${o.items} — ${fmtBRL(o.total)}`)}" style="text-decoration:none;">Enviar recibo no WhatsApp</a>` : ''}<button class="btn btn-primary" data-close-modal>Nova venda</button></div>`);
-          rerender();
-        } catch (err) { toast(err.message); }
-      });
-    }
-  };
-}
-
 /* ---------------- Cupons (modal aberto pela barra de Produtos) ---------------- */
 function openCouponsModal(ctx) {
   const { state, persist, toast, openModal, closeModal } = ctx;
@@ -402,7 +368,7 @@ function openCouponsModal(ctx) {
     m.querySelector('#cpNew').addEventListener('click', () => edit(null));
     m.querySelectorAll('[data-cp-edit]').forEach(b => b.addEventListener('click', () => edit(state.coupons.find(c => c.id === b.dataset.cpEdit))));
     m.querySelectorAll('[data-cp-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.cpCopy, toast)));
-    m.querySelectorAll('[data-cp-del]').forEach(b => b.addEventListener('click', () => { const c = state.coupons.find(x => x.id === b.dataset.cpDel); state.coupons = state.coupons.filter(x => x !== c); if(persist()===false){ state.coupons.push(c); return; } list(); }));
+    m.querySelectorAll('[data-cp-del]').forEach(b => b.addEventListener('click', () => { const c = state.coupons.find(x => x.id === b.dataset.cpDel); confirmDialog(openModal,closeModal,'Excluir cupom', 'Excluir o cupom '+c.code+'?',()=>{const before=state.coupons;state.coupons=before.filter(x=>x!==c);if(persist()===false){state.coupons=before;return;}toast('Cupom excluído.');list();},'Excluir'); }));
   });
   list();
 }
@@ -413,7 +379,7 @@ function viewForms(ctx) {
   const { state, persist, toast, openModal, closeModal, rerender } = ctx;
   return {
     html: `<div class="card"><div class="card-header"><div><div class="card-title">Formulários (${state.forms.length})</div><div class="card-subtitle">Processos seletivos, inscrições, encomendas e pesquisas, com até 50 perguntas</div></div><button class="btn btn-primary btn-sm" id="fNew">+ Formulário</button></div>
-    <div class="grid-2">${state.forms.map(f => `<div class="card" style="background:var(--bg-elevated);"><div class="card-header" style="margin-bottom:6px;"><strong>${esc(f.title)}</strong>${formOpen(f) ? badge('Aberto', 'success') : badge('Fechado', 'neutral')}</div><p class="text-muted" style="font-size:12.5px;margin-bottom:8px;">${esc(f.description)}</p><div class="text-dim" style="font-size:12px;margin-bottom:10px;">${f.fields.length} perguntas • <strong>${realResponses(f).length} respostas</strong>${f.limit ? ` • limite ${f.limit}` : ''}${f.closesAt ? ` • fecha ${fmtDate(f.closesAt, true)}` : ''}</div><div class="pill-btns"><button class="btn btn-primary btn-xs" data-f-res="${f.id}">Respostas</button><button class="btn btn-secondary btn-xs" data-f-edit="${f.id}">Editar</button><button class="btn btn-secondary btn-xs" data-f-insights="${f.id}">Gráficos</button>${f.kind==='Seleção'?'<button class="btn btn-primary btn-xs" data-f-review="'+esc(f.id)+'">Candidaturas</button>':''}<button class="btn btn-secondary btn-xs" data-f-test="${f.id}">Testar</button><button class="btn btn-ghost btn-xs" data-f-link="${f.id}">Copiar link</button><button class="btn btn-ghost btn-xs" data-f-dup="${f.id}">Duplicar</button><button class="btn btn-ghost btn-xs" data-f-del="${f.id}">✕</button></div></div>`).join('') || emptyState('📝', 'Nenhum formulário', 'Crie o primeiro.')}</div></div>`,
+    <div class="grid-2 shop-forms-grid">${state.forms.map(f => `<div class="card shop-form-card"><div class="card-header"><strong>${esc(f.title)}</strong>${formOpen(f) ? badge('Aberto', 'success') : badge('Fechado', 'neutral')}</div><p class="text-muted shop-form-desc">${esc(f.description)}</p><div class="text-dim shop-form-meta">${f.fields.length} perguntas • <strong>${realResponses(f).length} respostas</strong>${f.limit ? ` • limite ${f.limit}` : ''}${f.closesAt ? ` • fecha ${fmtDate(f.closesAt, true)}` : ''}</div><div class="shop-form-actions"><button class="btn btn-primary btn-xs" data-f-res="${f.id}">Respostas</button><button class="btn btn-secondary btn-xs" data-f-edit="${f.id}">Editar</button><button class="btn btn-secondary btn-xs" data-f-insights="${f.id}">Gráficos</button>${f.kind==='Seleção'?'<button class="btn btn-primary btn-xs" data-f-review="'+esc(f.id)+'">Candidaturas</button>':''}<button class="btn btn-secondary btn-xs" data-f-test="${f.id}">Testar</button><button class="btn btn-ghost btn-xs" data-f-link="${f.id}">Copiar link</button><button class="btn btn-ghost btn-xs" data-f-dup="${f.id}">Duplicar</button><button class="btn btn-ghost btn-xs" data-f-del="${f.id}" aria-label="Apagar formulário">Apagar</button></div></div>`).join('') || emptyState('', 'Nenhum formulário', 'Crie o primeiro.')}</div></div>`,
     bind(root) {
       root.querySelector('#fNew').addEventListener('click', () => openFormBuilder(ctx, null));
       root.querySelectorAll('[data-f-edit]').forEach(b => b.addEventListener('click', () => openFormBuilder(ctx, state.forms.find(f => f.id === b.dataset.fEdit))));
@@ -433,13 +399,14 @@ function openFormBuilder(ctx, f) {
   const fieldHtml = (fl, i) => `<div class="fb-field" data-drag-id="${fl.id}"><div class="fb-head"><span class="drag-handle">⋮⋮</span><span class="text-dim" style="font-size:12px;">${i + 1}</span><input class="input" data-fl="${i}|label" value="${esc(fl.label)}" placeholder="Pergunta"/><select class="select" data-fl="${i}|type" style="max-width:170px;">${FIELD_TYPES.map(t => `<option ${t === fl.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <input class="input" data-fl="${i}|help" value="${esc(fl.help || '')}" placeholder="Texto de ajuda (opcional)" style="margin-top:6px;font-size:12.5px;"/>
     ${hasOptions(fl.type) ? `<textarea class="textarea" data-fl="${i}|options" rows="2" placeholder="Uma opção por linha" style="margin-top:6px;font-size:12.5px;">${esc((fl.options || []).join('\n'))}</textarea>` : ''}
-    <div class="grid-2" style="margin-top:6px"><div class="form-group"><label class="form-label">Exibir se (opcional)</label><select class="select" data-fl="${i}|conditionField"><option value="">Sempre</option>${d.fields.slice(0,i).filter(x=>hasOptions(x.type)).map(x=>`<option value="${esc(x.id)}" ${x.id===fl.conditionField?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Resposta necessária</label><input class="input" data-fl="${i}|conditionValue" value="${esc(fl.conditionValue||'')}" placeholder="Exatamente como a opção"/></div></div><div class="fb-foot"><label class="chip"><input type="checkbox" data-fl="${i}|required" ${fl.required ? 'checked' : ''}/> Obrigatória</label><div class="pill-btns"><button type="button" class="btn btn-ghost btn-xs" data-fdup="${i}">Duplicar</button><button type="button" class="btn btn-ghost btn-xs" data-fdel="${i}">Remover</button></div></div></div>`;
+    <div class="grid-2" style="margin-top:6px"><div class="form-group"><label class="form-label">Exibir se (opcional)</label><select class="select" data-fl="${i}|conditionField"><option value="">Sempre</option>${d.fields.slice(0,i).filter(x=>hasOptions(x.type)).map(x=>`<option value="${esc(x.id)}" ${x.id===fl.conditionField?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Resposta necessária</label><input class="input" data-fl="${i}|conditionValue" value="${esc(fl.conditionValue||'')}" placeholder="Exatamente como a opção"/></div></div><div class="fb-foot"><label class="chip"><input type="checkbox" data-fl="${i}|required" ${fl.required ? 'checked' : ''}/> Obrigatória</label><div class="pill-btns"><button type="button" class="icon-btn" data-fmove="${i}|-1" aria-label="Subir pergunta" ${i===0?'disabled':''}>${ICO.up}</button><button type="button" class="icon-btn" data-fmove="${i}|1" aria-label="Descer pergunta" ${i===d.fields.length-1?'disabled':''}>${ICO.down}</button><button type="button" class="btn btn-ghost btn-xs" data-fdup="${i}">Duplicar</button><button type="button" class="btn btn-ghost btn-xs" data-fdel="${i}">Remover</button></div></div></div>`;
   const read = (m) => { m.querySelectorAll('[data-fl]').forEach(el => { const [i, k] = el.dataset.fl.split('|'); const fl = d.fields[i]; if (!fl) return; if (k === 'required') fl.required = el.checked; else if (k === 'options') fl.options = el.value.split('\n').map(x => x.trim()).filter(Boolean); else fl[k] = el.value; }); };
   const drawFields = (m) => { m.querySelector('#fbList').innerHTML = d.fields.map(fieldHtml).join(''); m.querySelector('#fbCount').textContent = `${d.fields.length}/50 perguntas`; bindFields(m); };
   const bindFields = (m) => {
     m.querySelectorAll('[data-fl$="|type"]').forEach(s => s.addEventListener('change', () => { read(m); drawFields(m); }));
     m.querySelectorAll('[data-fdel]').forEach(b => b.addEventListener('click', () => { read(m); d.fields.splice(+b.dataset.fdel, 1); drawFields(m); }));
     m.querySelectorAll('[data-fdup]').forEach(b => b.addEventListener('click', () => { read(m); if (d.fields.length >= 50) return; const c = { ...d.fields[+b.dataset.fdup], id: uid('f') }; d.fields.splice(+b.dataset.fdup + 1, 0, c); drawFields(m); }));
+    m.querySelectorAll('[data-fmove]').forEach(b=>b.onclick=()=>{read(m);const [i,a]=b.dataset.fmove.split('|').map(Number),j=i+a;if(j<0||j>=d.fields.length)return;[d.fields[i],d.fields[j]]=[d.fields[j],d.fields[i]];drawFields(m);});
     bindDragSort(m.querySelector('#fbList'), (ids) => { read(m); d.fields.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); drawFields(m); });
   };
   openModal(f ? 'Editar formulário' : 'Novo formulário', `<form id="fbForm"><div class="form-group"><label class="form-label">Título *</label><input class="input" name="title" required value="${esc(f?.title || '')}"/></div><div class="form-group"><label class="form-label">Descrição</label><textarea class="textarea" name="description" rows="2">${esc(f?.description || '')}</textarea></div>
@@ -457,7 +424,7 @@ function openResponses(ctx, f) {
   const { persist, toast, openModal, rerender } = ctx;
   const cols = [...new Set([...f.fields.filter(x=>x.type!=='Seção').map(x=>x.label),...f.responses.flatMap(r=>Object.keys(r.answers||{}))])];
   const isData = (v) => String(v).startsWith('data:');
-  const draw = () => openModal(`Respostas — ${esc(f.title)} (${f.responses.length})`, `<div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px;"><button class="btn btn-secondary btn-xs" id="rCsv">CSV</button><button class="btn btn-secondary btn-xs" id="rPdf">PDF</button></div>${f.responses.length ? `<div class="table-wrap" style="max-height:60vh;"><table class="data-table"><thead><tr><th>Data</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}<th></th></tr></thead><tbody>${f.responses.map(r => `<tr><td style="white-space:nowrap;">${esc(r.date)}${r.test ? ' ' + badge('teste', 'neutral') : ''}</td>${cols.map(c => { const v = r.answers?.[c] ?? ''; return `<td>${isData(v) ? `<a href="${esc(v)}" target="_blank" class="text-accent">arquivo</a>` : esc(v)}</td>`; }).join('')}<td><button class="btn btn-secondary btn-xs" data-rview="${r.id}">Abrir</button> <button class="btn btn-ghost btn-xs" data-rdel="${r.id}">✕</button></td></tr>`).join('')}</tbody></table></div>` : emptyState('📭', 'Sem respostas', 'Compartilhe o link do formulário.')}`, (m) => {
+  const draw = () => openModal(`Respostas — ${esc(f.title)} (${f.responses.length})`, `<div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px;"><button class="btn btn-secondary btn-xs" id="rCsv">CSV</button><button class="btn btn-secondary btn-xs" id="rPdf">PDF</button></div>${f.responses.length ? `<div class="table-wrap" style="max-height:60vh;"><table class="data-table"><thead><tr><th>Data</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}<th></th></tr></thead><tbody>${f.responses.map(r => `<tr><td style="white-space:nowrap;">${esc(r.date)}${r.test ? ' ' + badge('teste', 'neutral') : ''}</td>${cols.map(c => { const v = r.answers?.[c] ?? ''; return `<td>${isData(v) ? `<a href="${esc(v)}" target="_blank" class="text-accent">arquivo</a>` : esc(v)}</td>`; }).join('')}<td><button class="btn btn-secondary btn-xs" data-rview="${r.id}">Abrir</button> <button class="btn btn-ghost btn-xs" data-rdel="${r.id}">✕</button></td></tr>`).join('')}</tbody></table></div>` : emptyState('', 'Sem respostas', 'Compartilhe o link do formulário.')}`, (m) => {
     m.querySelector('#rCsv').addEventListener('click', () => downloadCsvRows(`respostas-${f.title}.csv`, ['Data', ...cols], f.responses.map(r => [r.date, ...cols.map(c => isData(r.answers?.[c]) ? '(arquivo)' : r.answers?.[c] || '')])));
     m.querySelector('#rPdf').addEventListener('click', () => printDocument(`Respostas — ${f.title}`, `<table><thead><tr><th>Data</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${f.responses.map(r => `<tr><td>${esc(r.date)}</td>${cols.map(c => `<td>${isData(r.answers?.[c]) ? '(arquivo)' : esc(r.answers?.[c] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`));
     m.querySelectorAll('[data-rview]').forEach(b=>b.onclick=()=>{const r=f.responses.find(r=>r.id===b.dataset.rview);openModal('Resposta individual',cols.map(c=>`<div class="ops-row"><div><strong>${esc(c)}</strong><div style="white-space:pre-wrap">${isData(r.answers?.[c])?`<a download="anexo" href="${esc(r.answers[c])}">Baixar arquivo</a>`:esc(r.answers?.[c]||'—')}</div></div></div>`).join('')+'<button class="btn btn-secondary" id="backResponses">Voltar às respostas</button>',n=>n.querySelector('#backResponses').onclick=draw,true);});
@@ -490,24 +457,25 @@ function viewPage(ctx) {
       <div class="form-group"><label class="form-label">Cor principal</label><div class="swatch-row">${sw.map(c => `<button type="button" class="swatch ${sc.primaryColor === c ? 'active' : ''}" style="background:${c};" data-color="${c}"></button>`).join('')}<input type="color" name="primaryColor" value="${esc(sc.primaryColor)}" style="width:36px;height:32px;border:none;background:none;"/></div></div>
       <div class="form-group"><label class="form-label">Slogan</label><input class="input" name="slogan" value="${esc(sc.slogan || '')}"/></div>
       <div class="form-group"><label class="form-label">Descrição da loja</label><textarea class="textarea" name="tagline" rows="3">${esc(sc.tagline || '')}</textarea></div>
-      <div class="grid-2"><div class="form-group"><label class="form-label">Banner (capa)</label><input type="file" accept="image/*" class="input" id="pgBanner"/>${sc.bannerImg ? '<button type="button" class="btn btn-ghost btn-xs" id="pgBannerDel">Remover banner</button>' : ''}</div><div class="form-group"><label class="form-label">Brasão</label><input type="file" accept="image/*" class="input" id="pgLogo"/>${sc.logoImg ? '<button type="button" class="btn btn-ghost btn-xs" id="pgLogoDel">Remover brasão</button>' : ''}</div></div>
+      <div class="grid-2"><div class="form-group"><label class="form-label">Banner (capa)</label><input type="file" accept="image/*" class="input" id="pgBanner"/><button type="button" class="btn btn-ghost btn-xs" id="pgBannerDel" ${sc.bannerImg?'':'hidden'}>Remover banner</button></div><div class="form-group"><label class="form-label">Brasão</label><input type="file" accept="image/*" class="input" id="pgLogo"/><button type="button" class="btn btn-ghost btn-xs" id="pgLogoDel" ${sc.logoImg?'':'hidden'}>Remover brasão</button></div></div>
       <button class="btn btn-primary">Salvar visual</button></form>
       <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border-subtle);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><div><div class="card-title" style="font-size:14px;">Links da página Links</div><div class="text-dim" style="font-size:11.5px;">Use o endereço na bio do Instagram: eventos, viagem, loja e sócio aparecem sozinhos no topo.</div></div><div style="display:flex;gap:6px;"><button type="button" class="btn btn-secondary btn-xs" id="lkCopyBio">Copiar link da bio</button><a class="btn btn-secondary btn-xs" href="/?aba=links" target="_blank" rel="noopener">Abrir ↗</a></div></div><div id="lkList" class="stack-16">${sc.publicLinks.map(l => `<div class="product-item" data-drag-id="${l.id}" style="justify-content:space-between;"><span class="drag-handle">⋮⋮</span><div style="flex:1;min-width:0;"><strong style="font-size:13px;">${esc(l.title)}</strong><div class="text-dim" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;">${esc(l.url)}</div></div><button class="btn btn-ghost btn-xs" data-lk-edit="${l.id}">Editar</button><button class="btn btn-ghost btn-xs" data-lk-del="${l.id}">✕</button></div>`).join('')}</div><button class="btn btn-secondary btn-sm" id="lkAdd" style="margin-top:8px;">+ Link</button></div></div>
       <div class="card" style="position:sticky;top:16px;"><div class="card-header"><div><div class="card-title">Prévia</div><div class="card-subtitle">Atualiza enquanto você edita</div></div><a class="btn btn-secondary btn-sm" href="/?aba=loja" target="_blank" style="text-decoration:none;">Abrir loja ↗</a></div><div id="pgPrev">${prev(sc)}</div>
-      <div class="shop-order"><div class="card-title">Ordem da vitrine</div><p class="form-help">Arraste para reordenar. Os 4 primeiros viram destaques.</p><ol class="shop-order-list" id="pgOrder">${pubList.map((p, i) => `<li class="shop-order-item ${i < 4 ? 'is-top' : ''}" data-drag-id="${p.id}"><span class="drag-handle" aria-hidden="true">${ICO.grip}</span><span class="shop-order-thumb">${p.images?.[0] || p.img ? `<img src="${esc(p.images?.[0] || p.img)}" alt="" loading="lazy"/>` : ''}</span><span class="shop-order-name">${esc(p.name)}</span>${i < 4 ? '<span class="shop-pill on">Destaque</span>' : ''}</li>`).join('') || '<li class="text-dim">Nenhum produto publicado.</li>'}</ol></div></div></div>`,
+      <div class="shop-order"><div class="card-title">Ordem da vitrine</div><p class="form-help">Arraste para reordenar. Os 4 primeiros viram destaques.</p><ol class="shop-order-list" id="pgOrder">${pubList.map((p, i) => `<li class="shop-order-item ${i < 4 ? 'is-top' : ''}" data-drag-id="${p.id}"><span class="drag-handle" aria-hidden="true">${ICO.grip}</span><span class="shop-order-thumb">${p.images?.[0] || p.img ? `<img src="${esc(p.images?.[0] || p.img)}" alt="" loading="lazy"/>` : ''}</span><span class="shop-order-name">${esc(p.name)}</span>${i < 4 ? '<span class="shop-pill on">Destaque</span>' : ''}<div class="shop-reorder"><button type="button" class="icon-btn" data-pg-move="${i}|-1" aria-label="Subir" ${i===0?'disabled':''}>${ICO.up}</button><button type="button" class="icon-btn" data-pg-move="${i}|1" aria-label="Descer" ${i===pubList.length-1?'disabled':''}>${ICO.down}</button></div></li>`).join('') || '<li class="text-dim">Nenhum produto publicado.</li>'}</ol></div></div></div>`,
     bind(root) {
       const f = root.querySelector('#pgForm'); const d = { ...sc };
-      const upd = () => { const fd = new FormData(f); Object.assign(d, { primaryColor: fd.get('primaryColor'), slogan: fd.get('slogan'), tagline: fd.get('tagline') }); root.querySelector('#pgPrev').innerHTML = prev(d); };
+      const upd = () => { const fd = new FormData(f); Object.assign(d, { primaryColor: fd.get('primaryColor'), slogan: fd.get('slogan'), tagline: fd.get('tagline') }); root.querySelector('#pgPrev').innerHTML = prev(d);root.querySelector('#pgBannerDel').hidden=!d.bannerImg;root.querySelector('#pgLogoDel').hidden=!d.logoImg; };
       f.addEventListener('input', upd);
       root.querySelectorAll('[data-color]').forEach(b => b.addEventListener('click', () => { f.primaryColor.value = b.dataset.color; root.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('active', x === b)); upd(); }));
       root.querySelector('#pgBanner').addEventListener('change', async (e) => { if (e.target.files[0]) { d.bannerImg = await compressImage(e.target.files[0], 1600, 0.8); upd(); } });
       root.querySelector('#pgLogo').addEventListener('change', async (e) => { if (e.target.files[0]) { d.logoImg = await compressImage(e.target.files[0], 400, 0.9); upd(); } });
-      root.querySelector('#pgBannerDel')?.addEventListener('click', () => { d.bannerImg = ''; upd(); });
-      root.querySelector('#pgLogoDel')?.addEventListener('click', () => { d.logoImg = ''; upd(); });
+      root.querySelector('#pgBannerDel')?.addEventListener('click', () => { d.bannerImg = '';root.querySelector('#pgBanner').value=''; upd(); });
+      root.querySelector('#pgLogoDel')?.addEventListener('click', () => { d.logoImg = '';root.querySelector('#pgLogo').value=''; upd(); });
       f.addEventListener('submit', (e) => { e.preventDefault(); upd(); Object.assign(sc, { primaryColor: d.primaryColor, slogan: d.slogan, tagline: d.tagline, bannerImg: d.bannerImg, logoImg: d.logoImg }); if(persist()===false)return; toast('Visual da loja salvo!'); rerender(); });
       root.querySelector('#lkCopyBio')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.origin + '/?aba=links'); ctx.toast('Link da bio copiado: ' + location.host + '/?aba=links'); } catch { ctx.toast(location.origin + '/?aba=links'); } });
       root.querySelector('#pgCopyLink').addEventListener('click', () => copyText(storeUrl, toast));
-      bindDragSort(root.querySelector('#pgOrder'), (ids) => { const before = state.products.map(p => [p, p.sortOrder, p.featured]); applyOrder(state, ids); if (persist() === false) { before.forEach(([p, so, f]) => { p.sortOrder = so; p.featured = f; }); return; } toast('Ordem da vitrine salva.'); rerender(); });
+      const saveOrder = (ids) => { const before = state.products.map(p => [p, p.sortOrder, p.featured]); applyOrder(state, ids); if (persist() === false) { before.forEach(([p, so, f]) => { p.sortOrder = so; p.featured = f; }); return; } toast('Ordem da vitrine salva.'); rerender(); };
+      bindDragSort(root.querySelector('#pgOrder'),saveOrder);root.querySelectorAll('[data-pg-move]').forEach(b=>b.onclick=()=>{const [i,d]=b.dataset.pgMove.split('|').map(Number),ids=pubList.map(p=>p.id),j=i+d;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];saveOrder(ids);});
       bindDragSort(root.querySelector('#lkList'), (ids) => { sc.publicLinks.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); if(persist()===false)return; });
       const lk = (l) => ctx.openModal(l ? 'Editar link' : 'Novo link', `<form id="lkF"><div class="form-group"><label class="form-label">Título</label><input class="input" name="title" required value="${esc(l?.title || '')}"/></div><div class="form-group"><label class="form-label">URL</label><input class="input" name="url" type="url" required value="${esc(l?.url || '')}"/></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (m) => m.querySelector('#lkF').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); if (l) { l.title = fd.get('title'); l.url = fd.get('url'); } else sc.publicLinks.push({ id: uid('l'), title: fd.get('title'), url: fd.get('url') }); if(persist()===false)return; ctx.closeModal(); rerender(); }));
       root.querySelector('#lkAdd').addEventListener('click', () => lk(null));
