@@ -1,3 +1,4 @@
+import {commitLocal} from './local-commit.js';
 import {financeRoutine} from './views-financeiro.js';
 import {renderWorkOps} from './views-diretoria.js';
 /* Início (painel da diretoria) e Agenda.
@@ -425,27 +426,29 @@ function agendaForm(ctx, existing = null, defaultDate = todayIso()) {
     m.querySelector('#agendaForm').addEventListener('submit', e => {
       e.preventDefault(); const fd = new FormData(e.target);
       const payload = { title: String(fd.get('title')).trim(), date: fd.get('date'), time: fd.get('time') || '', category: fd.get('category'), location: fd.get('location') || '', visibility: fd.get('visibility'), department:fd.get('department'), notes: fd.get('notes') || '' };
-      if (existing) Object.assign(existing, payload);
+      if(!payload.title||!payload.date){toast('Informe título e data.');return;}
+      let target=existing;
+      try{commitLocal(state,persist,()=>{if (existing) Object.assign(existing, payload);
       else {
         const rep = Number(fd.get('repeat') || 0); const times = rep === 7 ? 8 : rep ? 6 : 1; const group = rep ? 'rep-' + Date.now() : '';
         for (let i = 0; i < times; i++) {
           let date = payload.date;
           if (rep === 30) { const d = new Date(payload.date + 'T12:00:00'); const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+i);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));date=isoOf(d); } else date = addDays(payload.date, rep * i);
-          state.agenda.push({ id: 'ag-' + Date.now() + '-' + i, ...payload, date, group });
+          const item={ id: 'ag-' + Date.now() + '-' + i, ...payload, date, group };state.agenda.push(item);if(i===0)target=item;
         }
       }
+      if(fd.get('notify')&&target)target.notifiedAt=new Date().toISOString();
+      });}catch(err){toast(err.message);return;}
       if (fd.get('notify')) {
-        const target = existing || state.agenda.find(a => a.title === payload.title && a.date === payload.date);
-        if (target) target.notifiedAt = new Date().toISOString();
         const d = new Date(payload.date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
         const msg = `📅 *${payload.title}*\n🗓️ ${d}${payload.time ? ' às ' + payload.time : ''}${payload.location ? '\n📍 ' + payload.location : ''}${payload.notes ? '\n\n' + payload.notes : ''}\n\n— Diretoria Metralha 🦁`;
         window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
       }
-      persist(); closeModal(); toast(existing ? 'Compromisso atualizado!' : 'Compromisso salvo!'); ctx.rerender();
+      closeModal(); toast(existing ? 'Compromisso atualizado!' : 'Compromisso salvo!'); ctx.rerender();
     });
     m.querySelector('#agDel')?.addEventListener('click', () => {
       const same = existing.group ? state.agenda.filter(a => a.group === existing.group && a.date >= existing.date).length : 1;
-      state.agenda = state.agenda.filter(a => a.id !== existing.id); persist(); closeModal(); toast(same > 1 ? 'Apagado só este dia. Os outros da série continuam.' : 'Compromisso apagado.'); ctx.rerender();
+      try{commitLocal(state,persist,()=>{state.agenda=state.agenda.filter(a=>a.id!==existing.id);});}catch(err){toast(err.message);return;} closeModal(); toast(same > 1 ? 'Apagado só este dia. Os outros da série continuam.' : 'Compromisso apagado.'); ctx.rerender();
     });
   });
 }
