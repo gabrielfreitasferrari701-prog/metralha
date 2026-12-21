@@ -11,6 +11,7 @@ const COLS = [
   ['pdvCharges','Cobrança de PDV','Financeiro',c=>c.code+' · '+c.operator],
   ['pdvSales','Venda de PDV','Financeiro',c=>c.code+' · '+c.operator],
   ['pdvClosings','Fechamento de turno','Financeiro',c=>c.operator],
+  ['bankFeed','Transação bancária simulada','Financeiro',r=>r.id+' · '+(r.reference||'sem referência')],
   ['orders', 'Pedido', 'Pedido', (o) => `${o.id} · ${o.buyer || ''}`],
   ['plans', 'Plano de sócio', 'Plano', (p) => p.name],
   ['members', 'Membro', 'Membro', (m) => m.name],

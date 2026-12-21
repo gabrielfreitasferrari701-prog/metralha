@@ -19,6 +19,7 @@ import { openSearch } from './search.js';
 import { renderSite, renderHistorico } from './views-site.js';
 import { auditCheck, auditBaseline, auditCheckpoint, auditRestore } from './audit.js';
 import { openProofModal } from './ui.js';
+import { syncPdvWatch } from './views-pdv-central.js';
 
 const state = loadState();
 let restoreSavedState=stateCheckpoint(state);
@@ -359,6 +360,7 @@ function render() {
   } else view = (map[currentRoute] || renderDashboard)(ctx);
   main.innerHTML = (viewAs ? `<div class="card" style="margin-bottom:14px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-color:rgba(245,208,24,.4);background:rgba(245,208,24,.08);"><span>👁️ Vendo o painel como <strong>${esc(viewAs)}</strong></span><button class="btn btn-secondary btn-xs" id="exitViewAs">Voltar ao meu acesso</button></div>` : '') + view.html;
   main.querySelector('#exitViewAs')?.addEventListener('click', () => { sessionStorage.removeItem('metralha_view_as'); render(); });
+  try { syncPdvWatch(state, navigate, currentRoute); } catch (error) { console.error('Aviso de cobranças indisponível', error); }
   try { if (view.bind) view.bind(main); } catch (error) { console.error("Falha ao ativar a tela",currentRoute,currentSubtab,error); toast("Algumas ações desta tela não carregaram. Reabra o módulo para tentar novamente."); }
   /* Abas que não cabem: mostra a ativa e um degradê indicando que dá para arrastar. */
   main.querySelectorAll('.subtabs').forEach(bar => {
@@ -591,3 +593,5 @@ initCloud();
   window.addEventListener('resize', markWideTables, { passive: true });
   setTimeout(markWideTables, 300);
 })();
+// Mantém o aviso de cobranças abertas atualizado (expiração) sem redesenhar a tela.
+setInterval(() => { try { syncPdvWatch(state, navigate, currentRoute); } catch { /* aviso opcional */ } }, 20000);

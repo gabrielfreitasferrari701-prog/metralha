@@ -351,5 +351,76 @@ try{
   assert.throws(()=>receipt.confirmReceipt(s,{...info,origin:'link:new'},{...data,reason:'irmão',ref:'QA-NEW'}));
   assert.throws(()=>receipt.confirmReceipt(s,{...info,origin:'link:new',amount:51},{...data,reason:'irmão',ref:'QA-NEW',txId:t.id}));
  });
+ const bank=await imp('bank-sim'),reports=await imp('pdv-reports');
+ const pdvBase=()=>{const s=state();s.accounts.push({id:'met',name:'Conta Metralha',balance:0,active:true},{id:'outra',name:'Conta reserva',balance:0,active:true});s.storeConfig.receivingAccountId='met';s.members=[{id:'c1',name:'Cobradora A',role:'Tesouraria'},{id:'c2',name:'Cobrador B',role:'Eventos'}];s.pdvOperatorId='c1';s.pagbankTerminals=[{id:'t1',name:'Moderninha',active:true}];return s;};
+ const avulso=(v,extra={})=>({items:[],extra:v,customDesc:'Teste',expectedTotal:v,pay:'Pix',buyer:'Comprador QA',...extra});
+ test('Banco simulado: só o retorno conferido aprova; valor, conta, prazo e cobrança encerrada ficam retidos',()=>{
+  const s=pdvBase(),now=Date.parse('2026-12-20T20:00:00Z');let a=pdv.createPdvCharge(s,avulso(50),now);
+  let sim=bank.simulateBankEvent(a.next,{scenario:'correto',chargeId:a.charge.id},now+1000),done=bank.processBankFeed(sim.next,now+1000);
+  let c=done.next.pdvCharges[0];assert.equal(c.status,'Aprovado');assert.equal(c.bankTxId,sim.row.id);assert.equal(c.paymentReference,sim.row.id);assert.equal(done.next.accounts.find(x=>x.id==='met').balance,50);assert.equal(done.results[0].outcome,'aprovou');
+  assert.equal(bank.processBankFeed(done.next,now+2000).results.length,0);
+  const rec=bank.reconcileFromBank(done.next,c.id,now+3000);assert.equal(pdv.pdvReconciliationStatus(rec.next,rec.charge),'Conciliado');assert.equal(rec.next.transactions.length,1);
+  for(const [scenario,code] of [['inferior','valor_inferior'],['superior','valor_superior'],['conta','conta']]){
+   a=pdv.createPdvCharge(s,avulso(50),now);sim=bank.simulateBankEvent(a.next,{scenario,chargeId:a.charge.id},now+1000);done=bank.processBankFeed(sim.next,now+1000);
+   assert.equal(done.next.pdvCharges[0].status,'Aguardando',scenario);assert.equal(done.next.transactions.length,0,scenario);assert.equal(done.results[0].outcome,'retido');
+   assert(bank.analyzeBank(done.next,now+1000).rows[0].issues.some(i=>i.code===code),scenario);
+  }
+  a=pdv.createPdvCharge(s,avulso(50),now);sim=bank.simulateBankEvent(a.next,{scenario:'atrasado',chargeId:a.charge.id},now+1000);done=bank.processBankFeed(sim.next,now+1000);
+  assert.equal(pdv.pdvChargeStatus(done.next.pdvCharges[0],now+1000),'Expirado');assert.equal(done.next.transactions.length,0);assert(bank.analyzeBank(done.next,now+1000).rows[0].issues.some(i=>i.code==='atrasado'));
+  a=pdv.createPdvCharge(s,avulso(50),now);const cancelled=pdv.resolvePdvCharge(a.next,a.charge.id,'Cancelado',now+500).next;
+  assert.throws(()=>bank.simulateBankEvent(cancelled,{scenario:'correto',chargeId:a.charge.id},now+1000));
+  sim=bank.simulateBankEvent(cancelled,{scenario:'atrasado',chargeId:a.charge.id},now+1000);done=bank.processBankFeed(sim.next,now+1000);assert.equal(done.next.transactions.length,0);assert(bank.analyzeBank(done.next).rows[0].blocking);
+ });
+ test('Banco simulado: duplicado bloqueado, terceiro registrado, taxa divergente e recebimento sem cobrança',()=>{
+  const s=pdvBase(),now=Date.parse('2026-12-20T20:00:00Z');
+  let a=pdv.createPdvCharge(s,avulso(80),now),sim=bank.simulateBankEvent(a.next,{scenario:'terceiro',chargeId:a.charge.id,payer:'Mãe do comprador'},now+1000),done=bank.processBankFeed(sim.next,now+1000);
+  assert.equal(done.next.pdvCharges[0].payerName,'Mãe do comprador');assert.equal(done.next.pdvCharges[0].status,'Aprovado');
+  assert(bank.analyzeBank(done.next).rows[0].issues.some(i=>i.code==='terceiro'&&i.severity==='info'));
+  const dup=bank.simulateBankEvent(done.next,{scenario:'duplicado',chargeId:a.charge.id},now+2000),after=bank.processBankFeed(dup.next,now+2000);
+  assert.equal(after.next.transactions.length,1);assert.equal(after.results[0].outcome,'retido');assert(bank.analyzeBank(after.next).rows[0].issues.some(i=>i.code==='duplicado'));
+  assert.throws(()=>bank.ingestBankRows(structuredClone(after.next),[structuredClone(dup.row)]),/repetida/);
+  const card=pdv.createPdvCharge(s,avulso(100,{pay:'Crédito 1x',terminalId:'t1',rate:4.98}),now);
+  const fee=bank.simulateBankEvent(card.next,{scenario:'taxa',chargeId:card.charge.id},now+1000),feeDone=bank.processBankFeed(fee.next,now+1000);
+  assert.equal(feeDone.next.pdvCharges[0].status,'Aprovado');assert.equal(fee.row.fee,5.48);assert(bank.analyzeBank(feeDone.next).rows[0].issues.some(i=>i.code==='taxa'));assert.throws(()=>bank.reconcileFromBank(feeDone.next,card.charge.id),/Diferença de taxa/);
+  const unknown=bank.processBankFeed(bank.simulateBankEvent(s,{scenario:'sem_cobranca',amount:33.3,payer:'Fulano'},now).next,now);
+  assert.equal(unknown.next.transactions.length,0);assert.equal(bank.analyzeBank(unknown.next).totals.unknown,1);
+  assert.throws(()=>bank.simulateBankEvent(s,{scenario:'sem_cobranca',amount:0}));
+ });
+ test('Banco simulado: aprovação manual sem retorno, estorno bancário vinculado e limite do estorno',()=>{
+  const s=pdvBase(),now=Date.parse('2026-12-20T20:00:00Z');
+  const a=pdv.createPdvCharge(s,avulso(40),now);assert.throws(()=>pdv.resolvePdvCharge(a.next,a.charge.id,'Aprovado',now+1,{requireReason:true}),/motivo/);
+  const manual=pdv.resolvePdvCharge(a.next,a.charge.id,'Aprovado',now+1,{requireReason:true,manualReason:'Comprovante mostrado'}).next;
+  let an=bank.analyzeBank(manual);assert.equal(an.totals.withoutReceipt,1);assert.equal(manual.pdvCharges[0].approvalSource,'Manual');
+  const sim=bank.simulateBankEvent(manual,{scenario:'atrasado',chargeId:a.charge.id},now+2000);const linked=bank.processBankFeed(sim.next,now+2000);
+  assert.equal(linked.results[0].outcome,'vinculou');assert.equal(linked.next.transactions.length,1);assert.equal(bank.analyzeBank(linked.next).totals.withoutReceipt,0);
+  const b=pdv.createPdvCharge(s,avulso(60),now),paid=bank.processBankFeed(bank.simulateBankEvent(b.next,{scenario:'correto',chargeId:b.charge.id},now+1000).next,now+1000).next;
+  const rowId=paid.bankFeed[0].id;assert.throws(()=>bank.simulateBankEvent(paid,{scenario:'estorno',originalId:rowId,amount:61}),/superior/);
+  const refund=bank.processBankFeed(bank.simulateBankEvent(paid,{scenario:'estorno',originalId:rowId,amount:20},now+5000).next,now+5000).next;
+  const r=bank.analyzeBank(refund).rows[0];assert.equal(r.kind,'estorno');assert.equal(r.original.id,rowId);assert(r.issues.some(i=>i.code==='estorno_sem_sistema'));
+  assert.throws(()=>bank.simulateBankEvent(refund,{scenario:'estorno',originalId:rowId,amount:40.01}),/superior/);
+  assert.equal(refund.transactions.length,1);assert.equal(refund.accounts.find(x=>x.id==='met').balance,60);
+ });
+ test('Painel de cobradores e central: totais por cobrador, filtros, pendências, divergências e diferença de fechamento',()=>{
+  const s=pdvBase(),now=Date.now();s.events=[event()];
+  pdv.openPdvShift(s,{point:'Bar 01',eventId:'ev',openingCash:50},now);
+  let a=pdv.createPdvCharge(s,{...avulso(30),requireShift:true},now);let st=bank.processBankFeed(bank.simulateBankEvent(a.next,{scenario:'correto',chargeId:a.charge.id},now+100).next,now+100).next;
+  const b=pdv.createPdvCharge(st,{...avulso(20),requireShift:true},now+200);st=pdv.resolvePdvCharge(b.next,b.charge.id,'Recusado',now+300).next;
+  const c=pdv.createPdvCharge(st,{...avulso(25),requireShift:true},now+400);st=c.next;
+  st.pdvOperatorId='c2';pdv.openPdvShift(st,{point:'Portaria',openingCash:0},now+500);
+  const cash=pdv.executePdvSale(st,{items:[],extra:15,customDesc:'Água',expectedTotal:15,pay:'Dinheiro',cashIn:20,buyer:'X',requireShift:true});st=cash.next;
+  st=pdv.resolvePdvCharge(st,c.charge.id,'Cancelado',now+600).next;
+  pdv.closePdvShift(st,pdv.pdvActor(st),14,0,'Faltou 1 real',0);
+  const rep=reports.collectorReport(st,{},now+1000),A=rep.list.find(p=>p.id==='c1'),B=rep.list.find(p=>p.id==='c2');
+  assert.equal(A.charged,75);assert.equal(A.chargeCount,3);assert.equal(A.approved,1);assert.equal(A.refused,1);assert.equal(A.cancelled,1);assert.equal(A.received,30);assert.equal(A.byPay.Pix,30);assert.equal(A.shifts,1);assert.deepEqual(A.points,['Bar 01']);assert.equal(A.unreconciled,30);
+  assert.equal(B.charged,15);assert.equal(B.byPay.Dinheiro,15);assert.equal(B.closingDiff,-1);assert.equal(B.closings,1);
+  assert.equal(reports.collectorReport(st,{eventId:'ev'},now+1000).list.find(p=>p.id==='c2')?.chargeCount||0,0);
+  assert.equal(reports.collectorReport(st,{point:'Portaria'},now+1000).totals.charged,15);
+  assert.equal(reports.collectorReport(st,{from:'2000-01-01',to:'2000-01-02'},now+1000).totals.chargeCount,0);
+  const rows=reports.chargeRows(st,now+1000);assert.equal(reports.chargeTotals(rows).approved,30);assert.equal(reports.filterChargeRows(rows,{q:'comprador qa',status:'Aprovado'}).length,1);assert.equal(reports.filterChargeRows(rows,{status:'Recusado'}).length,1);
+  const manual=pdv.createPdvCharge(st,avulso(10),now+2000);st.pdvOperatorId='c2';const mm=pdv.resolvePdvCharge(manual.next,manual.charge.id,'Aprovado',now+2100,{manualReason:'teste'}).next;
+  assert(reports.filterChargeRows(reports.chargeRows(mm,now+3000),{status:'Sem retorno bancário'}).length===1);
+  const big=structuredClone(mm);for(let i=0;i<400;i++)big.pdvCharges.push({...structuredClone(big.pdvCharges[0]),id:'x'+i,code:'COB-X'+i,requestId:'x'+i,status:'Aguardando',expiresAt:new Date(now-1).toISOString()});
+  const t0=Date.now();const many=reports.chargeRows(big,now);assert.equal(reports.chargeTotals(many).expired>=400,true);assert(Date.now()-t0<3000,'Central lenta com centenas de cobranças');
+ });
  console.log(checks.length+' cenários integrados aprovados.');
 }finally{rmSync(dir,{recursive:true,force:true});}
