@@ -1,4 +1,4 @@
-import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts,createPdvCharge,resolvePdvCharge,pdvChargeStatus} from './pdv-core.js';
+import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts,createPdvCharge,resolvePdvCharge,pdvChargeStatus,pdvChargeOpen,pdvActor,pdvActors,retryPdvCharge,reconcilePdvCharge} from './pdv-core.js';
 import {downloadCsvRows,printDocument} from './ui.js';
 /* Maquininha (aba própria com catálogo de produtos, contato direto WhatsApp, cálculo de taxa MDR e fechamento)
    + Motores de Ponto de Venda usados dentro de Eventos (viewPdvEventos) e Lojinha (viewPdvLojinha). */
@@ -148,7 +148,7 @@ export function renderMaquininha(ctx) {
   const localImports = state.pagbankImported || [];
   const allRows = mergePagBankRows(pbCloudRows, localImports);
   const pendCount = allRows.filter(r => !r.reconciled && r.status === 'PAID').length;
-  const chargeCount=(state.pdvCharges||[]).filter(c=>pdvChargeStatus(c)==='Aguardando').length;
+  const chargeCount=(state.pdvCharges||[]).filter(pdvChargeOpen).length;
 
   const views = { vendas: viewPbVendas, cobrar: viewPbCobrar, cobrancas: viewPdvCharges, turnos: viewPdvHistory };
   const v = (views[subtab] || viewPbVendas)(ctx, allRows);
@@ -159,6 +159,7 @@ export function renderMaquininha(ctx) {
       <p>Vendas, cobranças e conferência de recebimentos.</p>
     </div>
     <div class="hero-actions">
+      <button class="btn btn-white" id="pbQuick">+ Cobrar valor</button>
       <button class="btn btn-glass" id="pbTopClose">🧾 Fechar turno</button>
       ${subtab==='vendas'&&pbStatus.configured ? '<button class="btn btn-white" id="pbTopSync">Atualizar PagBank</button>' : ''}
     </div>
@@ -169,11 +170,14 @@ export function renderMaquininha(ctx) {
     <div class="subtabs" style="overflow-x:auto;">
       ${MAQ_TABS.map(([id, l]) => `<button class="subtab-btn ${subtab === id ? 'active' : ''}" data-subtab="${id}">${l}${id === 'vendas' && pendCount ? ` (${pendCount})` : id==='cobrancas'&&chargeCount ? ` (${chargeCount})` : ''}</button>`).join('')}
     </div>
+    <div class="pdv-operator-bar"><span><small>Cobrador em operação · demonstração</small><strong>${esc(pdvActor(state).name)}</strong></span><button class="btn btn-secondary btn-sm" id="pbChangeOperator">Trocar cobrador</button></div>
     ${v.html}`,
     bind(root) {
       root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('maquininha', b.dataset.subtab)));
       root.querySelector('#pbTopClose')?.addEventListener('click', () => openMaqCloseModal(ctx, allRows));
       root.querySelector('#pbTopSync')?.addEventListener('click', () => runPagBankSync(ctx));
+      root.querySelector('#pbQuick').onclick=()=>quickCharge(ctx);
+      root.querySelector('#pbChangeOperator').onclick=()=>selectPdvActor(ctx);
       v.bind?.(root);
     }
   };
@@ -203,8 +207,8 @@ async function runPagBankSync(ctx) {
 }
 
 function openMaqCloseModal(ctx, rows) {
- const {state,openModal,closeModal,persist,toast,rerender}=ctx,operator=state.user?.name||'Diretoria',t=shiftSummary(state,operator);
- const openCharges=(state.pdvCharges||[]).filter(c=>c.operator===operator&&pdvChargeStatus(c)==='Aguardando');
+ const {state,openModal,closeModal,persist,toast,rerender}=ctx,operator=pdvActor(state).name,t=shiftSummary(state,operator);
+ const openCharges=(state.pdvCharges||[]).filter(c=>c.operator===operator&&pdvChargeOpen(c));
  const todayRows=rows.filter(r=>String(r.occurred_at||'').startsWith(todayIso())&&r.status==='PAID');
  openModal('Fechamento de turno — PDV',`<div class="pdv-summary"><strong>${esc(operator)} • ${t.sales.length} venda(s) abertas</strong><div>Recebido no turno: <b>${fmtBRL(t.received)}</b></div><div>A receber: <b>${fmtBRL(t.pending)}</b></div><div>Cartão bruto esperado: <b>${fmtBRL(t.card)}</b></div><div>Dinheiro líquido esperado: <b>${fmtBRL(t.cash)}</b></div></div>
  <p class="text-dim" style="margin:10px 0;font-size:12px;">Cobranças em aberto (não entram no fechamento): ${openCharges.length} • ${fmtBRL(sum(openCharges,c=>c.amount))}.<br>PagBank importado hoje (consulta separada): ${fmtBRL(sum(todayRows,r=>Number(r.gross_amount||0)))}. Não somado ao turno para evitar duplicidade.</p>
@@ -215,8 +219,8 @@ function openMaqCloseModal(ctx, rows) {
 }
 let historyDate='',historyPay='Todos',historySearch='';
 function viewPdvHistory(ctx){
- const {state,rerender,openModal}=ctx,operator=state.user?.name||'Diretoria',t=shiftSummary(state,operator),sales=(state.pdvSales||[]).filter(s=>(!historyDate||s.date===historyDate)&&(historyPay==='Todos'||s.pay===historyPay)&&(!historySearch||[s.code,s.buyer,s.operator,...s.items.map(i=>i.name)].join(' ').toLowerCase().includes(historySearch.toLowerCase())));
- return {html:`<div class="grid-4" style="margin-bottom:14px">${kpi('Vendas no turno',t.sales.length)}${kpi('Recebido',fmtBRL(t.received),'Líquido registrado','success')}${kpi('Dinheiro',fmtBRL(t.cash))}${kpi('Pendente / a receber',fmtBRL(t.pending))}</div><div class="card" style="margin-bottom:14px"><div class="card-header"><div><div class="card-title">Histórico de vendas do PDV</div><div class="card-subtitle">Registro local de demonstração a partir da fase 08</div></div><button class="btn btn-secondary btn-sm" id="pdvExport">Exportar CSV</button></div><div class="pdv-tools"><input class="input" id="pdvHistoryQ" placeholder="Nome, produto, código ou vendedor" value="${esc(historySearch)}"/><input class="input" type="date" id="pdvHistoryDate" value="${esc(historyDate)}"/><select class="select" id="pdvHistoryPay">${['Todos',...PAY_METHODS.map(p=>p.id)].map(p=>`<option ${historyPay===p?'selected':''}>${esc(p)}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" id="pdvHistoryClear">Limpar</button></div>
+ const {state,rerender,openModal}=ctx,operator=pdvActor(state).name,t=shiftSummary(state,operator),sales=(state.pdvSales||[]).filter(s=>(!historyDate||s.date===historyDate)&&(historyPay==='Todos'||s.pay===historyPay)&&(!historySearch||[s.code,s.buyer,s.operator,...s.items.map(i=>i.name)].join(' ').toLowerCase().includes(historySearch.toLowerCase())));
+ return {html:`<div class="grid-4" style="margin-bottom:14px">${kpi('Vendas no turno',t.sales.length)}${kpi('Recebido',fmtBRL(t.received),'Líquido registrado','success')}${kpi('Dinheiro',fmtBRL(t.cash))}${kpi('Pendente / a receber',fmtBRL(t.pending))}</div><div class="card" style="margin-bottom:14px"><div class="card-header"><div><div class="card-title">Histórico de vendas do PDV</div><div class="card-subtitle">Registro de vendas de demonstração</div></div><button class="btn btn-secondary btn-sm" id="pdvExport">Exportar CSV</button></div><div class="pdv-tools"><input class="input" id="pdvHistoryQ" placeholder="Nome, produto, código ou cobrador" value="${esc(historySearch)}"/><input class="input" type="date" id="pdvHistoryDate" value="${esc(historyDate)}"/><select class="select" id="pdvHistoryPay">${['Todos',...PAY_METHODS.map(p=>p.id)].map(p=>`<option ${historyPay===p?'selected':''}>${esc(p)}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" id="pdvHistoryClear">Limpar</button></div>
  ${sales.length?`<div class="table-wrap"><table class="data-table pdv-history-table"><thead><tr><th>Venda</th><th>Operador / cliente</th><th>Pagamento</th><th>Total</th><th>Recebido</th><th>Status</th><th></th></tr></thead><tbody>${sales.map(s=>`<tr><td>#${esc(s.code)}<div class="text-dim">${fmtDate(s.createdAt,true)}</div></td><td>${esc(s.operator)}<div class="text-dim">${esc(s.buyer)}</div></td><td>${esc(s.pay)}</td><td>${fmtBRL(s.total)}</td><td>${fmtBRL(s.received)}</td><td>${statusBadge(s.status)}</td><td><button class="btn btn-secondary btn-sm" data-pdv-detail="${esc(s.id)}">Detalhes</button>${s.chargeId?` <button class="btn btn-ghost btn-sm" data-history-charge="${esc(s.chargeId)}">Cobrança</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:emptyState('🧾','Nenhuma venda neste filtro','Novas vendas feitas pelo PDV unificado aparecem aqui.')}</div>
  <div class="card"><div class="card-header"><div class="card-title">Fechamentos registrados</div></div>${(state.pdvClosings||[]).length?(state.pdvClosings||[]).map(c=>`<div class="pdv-shift-row"><div><strong>${fmtDate(c.at,true)} • ${esc(c.operator)}</strong><div class="text-dim">${c.count} vendas • ${fmtBRL(c.received)} recebido</div></div><div>${badge('Diferença dinheiro '+fmtBRL(c.cashDiff),c.cashDiff?'warn':'success')} ${badge('Diferença cartão '+fmtBRL(c.cardDiff),c.cardDiff?'warn':'success')}</div>${c.note?`<div class="text-dim">${esc(c.note)}</div>`:''}</div>`).join(''):emptyState('📋','Nenhum turno fechado','Use Fechar turno para registrar a conferência.')}</div>`,
  bind(root){root.querySelectorAll('[data-history-charge]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.historyCharge));root.querySelector('#pdvHistoryQ').onchange=e=>{historySearch=e.target.value;rerender();};root.querySelector('#pdvHistoryDate').onchange=e=>{historyDate=e.target.value;rerender();};root.querySelector('#pdvHistoryPay').onchange=e=>{historyPay=e.target.value;rerender();};root.querySelector('#pdvHistoryClear').onclick=()=>{historyDate=historySearch='';historyPay='Todos';rerender();};root.querySelector('#pdvExport').onclick=()=>downloadCsvRows('vendas-pdv.csv',['Código','Data','Operador','Cliente','Pagamento','Total','Taxa estimada','Recebido','Status'],sales.map(s=>[s.code,s.date,s.operator,s.buyer,s.pay,s.total,s.fee,s.received,s.status]));root.querySelectorAll('[data-pdv-detail]').forEach(b=>b.onclick=()=>{const s=sales.find(s=>s.id===b.dataset.pdvDetail);openModal('Venda #'+s.code,`<div class="pdv-summary">${s.items.map(i=>`<div>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</div>`).join('')}<p>Total ${fmtBRL(s.total)} • ${esc(s.pay)} • ${esc(s.status)}</p><p>Taxa ${fmtBRL(s.fee)} • Recebido ${fmtBRL(s.received)}</p><p>Referências: ${esc(s.refs.map(r=>r.code).join(', ')||'Venda avulsa')}</p></div><div class="modal-footer"><button class="btn btn-secondary" id="pdvPrint">Imprimir resumo</button></div>`,m=>m.querySelector('#pdvPrint').onclick=()=>printDocument('Venda #'+s.code,`<p>${esc(s.buyer)} • ${esc(s.pay)} • ${fmtBRL(s.total)}</p>${s.items.map(i=>`<p>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));});}
@@ -321,7 +325,7 @@ function viewPbVendas(ctx, allRows) {
 
       const postRow = async (r) => {
         if (!r || r.reconciled) return false;
-        const matching=(state.pdvSales||[]).some(s=>s.status==='Aprovado'&&s.terminalId&&s.date===String(r.occurred_at||'').slice(0,10)&&Math.abs(s.total-Number(r.gross_amount||0))<.01);
+        const matching=(state.pdvSales||[]).some(s=>!s.demo&&s.status==='Aprovado'&&s.terminalId&&s.date===String(r.occurred_at||'').slice(0,10)&&Math.abs(s.total-Number(r.gross_amount||0))<.01);
         if(matching){toast('Existe uma venda PDV com mesma data e valor. Confira antes de lançar novamente.');return false;}
         const evObj = r.event_id ? state.events.find(x => x.id === r.event_id) : null;
         recordSalePayment(state, {
@@ -372,23 +376,38 @@ function viewPbVendas(ctx, allRows) {
 }
 
 let chargeFilter='Todas',chargeSearch='';
-function chargeBadge(c){const status=pdvChargeStatus(c);return badge(status,status==='Aprovado'?'success':status==='Aguardando'?'warning':status==='Recusado'||status==='Cancelado'?'danger':'neutral');}
+function chargeBadge(c){const status=pdvChargeStatus(c);return badge(status,status==='Aprovado'?'success':pdvChargeOpen(c)?'warning':status==='Recusado'||status==='Cancelado'?'danger':'neutral');}
 function applyPdvNext(ctx,next){
  const previous={...ctx.state};Object.assign(ctx.state,next);
  if(ctx.persist()===false){Object.assign(ctx.state,previous);throw Error('Não foi possível salvar. Tente novamente.');}
+}
+function actorOptions(state,selected='',optional=false){return (optional?'<option value="">Não informado</option>':'')+pdvActors(state).map(a=>`<option value="${esc(a.id)}" ${a.id===selected?'selected':''}>${esc(a.name)}</option>`).join('');}
+function selectPdvActor(ctx){
+ ctx.openModal('Cobrador em operação',`<p class="text-dim">Identificação operacional de teste. Não substitui login individual.</p><form id="pdvActorForm"><div class="form-group"><label class="form-label">Quem está cobrando?</label><select class="select" name="actor">${actorOptions(ctx.state,pdvActor(ctx.state).id)}</select></div><div class="modal-footer"><button class="btn btn-primary">Confirmar cobrador</button></div></form>`,m=>{
+ const f=m.querySelector('#pdvActorForm');f.onsubmit=e=>{e.preventDefault();try{applyPdvNext(ctx,{...ctx.state,pdvOperatorId:f.elements.actor.value});ctx.closeModal();ctx.rerender();ctx.toast('Cobrador atualizado.');}catch(err){ctx.toast(err.message);}};
+ });
+}
+function quickCharge(ctx){
+ const {state,openModal,toast,rerender}=ctx,terms=ensureTerminals(state).filter(t=>t.active!==false),account=state.accounts.find(a=>a.id===(state.storeConfig?.receivingAccountId||'acc-1')&&a.active!==false);
+ openModal('Cobrar valor avulso',`<div class="pdv-summary"><strong>Cobrador: ${esc(pdvActor(state).name)}</strong><div>Destino simulado: ${esc(account?.name||'Conta indisponível')}</div></div><form id="pdvQuickForm"><div class="form-group"><label class="form-label">Valor (R$)</label><input class="input" name="amount" type="number" min=".01" step=".01" required placeholder="0,00"/></div><div class="form-group"><label class="form-label">Motivo da cobrança</label><input class="input" name="desc" required placeholder="Ex.: contribuição ou consumo"/></div><div class="form-group"><label class="form-label">Cliente (opcional)</label><input class="input" name="buyer" placeholder="Nome do comprador"/></div><div class="form-group"><label class="form-label">Vendedor (se diferente ou identificado)</label><select class="select" name="seller">${actorOptions(state,'',true)}</select></div><div class="form-group"><label class="form-label">Pagamento</label><select class="select" name="pay">${['Pix','Débito','Crédito 1x','Crédito 2x+'].map(p=>`<option>${p}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Ponto de venda</label><select class="select" name="point"><option value="">Caixa geral (Pix)</option>${terms.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div><div class="modal-footer"><button class="btn btn-primary">Gerar cobrança de teste</button></div></form>`,m=>{
+ const f=m.querySelector('#pdvQuickForm');f.onsubmit=e=>{e.preventDefault();const v=f.elements,amount=Number(v.amount.value),point=terms.find(t=>t.id===v.point.value),seller=pdvActors(state).find(a=>a.id===v.seller.value);try{const result=createPdvCharge(state,{items:[],extra:amount,expectedTotal:amount,customDesc:v.desc.value,buyer:v.buyer.value,seller,pay:v.pay.value,point:point?.name||'Caixa geral',terminalId:point?.id||'',rate:pdvFeeRate(getMaqRates(state),v.pay.value)});applyPdvNext(ctx,result.next);rerender();chargeDetail(ctx,result.charge.id);toast('Cobrança de teste criada.');}catch(err){toast(err.message);}};
+ });
 }
 function chargeDetail(ctx,id){
  const {state,openModal,closeModal,toast,rerender,navigate}=ctx;
  const c=(state.pdvCharges||[]).find(x=>x.id===id);if(!c){toast('Cobrança não encontrada.');return;}
  const settled=(state.pdvSales||[]).find(s=>s.id===c.saleId),evRef=settled?.refs.find(r=>r.kind==='ev'),event=evRef&&state.events.find(e=>e.id===evRef.evId),eventOrder=event?.orders.find(o=>o.id===evRef.id);
- const status=pdvChargeStatus(c),waiting=status==='Aguardando',pix=c.pay.startsWith('Pix'),qr='METRALHA-DEMO:'+c.code+':'+Math.round(c.amount*100);
+ const status=pdvChargeStatus(c),waiting=pdvChargeOpen(c),pix=c.pay.startsWith('Pix'),qr='METRALHA-DEMO:'+c.code+':'+Math.round(c.amount*100);
  const term=(state.pagbankTerminals||[]).find(t=>t.id===c.terminalId);
  openModal('Cobrança '+esc(c.code),`<div class="pdv-charge-detail ${waiting?'is-waiting':''}" data-charge-id="${esc(c.id)}"><div class="pdv-charge-left">
- <div class="pdv-charge-amount"><div>${chargeBadge(c)} <span class="text-dim">Demonstração</span></div><strong data-charge-total>${fmtBRL(c.amount)}</strong><span>${esc(c.pay)}${c.pay==='Pix parcelado'?' · primeira parcela':''} • ${esc(c.buyer)}</span></div>
- ${waiting? `<div class="pdv-charge-payment">${pix?`<div class="pdv-demo-qr">${renderQrSvg(qr,154)}</div><strong>QR de demonstração</strong><p class="text-dim">Não pagável em aplicativos bancários.</p><button type="button" class="btn btn-secondary btn-sm" id="chargeCopy">Copiar código de teste</button>`:`<strong>${esc(term?.name||'Maquininha')}</strong><p class="text-dim">Aguardando confirmação simulada do cartão. Não houve envio à maquininha real.</p>`}<div class="pdv-charge-timer" id="chargeTimer" aria-live="off"></div></div>` : ''}
+ <div class="pdv-charge-amount"><div>${chargeBadge(c)} <span class="text-dim">Demonstração</span></div><strong data-charge-total>${fmtBRL(c.amount)}</strong><strong class="pdv-charge-operator">Cobrado por ${esc(c.operator)}</strong><span>${esc(c.pay)}${c.pay==='Pix parcelado'?' · primeira parcela':''} • ${esc(c.buyer)}</span></div>
+ ${waiting? `<div class="pdv-charge-payment">${pix?`<div class="pdv-demo-qr">${renderQrSvg(qr,154)}</div><strong>QR de demonstração</strong><p class="text-dim">Não pagável em aplicativos bancários.</p><button type="button" class="btn btn-secondary btn-sm" id="chargeCopy">Copiar código de teste</button>`:`<strong>${esc(term?.name||'Maquininha')}</strong><p class="text-dim">Aguardando confirmação simulada do cartão. Não houve envio à maquininha real.</p>`}${status==='Aguardando'?'<div class="pdv-charge-timer" id="chargeTimer" aria-live="off"></div>':''}</div>` : ''}
  </div><div class="pdv-charge-right">
- ${waiting?`<div class="pdv-charge-actions"><strong>Resultado do pagamento</strong><p class="text-dim">Confirme apenas a simulação. O caixa só muda após aprovação.</p><div class="pdv-charge-buttons"><button class="btn btn-success" type="button" data-charge-resolve="Aprovado">Simular aprovação</button><button class="btn btn-secondary" type="button" data-charge-resolve="Recusado">Simular recusa</button><button class="btn btn-ghost text-danger" type="button" data-charge-resolve="Cancelado">Cancelar cobrança</button></div></div>`:''}
- <div class="pdv-summary"><strong>Itens da venda</strong>${c.items.map(i=>`<div class="pdv-charge-line"><span>${i.qty} × ${esc(i.name)}</span><strong>${fmtBRL(i.sub)}</strong></div>`).join('')}<div class="pdv-charge-line"><span>Total da venda</span><b>${fmtBRL(c.total)}</b></div><div class="text-dim">Operador: ${esc(c.operator)} • ${fmtDate(c.createdAt,true)}</div>${c.saleCode?`<div>Venda vinculada: #${esc(c.saleCode)}</div>`:''}</div>
+ ${waiting?`<div class="pdv-charge-actions"><strong>Resultado do pagamento</strong><p class="text-dim">Confirme apenas a simulação. O caixa só muda após aprovação.</p><div class="form-group"><label class="form-label">Nome do pagador (pode ser outra pessoa)</label><input class="input" id="chargePayer" placeholder="Não identificado"/></div><div class="pdv-charge-buttons"><button class="btn btn-success" type="button" data-charge-resolve="Aprovado">Simular aprovação</button>${status!=='Processando'?'<button class="btn btn-secondary" type="button" data-charge-resolve="Processando">Simular processamento</button>':''}${status!=='Em análise'?'<button class="btn btn-secondary" type="button" data-charge-resolve="Em análise">Simular análise</button>':''}<button class="btn btn-secondary" type="button" data-charge-resolve="Recusado">Simular recusa</button><button class="btn btn-ghost text-danger" type="button" data-charge-resolve="Cancelado">Cancelar cobrança</button></div></div>`:''}
+ ${['Recusado','Cancelado','Expirado'].includes(status)?'<button type="button" class="btn btn-primary" id="chargeRetry">Nova tentativa</button>':''}
+ ${status==='Aprovado'&&c.paymentReference?`<div class="pdv-summary"><strong>Recebimento de teste</strong><div>Pagador: ${esc(c.payerName)}</div><div>Confirmado por: ${esc(c.confirmedBy)}</div><div>Destino: ${esc(c.accountName)}</div><div>Referência: <code class="pdv-ref">${esc(c.paymentReference)}</code></div><div>Crédito líquido simulado: <b>${fmtBRL(c.received)}</b></div>${c.reconciledAt?`<div>${badge('Conciliado','success')} por ${esc(c.reconciledBy)}</div>`:`<button type="button" class="btn btn-primary" id="chargeReconcile">Conferir recebimento</button>`}</div>`:''}
+ <div class="pdv-summary"><strong>Itens da venda</strong>${c.items.map(i=>`<div class="pdv-charge-line"><span>${i.qty} × ${esc(i.name)}</span><strong>${fmtBRL(i.sub)}</strong></div>`).join('')}<div class="pdv-charge-line"><span>Total da venda</span><b>${fmtBRL(c.total)}</b></div><div>Conta de destino: ${esc(c.accountName||'Não registrada na cobrança antiga')}</div><div>Vendedor: ${esc(c.sellerName||'Não informado')}</div><div>Ponto: ${esc(c.point||term?.name||'Caixa geral')}</div><div>Tentativa ${c.attempt||1}${c.previousCode?' · anterior: '+esc(c.previousCode):''}</div><div class="text-dim">${fmtDate(c.createdAt,true)}</div>${c.saleCode?`<div>Venda vinculada: #${esc(c.saleCode)}</div>`:''}</div>
+ ${c.history?.length?`<div class="pdv-summary"><strong>Histórico</strong>${c.history.map(h=>`<div class="pdv-charge-line"><span>${esc(h.status)} · ${esc(h.actor)}</span><small>${fmtDate(h.at,true)}</small></div>`).join('')}</div>`:''}
  ${event&&eventOrder?ticketKitHtml(event,eventOrder):''}
  ${c.draft?.proof?'<button type="button" class="btn btn-secondary" id="chargeProof">Ver comprovante anexado</button>':''}
  </div>
@@ -400,19 +419,26 @@ function chargeDetail(ctx,id){
  m.querySelector('#chargeCopy')?.addEventListener('click',()=>copyText(qr,toast));
  m.querySelector('#chargeRefresh').onclick=()=>chargeDetail(ctx,id);
  m.querySelector('#chargeQueue').onclick=()=>{closeModal();navigate('maquininha','cobrancas');};
- m.querySelector('#chargeReceipt')?.addEventListener('click',()=>printDocument('Venda simulada #'+c.saleCode,`<p>${esc(c.code)} • ${esc(c.buyer)} • ${esc(c.pay)}</p><p>Valor confirmado: ${fmtBRL(c.amount)} • Total da venda: ${fmtBRL(c.total)}</p>${c.items.map(i=>`<p>${i.qty} × ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));
- m.querySelectorAll('[data-charge-resolve]').forEach(b=>b.onclick=()=>{try{const result=resolvePdvCharge(state,id,b.dataset.chargeResolve);applyPdvNext(ctx,result.next);rerender();chargeDetail(ctx,id);toast('Cobrança: '+result.charge.status+'.');}catch(err){toast(err.message);}});
+ m.querySelector('#chargeRetry')?.addEventListener('click',()=>{try{const r=retryPdvCharge(state,id);applyPdvNext(ctx,r.next);rerender();chargeDetail(ctx,r.charge.id);}catch(err){toast(err.message);}});
+ m.querySelector('#chargeReconcile')?.addEventListener('click',()=>reconcileDetail(ctx,c));
+ m.querySelector('#chargeReceipt')?.addEventListener('click',()=>printDocument('COMPROVANTE DEMONSTRATIVO — venda #'+c.saleCode,`<p>Sem pagamento bancário real.</p><p>Cobrador: ${esc(c.operator)} • Pagador: ${esc(c.payerName||'Não informado')} • Vendedor: ${esc(c.sellerName||'Não informado')}</p><p>Conta: ${esc(c.accountName||'Não registrada')} • Referência: ${esc(c.paymentReference||'Não registrada')} • Líquido: ${fmtBRL(c.received||0)}</p><p>${esc(c.code)} • ${esc(c.buyer)} • ${esc(c.pay)}</p><p>Valor confirmado: ${fmtBRL(c.amount)} • Total da venda: ${fmtBRL(c.total)}</p>${c.items.map(i=>`<p>${i.qty} × ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));
+ m.querySelectorAll('[data-charge-resolve]').forEach(b=>b.onclick=()=>{try{const result=resolvePdvCharge(state,id,b.dataset.chargeResolve,Date.now(),{payer:m.querySelector('#chargePayer')?.value});applyPdvNext(ctx,result.next);rerender();chargeDetail(ctx,id);toast('Cobrança: '+result.charge.status+'.');}catch(err){toast(err.message);}});
  },true);
+}
+function reconcileDetail(ctx,c){
+ ctx.openModal('Conferência de recebimento simulado',`<div class="pdv-summary"><strong>Extrato de teste · ${esc(c.accountName)}</strong><div>Referência: <code class="pdv-ref">${esc(c.paymentReference)}</code></div><div>Valor líquido: ${fmtBRL(c.received)}</div><div>Não é um extrato bancário real. A conciliação não movimenta o saldo novamente.</div></div><form id="pdvReconcileForm"><div class="form-group"><label class="form-label">Referência do recebimento</label><input class="input" name="reference" required/></div><div class="form-group"><label class="form-label">Valor líquido recebido</label><input class="input" name="amount" type="number" min="0" step=".01" required/></div><div class="form-group"><label class="form-label">Conta conferida</label><select class="select" name="accountId" required><option value="">Selecione a conta</option>${ctx.state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div><div class="modal-footer"><button type="button" class="btn btn-secondary" id="pdvReconcileFill">Usar dados de teste</button><button class="btn btn-primary">Conciliar</button></div></form>`,m=>{
+ const f=m.querySelector('#pdvReconcileForm'),v=f.elements;m.querySelector('#pdvReconcileFill').onclick=()=>{v.reference.value=c.paymentReference;v.amount.value=c.received;v.accountId.value=c.accountId;};f.onsubmit=e=>{e.preventDefault();try{const r=reconcilePdvCharge(ctx.state,c.id,{reference:v.reference.value,amount:v.amount.value,accountId:v.accountId.value});applyPdvNext(ctx,r.next);ctx.rerender();chargeDetail(ctx,c.id);ctx.toast('Recebimento conciliado sem duplicar o crédito.');}catch(err){ctx.toast(err.message);}};
+ });
 }
 function viewPdvCharges(ctx){
  const {state,rerender,navigate}=ctx;
- const all=state.pdvCharges||[],waiting=all.filter(c=>pdvChargeStatus(c)==='Aguardando'),approved=all.filter(c=>pdvChargeStatus(c)==='Aprovado');
- const rows=all.filter(c=>(chargeFilter==='Todas'||pdvChargeStatus(c)===chargeFilter)&&[c.code,c.saleCode,c.buyer,c.pay,c.operator,...(c.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(chargeSearch.toLowerCase()));
- return {html:`<div class="grid-3 pdv-charge-kpis">${kpi('Aguardando',waiting.length,fmtBRL(sum(waiting,c=>c.amount)),'warning')}${kpi('Aprovadas',approved.length,fmtBRL(sum(approved,c=>c.amount)),'success')}${kpi('Total de cobranças',all.length,'Demonstração')}</div>
+ const all=state.pdvCharges||[],waiting=all.filter(pdvChargeOpen),approved=all.filter(c=>pdvChargeStatus(c)==='Aprovado');
+ const rows=all.filter(c=>(chargeFilter==='Todas'||(chargeFilter==='A conferir'&&c.status==='Aprovado'&&c.paymentReference&&!c.reconciledAt)||(chargeFilter==='Conciliado'&&c.reconciledAt)||pdvChargeStatus(c)===chargeFilter)&&[c.code,c.saleCode,c.buyer,c.pay,c.operator,c.payerName,c.sellerName,c.paymentReference,...(c.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(chargeSearch.toLowerCase()));
+ return {html:`<div class="grid-3 pdv-charge-kpis">${kpi('Aguardando',waiting.length,fmtBRL(sum(waiting,c=>c.amount)),'warning')}${kpi('Aprovadas',approved.length,fmtBRL(sum(approved,c=>c.amount)),'success')}${kpi('A conferir',approved.filter(c=>c.paymentReference&&!c.reconciledAt).length,fmtBRL(sum(approved.filter(c=>c.paymentReference&&!c.reconciledAt),c=>c.received)))}</div>
  <div class="card"><div class="card-header"><div><div class="card-title">Central de cobranças</div><div class="card-subtitle">Reabra qualquer cobrança, mesmo depois de sair do PDV.</div></div><div class="pill-btns"><button class="btn btn-secondary btn-sm" id="chargeExport" type="button">CSV</button><button class="btn btn-primary" id="chargeNew" type="button">+ Nova venda</button></div></div>
- <div class="pdv-charge-tools"><input class="input" id="chargeSearch" value="${esc(chargeSearch)}" placeholder="Buscar código, cliente, produto ou operador"/><select class="select" id="chargeFilter">${['Todas','Aguardando','Aprovado','Recusado','Cancelado','Expirado'].map(s=>`<option ${chargeFilter===s?'selected':''}>${s}</option>`).join('')}</select><button class="btn btn-secondary" id="chargeSearchGo" type="button">Buscar</button><button class="btn btn-ghost" id="chargeClear" type="button">Limpar</button></div>
- <div class="pdv-charge-list">${rows.length?rows.map(c=>`<div class="pdv-charge-row"><div><strong>${esc(c.code)}</strong><div class="text-dim">${fmtDate(c.createdAt,true)} • ${esc(c.buyer)}</div></div><div>${esc(c.pay)}<div class="text-dim">${esc(c.operator)}</div></div><strong class="tabular">${fmtBRL(c.amount)}</strong><div>${chargeBadge(c)}</div><button class="btn btn-secondary btn-sm" type="button" data-charge-open="${esc(c.id)}">${pdvChargeStatus(c)==='Aguardando'?'Reabrir cobrança':'Detalhes'}</button></div>`).join(''):emptyState('','Nenhuma cobrança neste filtro','Crie uma venda Pix ou cartão no ponto de venda.')}</div></div>`,
- bind(root){root.querySelector('#chargeExport').onclick=()=>downloadCsvRows('cobrancas-pdv.csv',['Código','Data','Cliente','Operador','Pagamento','Valor','Total da venda','Situação','Venda vinculada','Ambiente'],rows.map(c=>[c.code,c.createdAt,c.buyer,c.operator,c.pay,c.amount,c.total,pdvChargeStatus(c),c.saleCode||'','Demonstração']));root.querySelector('#chargeNew').onclick=()=>navigate('maquininha','cobrar');root.querySelector('#chargeFilter').onchange=e=>{chargeFilter=e.target.value;rerender();};const search=()=>{chargeSearch=root.querySelector('#chargeSearch').value;rerender();};root.querySelector('#chargeSearchGo').onclick=search;root.querySelector('#chargeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};root.querySelector('#chargeClear').onclick=()=>{chargeSearch='';chargeFilter='Todas';rerender();};root.querySelectorAll('[data-charge-open]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.chargeOpen));}};
+ <div class="pdv-charge-tools"><input class="input" id="chargeSearch" value="${esc(chargeSearch)}" placeholder="Buscar código, cliente, produto ou operador"/><select class="select" id="chargeFilter">${['Todas','Aguardando','Processando','Em análise','Aprovado','A conferir','Conciliado','Recusado','Cancelado','Expirado'].map(s=>`<option ${chargeFilter===s?'selected':''}>${s}</option>`).join('')}</select><button class="btn btn-secondary" id="chargeSearchGo" type="button">Buscar</button><button class="btn btn-ghost" id="chargeClear" type="button">Limpar</button></div>
+ <div class="pdv-charge-list">${rows.length?rows.map(c=>`<div class="pdv-charge-row"><div><strong>${esc(c.operator)}</strong><div class="text-dim">Cobrador · ${esc(c.code)} · ${fmtDate(c.createdAt,true)}</div></div><div>${esc(c.pay)}<div class="text-dim">Cliente: ${esc(c.buyer)}</div></div><strong class="tabular">${fmtBRL(c.amount)}</strong><div>${chargeBadge(c)}${c.status==='Aprovado'&&c.paymentReference?'<div class="text-dim">'+(c.reconciledAt?'Conciliado':'A conferir')+'</div>':''}</div><button class="btn btn-secondary btn-sm" type="button" data-charge-open="${esc(c.id)}">${pdvChargeOpen(c)?'Reabrir cobrança':'Detalhes'}</button></div>`).join(''):emptyState('','Nenhuma cobrança neste filtro','Crie uma venda Pix ou cartão no ponto de venda.')}</div></div>`,
+ bind(root){root.querySelector('#chargeExport').onclick=()=>downloadCsvRows('cobrancas-pdv.csv',['Código','Data','Cobrador','Vendedor','Cliente','Pagador','Pagamento','Valor','Total da venda','Situação','Venda vinculada','Conta destino','Referência','Recebido líquido','Conciliado por','Ambiente'],rows.map(c=>[c.code,c.createdAt,c.operator,c.sellerName||'',c.buyer,c.payerName||'',c.pay,c.amount,c.total,pdvChargeStatus(c),c.saleCode||'',c.accountName||'',c.paymentReference||'',c.received??'',c.reconciledBy||'','Demonstração']));root.querySelector('#chargeNew').onclick=()=>navigate('maquininha','cobrar');root.querySelector('#chargeFilter').onchange=e=>{chargeFilter=e.target.value;rerender();};const search=()=>{chargeSearch=root.querySelector('#chargeSearch').value;rerender();};root.querySelector('#chargeSearchGo').onclick=search;root.querySelector('#chargeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};root.querySelector('#chargeClear').onclick=()=>{chargeSearch='';chargeFilter='Todas';rerender();};root.querySelectorAll('[data-charge-open]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.chargeOpen));}};
 }
 /* ---------------- 2. Ponto de Venda Unificado (mesmo motor de Eventos e Lojinha) ---------------- */
 function viewPbCobrar(ctx) {
@@ -711,7 +737,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
   }
 
   return {
-    html: `<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeStatus(c)==='Aguardando').length} aguardando pagamento</span></div><button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div><div class="grid-2 pdv-unified" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
+    html: `<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(pdvChargeOpen).length} aguardando pagamento</span></div><button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div><div class="grid-2 pdv-unified" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
       <!-- ESQUERDA: CATÁLOGO UNIFICADO -->
       <div class="card">
         <div class="card-header" style="gap:8px;margin-bottom:12px;">
@@ -773,7 +799,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
 
         <form id="uPdvForm">
           <div class="grid-2">
-            <div class="form-group"><label class="form-label">Comprador ${hasEvItems || uPdv.channel === 'Externa' ? '*' : ''}</label><input class="input" name="buyer" ${hasEvItems || uPdv.channel === 'Externa' ? 'required' : ''} value="${esc(uPdv.buyer)}" placeholder="Nome completo"/></div>
+            <div class="form-group"><label class="form-label">Vendedor (opcional)</label><select class="select" name="sellerId">${actorOptions(state,uPdv.sellerId||'',true)}</select><small class="text-dim">Cobrado por ${esc(pdvActor(state).name)}</small></div><div class="form-group"><label class="form-label">Comprador ${hasEvItems || uPdv.channel === 'Externa' ? '*' : ''}</label><input class="input" name="buyer" ${hasEvItems || uPdv.channel === 'Externa' ? 'required' : ''} value="${esc(uPdv.buyer)}" placeholder="Nome completo"/></div>
             <div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="phone" value="${esc(uPdv.phone)}" placeholder="(65) 99999-9999"/></div>
           </div>
 
@@ -911,6 +937,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
         if (!f) return;
         const fd = new FormData(f);
         uPdv.buyer = String(fd.get('buyer') || '');
+        uPdv.sellerId = String(fd.get('sellerId') || '');
         uPdv.phone = String(fd.get('phone') || '');
         if (fd.has('cpf')) uPdv.cpf = String(fd.get('cpf') || '');
         if (fd.has('discount')) uPdv.discount = String(fd.get('discount') || '');
@@ -947,17 +974,17 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const btn=root.querySelector('#uPdvSubmitBtn');busy=true;btn.disabled=true;
         try{
           if(String(root.querySelector('#uPdvCustomAmt').value)!==String(uPdv.customAmt)||String(root.querySelector('#uPdvCustomDesc').value)!==String(uPdv.customDesc)){throw Error('Aplique o valor avulso antes de gerar a cobrança.');}
-          const a=liveAmounts(),draft={...uPdv,items:resolvedItems,extra:extraAmt,discount:a.discount,rate:pdvFeeRate(rates,uPdv.pay),expectedTotal:a.total};
+          const a=liveAmounts(),draft={...uPdv,seller:pdvActors(state).find(a=>a.id===uPdv.sellerId),point:terms.find(t=>t.id===uPdv.terminalId)?.name||'Caixa geral',items:resolvedItems,extra:extraAmt,discount:a.discount,rate:pdvFeeRate(rates,uPdv.pay),expectedTotal:a.total};
           if(uPdv.pay!=='Dinheiro'){
             const {next,charge}=createPdvCharge(state,draft);applyPdvNext(ctx,next);
-            Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',isSocio:false,deliveredNow:true,done:null});
+            Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,done:null});
             rerender();chargeDetail(ctx,charge.id);toast('Cobrança guardada. Você pode acompanhar em Cobranças.');return;
           }
           const {next,sale}=executePdvSale(state,draft);
           const previous={...state};Object.assign(state,next);if(persist()===false){Object.assign(state,previous);throw Error('Não foi possível salvar. O carrinho foi mantido.');}
           const evRef=sale.refs.find(r=>r.kind==='ev'),shopRef=sale.refs.find(r=>r.kind==='shop');
           uPdv.done={pending:sale.status==='Pendente',total:sale.total,net:sale.net,fee:sale.fee,discount:sale.discount,pay:sale.pay,channel:sale.channel,buyer:sale.buyer,phone:sale.phone,change:sale.change,proof:uPdv.proof,evId:evRef?.evId,evOrderId:evRef?.id,shopOrderId:shopRef?.id,saleCode:sale.code,summaryItems:sale.items};
-          Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',isSocio:false,deliveredNow:true,saleCode:''});
+          Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',sellerId:'',isSocio:false,deliveredNow:true,saleCode:''});
           toast(sale.status==='Pendente'?'Pedido pendente registrado.':'Venda simulada registrada: '+fmtBRL(sale.total));rerender();
         }catch(err){toast(err.message||'Erro ao registrar venda.');busy=false;btn.disabled=false;}
       });

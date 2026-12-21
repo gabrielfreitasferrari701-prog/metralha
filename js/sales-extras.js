@@ -124,7 +124,7 @@ export const installmentLink = (ev, o, n) => `${location.origin}/?parcela=${enco
 export const paymentLinkUrl = (code) => `${location.origin}/?pagar=${encodeURIComponent(code)}`;
 
 /* ---------- Livro-Razão Bancário Único (credita conta E grava transação real no Extrato sem duplicar) ---------- */
-export function recordSalePayment(state, { pay = 'Pix', amount = 0, desc = 'Recebimento de venda', category = 'Eventos', origin = '', proof = '', date = todayIso(), notes = '' } = {}) {
+export function recordSalePayment(state, { pay = 'Pix', amount = 0, desc = 'Recebimento de venda', category = 'Eventos', origin = '', proof = '', date = todayIso(), notes = '', accountId = '' } = {}) {
   const val = round2(Math.abs(Number(amount || 0)));
   if (!(val > 0)) return null;
   if (origin) {
@@ -134,7 +134,9 @@ export function recordSalePayment(state, { pay = 'Pix', amount = 0, desc = 'Rece
       return existing;
     }
   }
-  const acc = state.accounts.find(a => (pay === 'Dinheiro' ? /caixa/i.test(a.type + a.name) : a.id === (state.storeConfig?.receivingAccountId || 'acc-1'))) || state.accounts[0];
+  const selected = accountId && state.accounts.find(a => a.id === accountId && a.active !== false);
+  if (accountId && !selected) throw Error('Conta de recebimento indisponível.');
+  const acc = selected || state.accounts.find(a => (pay === 'Dinheiro' ? /caixa/i.test(a.type + a.name) : a.id === (state.storeConfig?.receivingAccountId || 'acc-1'))) || state.accounts[0];
   return postTx(state, {
     date: date || todayIso(),
     desc,
