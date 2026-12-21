@@ -228,7 +228,7 @@ function viewPbCobrar(ctx) {
    - Lojinha da Metralha -> Ponto de venda (viewPdvLojinha)
    - Maquininha • PagBank -> Ponto de Venda Unificado (viewPbCobrar)
    ============================================================================ */
-let uPdv = {
+const newPdvDraft = () => ({
   lastCtx: '',
   shopStep: 1, couponCode: '',
   catalog: 'eventos', // 'eventos' | 'lojinha' | 'maq'
@@ -251,15 +251,17 @@ let uPdv = {
   cashIn: '',
   proof: '',
   done: null, variants: {}
-};
+});
+const generalPdvDraft = newPdvDraft();
+const eventPdvDrafts = new Map();
 
 const PAY_METHODS = [
   { id: 'Pix', label: 'Pix', hint: 'À vista / QR' },
-  { id: 'Pix parcelado', label: '🗓️ Pix parcelado', hint: '2x a 4x' },
+  { id: 'Pix parcelado', label: 'Pix parcelado', hint: '2x a 4x' },
   { id: 'Débito', label: 'Débito', hint: 'Maquininha' },
   { id: 'Crédito 1x', label: 'Crédito 1x', hint: 'Maquininha' },
   { id: 'Crédito 2x+', label: 'Crédito parc.', hint: 'Maquininha' },
-  { id: 'Dinheiro', label: '💵 Dinheiro', hint: 'Com troco' }
+  { id: 'Dinheiro', label: 'Dinheiro', hint: 'Com troco' }
 ];
 
 const SIMPLE_PAY = ['Pix', 'Débito', 'Crédito 1x', 'Dinheiro'];
@@ -274,6 +276,11 @@ function pdvFeeRate(rates, pay) {
 function renderUnifiedPdv(ctx, opts = {}) {
   const { state, persist, toast, rerender, openModal, closeModal } = ctx;
   const shopCheckout=opts.defaultCatalog==='lojinha';
+  const eventCheckout=opts.defaultCatalog==='eventos';
+  const stagedCheckout=shopCheckout||eventCheckout;
+  const eventKey=opts.forcedEvId||state.activeEventId||'';
+  if(eventCheckout&&!eventPdvDrafts.has(eventKey))eventPdvDrafts.set(eventKey,newPdvDraft());
+  const uPdv=eventCheckout?eventPdvDrafts.get(eventKey):generalPdvDraft;
   const ctxKey = `${opts.defaultCatalog || 'maq'}:${opts.forcedEvId || ''}`;
   if (uPdv.lastCtx !== ctxKey) {
     uPdv.lastCtx = ctxKey;
@@ -286,8 +293,8 @@ function renderUnifiedPdv(ctx, opts = {}) {
   const simple = (opts.defaultCatalog || 'maq') === 'maq';
   if (simple) { uPdv.channel = 'PDV'; if (!SIMPLE_PAY.includes(uPdv.pay)) uPdv.pay = 'Pix'; }
   const payMethods = simple ? PAY_METHODS.filter(m => SIMPLE_PAY.includes(m.id)).map(m => m.id === 'Crédito 1x' ? { ...m, label: 'Crédito' } : m) : PAY_METHODS;
-  const events = visibleEvents(state).filter(e => !e.cancelled);
-  const maqProds = ensureMaqProducts(state);
+  const events = visibleEvents(state).filter(e => !e.cancelled && (!eventCheckout||!eventKey||e.id===eventKey));
+  const maqProds = eventCheckout ? (state.posMachineProducts || []) : ensureMaqProducts(state);
   const terms = ensureTerminals(state).filter(t => t.active !== false);
   const rates = getMaqRates(state);
   const shopAll = (state.products || []).filter(p => p.published !== false);
@@ -303,7 +310,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
     const doneEvOrder = doneEv && d.evOrderId ? doneEv.orders.find(o => o.id === d.evOrderId) : null;
     const doneShopOrder = d.shopOrderId ? (state.orders || []).find(o => o.id === d.shopOrderId) : null;
     const receiptText = [
-      `Oi${d.buyer ? ' ' + d.buyer.split(' ')[0] : ''}! 🦁`,
+      `Oi${d.buyer ? ' ' + d.buyer.split(' ')[0] : ''}! `,
       `Resumo da sua compra na Atlética Metralha:`,
       ...(d.summaryItems || []).map(i => `• ${i.qty}x ${i.name} — ${fmtBRL(i.sub)}`),
       `Total: ${fmtBRL(d.total)} (${d.pay})`,
@@ -316,7 +323,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
         <div class="card-header" style="border-bottom:1px solid var(--border-subtle);padding-bottom:14px;margin-bottom:14px;">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:24px;">${d.pending ? '📲' : '✅'}</span>
+              <span style="font-size:24px;">${d.pending ? '' : ''}</span>
               <h3 style="margin:0;">${d.pending ? 'Pedido gerado — Aguardando pagamento' : 'Venda de demonstração registrada'}</h3>
             </div>
             <div class="text-dim" style="font-size:13px;margin-top:4px;">
@@ -441,7 +448,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
 
   if (uPdv.catalog === 'eventos') {
     if (!activeEv) {
-      catalogHtml = emptyState('🎟️', 'Nenhum evento ativo', 'Crie um evento em Eventos & Ingressos para vender aqui.');
+      catalogHtml = emptyState('', 'Nenhum evento ativo', 'Crie um evento em Eventos & Ingressos para vender aqui.');
     } else {
       const lotsHtml = (activeEv.ticketTypes || []).map(t => {
         if (qLower && !t.name.toLowerCase().includes(qLower)) return '';
@@ -455,7 +462,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
           <div class="text-dim" style="font-size:12px;">${l ? `${esc(l.name)} • ${left===Infinity?'ilimitado':left+' disp.'}` : 'Esgotado'}</div>
           <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${l ? fmtBRL(price) : '—'}</div>
           ${l ? `<div class="qty-ctrl">
-            <button type="button" data-u-evl="${esc(activeEv.id)}|${esc(t.id)}|-1">−</button>
+            <button type="button" data-u-evl="${esc(activeEv.id)}|${esc(t.id)}|-1" ${q===0?'disabled':''}>−</button>
             <span>${q}</span>
             <button type="button" data-u-evl="${esc(activeEv.id)}|${esc(t.id)}|1" ${q>=left?'disabled':''}>+</button>
           </div>` : ''}
@@ -465,11 +472,11 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const k = `evc:${activeEv.id}:${c.id}`;
         const q = qtyOf(k);
         return `<div class="pdv-tile" style="${q > 0 ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);' : ''}">
-          <strong>🎁 ${esc(c.name)}</strong>
+          <strong> ${esc(c.name)}</strong>
           <div class="text-dim" style="font-size:12px;">Combo promocional</div>
           <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${fmtBRL(c.price)}</div>
           <div class="qty-ctrl">
-            <button type="button" data-u-evc="${esc(activeEv.id)}|${esc(c.id)}|-1">−</button>
+            <button type="button" data-u-evc="${esc(activeEv.id)}|${esc(c.id)}|-1" ${q===0?'disabled':''}>−</button>
             <span>${q}</span>
             <button type="button" data-u-evc="${esc(activeEv.id)}|${esc(c.id)}|1">+</button>
           </div>
@@ -477,7 +484,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
       }).join('');
       catalogHtml = `
         <div class="form-group" style="margin-bottom:10px;">
-          <select class="select" id="uPdvEvSel">${events.map(e => `<option value="${e.id}" ${e.id === activeEv.id ? 'selected' : ''}>🎉 ${esc(e.name)} (${fmtDate(e.date)})</option>`).join('')}</select>
+          <select class="select" id="uPdvEvSel" ${eventCheckout?'disabled':''}>${events.map(e => `<option value="${e.id}" ${e.id === activeEv.id ? 'selected' : ''}> ${esc(e.name)} (${fmtDate(e.startAt||e.date)})</option>`).join('')}</select>
         </div>
         <div class="pdv-grid">${lotsHtml}${combosHtml}</div>`;
     }
@@ -520,32 +527,32 @@ function renderUnifiedPdv(ctx, opts = {}) {
           <button type="button" data-u-maq="${p.id}|1" aria-label="Adicionar ${esc(p.name)}">+</button>
         </div>
       </div>`;
-    }).join('')}</div>` : emptyState('📦', 'Nenhum produto da Maquininha', 'Abra Produtos do caixa para adicionar.');
+    }).join('')}</div>` : emptyState('', 'Nenhum produto da Maquininha', 'Abra Produtos do caixa para adicionar.');
   }
 
   return {
-    html: `${simple?(activePdvShift(state)?'':'<div class="pdv-charge-strip pdvc-warn-strip"><div><strong>Abra o turno para vender</strong><span class="text-dim"> Sem turno aberto nenhuma venda é registrada.</span></div><button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button></div>'):`<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeOpen(c)).length} aguardando pagamento</span></div><div class="pill-btns">${activePdvShift(state)?`<span class="text-dim">${esc(activePdvShift(state).point)}</span>`:'<button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button>'}<button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div></div>`}${shopCheckout?`<div class="shop-pdv-steps"><strong class="${uPdv.shopStep===1?'active':''}">1. Itens</strong><strong class="${uPdv.shopStep===2?'active':''}">2. Dados e pagamento</strong></div>`:''}<div class="grid-2 pdv-unified ${shopCheckout?`shop-pdv step-${uPdv.shopStep}`:''}" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
+    html: `${simple?(activePdvShift(state)?'':'<div class="pdv-charge-strip pdvc-warn-strip"><div><strong>Abra o turno para vender</strong><span class="text-dim"> Sem turno aberto nenhuma venda é registrada.</span></div><button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button></div>'):`<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeOpen(c)).length} aguardando pagamento</span></div><div class="pill-btns">${activePdvShift(state)?`<span class="text-dim">${esc(activePdvShift(state).point)}</span>`:'<button class="btn btn-primary btn-sm" id="uPdvOpen" type="button">Abrir turno</button>'}<button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div></div>`}${stagedCheckout?`<div class="shop-pdv-steps"><strong class="${uPdv.shopStep===1?'active':''}">1. Itens</strong><strong class="${uPdv.shopStep===2?'active':''}">2. Dados e pagamento</strong></div>`:''}<div class="grid-2 pdv-unified ${stagedCheckout?`shop-pdv step-${uPdv.shopStep}`:''}" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
       <!-- ESQUERDA: CATÁLOGO UNIFICADO -->
-      <div class="card shop-pdv-catalog" ${shopCheckout&&uPdv.shopStep===2?'hidden':''}>
+      <div class="card shop-pdv-catalog" ${stagedCheckout&&uPdv.shopStep===2?'hidden':''}>
         <div class="card-header" style="gap:8px;margin-bottom:12px;">
           <div>
-            <div class="card-title">${simple?'Produtos':'Ponto de Venda Unificado'}</div>
-            ${simple?'':'<div class="card-subtitle">Eventos, Lojinha e Maquininha</div>'}
+            <div class="card-title">${eventCheckout?'Ingressos e combos':simple?'Produtos':'Ponto de Venda Unificado'}</div>
+            ${simple||eventCheckout?'':'<div class="card-subtitle">Eventos, Lojinha e Maquininha</div>'}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             ${simple&&uPdv.catalog==='maq'?'':`<label class="chip" style="cursor:pointer;margin:0;"><input type="checkbox" id="uPdvSocio" ${uPdv.isSocio ? 'checked' : ''}/> Preço de sócio</label>`}
-            <button type="button" class="btn btn-secondary btn-xs" id="uPdvAddProd">Produtos do caixa</button>
+            ${eventCheckout?'':'<button type="button" class="btn btn-secondary btn-xs" id="uPdvAddProd">Produtos do caixa</button>'}
           </div>
         </div>
 
-        <div class="seg" style="margin-bottom:10px;">
+        ${eventCheckout?'':`<div class="seg" style="margin-bottom:10px;">
           <button type="button" class="${uPdv.catalog === 'eventos' ? 'active' : ''}" data-u-cat="eventos">Ingressos</button>
           <button type="button" class="${uPdv.catalog === 'lojinha' ? 'active' : ''}" data-u-cat="lojinha">Lojinha (${shopAll.length})</button>
           <button type="button" class="${uPdv.catalog === 'maq' ? 'active' : ''}" data-u-cat="maq">Bar (${maqProds.filter(p=>p.active!==false).length})</button>
-        </div>
+        </div>`}
 
         <div style="margin-bottom:12px;">
-          <input class="input" id="uPdvSearch" type="search" value="${esc(uPdv.search)}" placeholder="Buscar produto" aria-label="Buscar produto"/>
+          <input class="input" id="uPdvSearch" type="search" value="${esc(uPdv.search)}" placeholder="${eventCheckout?'Buscar ingresso':'Buscar produto'}" aria-label="Buscar item"/>
         </div>
 
         ${catalogHtml}
@@ -585,8 +592,9 @@ function renderUnifiedPdv(ctx, opts = {}) {
         </div>` : ''}
 
         ${shopCheckout&&uPdv.shopStep===1?`<div class="shop-pdv-coupon"><label for="uShopCoupon" class="form-label">Cupom</label><div class="shop-inline"><input class="input" id="uShopCoupon" value="${esc(uPdv.couponCode)}" placeholder="Código do cupom"/><button class="btn btn-secondary" id="uShopCouponApply" type="button">Aplicar</button></div><p class="form-help ${cp.ok?'text-success':'text-warning'}">${esc(cp.msg)}</p><div class="shop-pdv-subtotal">Subtotal <strong>${fmtBRL(rawSubtotal)}</strong></div><button class="btn btn-primary" id="uShopNext" ${total>0?'':'disabled'}>Avançar para pagamento</button></div>`:''}
-        <form id="uPdvForm" ${shopCheckout&&uPdv.shopStep===1?'hidden':''}>
-          ${shopCheckout?'<button type="button" class="btn btn-secondary" id="uShopBack">Voltar aos itens</button>':''}
+        ${eventCheckout&&uPdv.shopStep===1?`<button type="button" class="btn btn-primary event-pdv-next" id="uShopNext" ${total>0?'':'disabled'}>Avançar para pagamento</button>`:''}
+        <form id="uPdvForm" ${stagedCheckout&&uPdv.shopStep===1?'hidden':''}>
+          ${stagedCheckout?'<button type="button" class="btn btn-secondary" id="uShopBack">Voltar aos itens</button>':''}
           <div class="grid-2">
             ${simple?'':`<div class="form-group"><label class="form-label">Vendedor (opcional)</label><select class="select" name="sellerId">${actorOptions(state,uPdv.sellerId||'',true)}</select><small class="text-dim">Cobrado por ${esc(pdvActor(state).name)}</small></div>`}<div class="form-group"><label class="form-label">Comprador ${hasEvItems || uPdv.channel === 'Externa' ? '*' : ''}</label><input class="input" name="buyer" ${hasEvItems || uPdv.channel === 'Externa' ? 'required' : ''} value="${esc(uPdv.buyer)}" placeholder="${hasEvItems?'Nome completo':'Opcional'}"/></div>
             ${simple?'':`<div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="phone" value="${esc(uPdv.phone)}" placeholder="(65) 99999-9999"/></div>`}
@@ -652,12 +660,12 @@ function renderUnifiedPdv(ctx, opts = {}) {
           `}
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
             <button type="submit" class="btn btn-primary" style="width:100%;" id="uPdvSubmitBtn" ${total > 0 ? '' : 'disabled'}>
-              ${shopCheckout?'Finalizar venda':submitLabel(uPdv.pay,simple)} • ${fmtBRL(total)}
+              ${eventCheckout?'Concluir venda':shopCheckout?'Finalizar venda':submitLabel(uPdv.pay,simple)} • ${fmtBRL(total)}
             </button>
             ${simple?'':'<p class="text-dim" style="font-size:12px">Demonstração: cartão e Pix são confirmados manualmente.</p>'}
           </div>
         </form>
-      </div><button type="button" class="btn btn-primary pdv-mobile-checkout" id="uPdvJump" ${shopCheckout&&uPdv.shopStep===2?'hidden':''}>${shopCheckout?'Avançar para pagamento · ':'Carrinho • '}${totalQty} itens • ${fmtBRL(total)}</button>
+      </div><button type="button" class="btn btn-primary pdv-mobile-checkout" id="uPdvJump" ${stagedCheckout&&uPdv.shopStep===2?'hidden':''}>${stagedCheckout?'Avançar para pagamento · ':'Carrinho • '}${totalQty} itens • ${fmtBRL(total)}</button>
     </div>`,
     bind(root) {
       root.querySelector('#uPdvOpen')?.addEventListener('click',()=>openShiftModal(ctx));
@@ -676,7 +684,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
       root.querySelector('#uShopNext')?.addEventListener('click',nextStep);root.querySelector('#uShopBack')?.addEventListener('click',()=>{uPdv.shopStep=1;rerender();});
       root.querySelector('#uShopCouponApply')?.addEventListener('click',()=>{const code=root.querySelector('#uShopCoupon').value.trim().toUpperCase();if(!code&&!uPdv.couponCode)return toast('Informe o código do cupom.','error');uPdv.couponCode=code;rerender();});
       root.querySelector('#uShopCoupon')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();root.querySelector('#uShopCouponApply').click();}});
-      root.querySelector('#uPdvJump')?.addEventListener('click',()=>shopCheckout?nextStep():root.querySelector('#uPdvCheckout').scrollIntoView({behavior:'smooth'}));
+      root.querySelector('#uPdvJump')?.addEventListener('click',()=>stagedCheckout?nextStep():root.querySelector('#uPdvCheckout').scrollIntoView({behavior:'smooth'}));
       root.querySelectorAll('[data-u-line-remove]').forEach(b=>b.onclick=()=>{uPdv.items=uPdv.items.filter(i=>i.key!==b.dataset.uLineRemove);rerender();});
       root.querySelectorAll('[data-u-shop-opt],[data-u-shop-color]').forEach(sel=>sel.onchange=()=>{const id=sel.dataset.uShopOpt||sel.dataset.uShopColor,a=uPdv.variants[id]||={};if(sel.dataset.uShopOpt)a.option=sel.value;else a.color=sel.value;rerender();});
       
@@ -792,7 +800,10 @@ function renderUnifiedPdv(ctx, opts = {}) {
 }
 
 export function viewPdvEventos(ctx, forcedEvId = '') {
-  return renderUnifiedPdv(ctx, { defaultCatalog: 'eventos', forcedEvId });
+  const v=renderUnifiedPdv(ctx,{defaultCatalog:'eventos',forcedEvId});
+  const actor=pdvActor(ctx.state);
+  const sales=(ctx.state.pdvSales||[]).filter(s=>s.cobradorId===actor.id&&s.refs?.some(r=>r.kind==='ev'&&r.evId===forcedEvId)).map(s=>pdvSaleFinance(ctx.state,s));
+  return {html:`<div class="event-pdv">${v.html}<div class="card event-sales"><div class="card-header"><div><div class="card-title">Minhas vendas</div><div class="card-subtitle">${esc(actor.name)} • ${sales.length} venda(s) neste evento</div></div><button class="btn btn-secondary" id="eventSalesOrders">Ver pedidos</button></div>${sales.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Comprador</th><th>Pagamento</th><th>Total</th><th>Situação</th></tr></thead><tbody>${sales.slice(0,20).map(s=>`<tr><td>${esc(s.buyer||'Balcão')}<div class="text-dim">${esc(s.code)}</div></td><td>${esc(s.pay)}</td><td>${fmtBRL(s.total)}</td><td>${badge(s.status,s.status==='Aprovado'?'success':'neutral')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="text-dim">Nenhuma venda registrada por você neste evento.</p>'}</div></div>`,bind(root){v.bind?.(root);root.querySelector('#eventSalesOrders')?.addEventListener('click',()=>ctx.navigate('eventos','pedidos'));}};
 }
 
 export function viewPdvLojinha(ctx) {
