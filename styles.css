@@ -2020,3 +2020,11 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
 .table-wrap>table.table tr:hover{background:var(--bg-elevated)}
 .trip-reg-card .chip-row{margin-bottom:14px;gap:8px}
 .trip-reg-table th,.trip-reg-table td[data-label]::before{color:var(--text-secondary)}
+
+/* Formulários de eventos: rolagem dentro do modal em vez de corte no viewport. */
+.modal-box:has(.event-form) {overflow-y:auto;max-height:calc(100dvh - 24px)}
+@media(max-width:767px){
+ .modal-box:has(.event-form) {width:100%;max-width:100%}
+ .events-admin .btn,.modal-box:has(.event-form) .btn {min-height:40px}
+ .events-admin .card-header>* {min-width:0;max-width:100%}
+}
