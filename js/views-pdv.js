@@ -1,4 +1,4 @@
-import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts} from './pdv-core.js';
+import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts,createPdvCharge,resolvePdvCharge,pdvChargeStatus} from './pdv-core.js';
 import {downloadCsvRows,printDocument} from './ui.js';
 /* Maquininha (aba própria com catálogo de produtos, contato direto WhatsApp, cálculo de taxa MDR e fechamento)
    + Motores de Ponto de Venda usados dentro de Eventos (viewPdvEventos) e Lojinha (viewPdvLojinha). */
@@ -8,13 +8,13 @@ import { uid, shortCode, todayIso, fmtDate, kpi, badge, statusBadge, emptyState,
 import { makePlan, recordSalePayment, buildPixBrCode, resolveReceivingPixAccount, proofBoxHtml, bindProof, needsProof, ticketKitHtml, bindTicketKit, installmentsHtml, bindInstallments, paidSoFar, paymentLinkUrl, pixCheckoutCardHtml, bindPixCheckoutCard, MAX_INSTALLMENTS } from './sales-extras.js';
 import { currentLot, lotPrice, buildOrder, commitOrder } from './events-core.js';
 import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, buildShopOrder, commitShopOrder, hasOptions } from './shop-core.js';
-import { PAGBANK_WEBHOOK_URL, getPagBankStatus, fetchPagBankEvents, syncPagBankSales, createPagBankOrder, markPagBankReconciled, savePagBankConfig, clearPagBankConfig, testPagBankConnection } from './supabase.js';
+import { PAGBANK_WEBHOOK_URL, getPagBankStatus, fetchPagBankEvents, syncPagBankSales, markPagBankReconciled } from './supabase.js';
 
 const MAQ_TABS = [
-  ['vendas', '📡 Vendas & Conciliação PagBank'],
-  ['cobrar', '⚡ Ponto de Venda Unificado'],
+  ['cobrar', 'Ponto de venda'],
+  ['cobrancas', 'Cobranças'],
   ['turnos','Vendas e turnos'],
-  ['config', '⚙️ Configurar PagBank & Moderninhas']
+  ['vendas', 'Conciliação PagBank']
 ];
 
 const DEFAULT_RATES = { debito: 1.99, credito1x: 4.98, creditoParc: 9.9, pixMaq: 0.99 };
@@ -134,7 +134,7 @@ function parsePagBankCsv(text, rates) {
 
 export function renderMaquininha(ctx) {
   const { state, navigate, rerender } = ctx;
-  const subtab = MAQ_TABS.some(([id]) => id === ctx.subtab) ? ctx.subtab : 'vendas';
+  const subtab = MAQ_TABS.some(([id]) => id === ctx.subtab) ? ctx.subtab : 'cobrar';
   ensureTerminals(state);
   if (!pbLoadedOnce) {
     pbLoadedOnce = true;
@@ -148,25 +148,26 @@ export function renderMaquininha(ctx) {
   const localImports = state.pagbankImported || [];
   const allRows = mergePagBankRows(pbCloudRows, localImports);
   const pendCount = allRows.filter(r => !r.reconciled && r.status === 'PAID').length;
+  const chargeCount=(state.pdvCharges||[]).filter(c=>pdvChargeStatus(c)==='Aguardando').length;
 
-  const views = { vendas: viewPbVendas, cobrar: viewPbCobrar, config: viewPbConfig, turnos: viewPdvHistory };
+  const views = { vendas: viewPbVendas, cobrar: viewPbCobrar, cobrancas: viewPdvCharges, turnos: viewPdvHistory };
   const v = (views[subtab] || viewPbVendas)(ctx, allRows);
 
-  const hero = `<div class="page-hero">
+  const hero = `<div class="page-hero maq-hero">
     <div>
-      <h1>Maquininha • PagBank</h1>
-      <p>Operação de demonstração • PDV, turnos, CSV e conciliação no Extrato.</p>
+      <h1>Caixa e maquininha</h1>
+      <p>Vendas, cobranças e conferência de recebimentos.</p>
     </div>
     <div class="hero-actions">
       <button class="btn btn-glass" id="pbTopClose">🧾 Fechar turno</button>
-      <button class="btn btn-white" id="pbTopSync">🔄 Sincronizar PagBank</button>
+      ${subtab==='vendas'&&pbStatus.configured ? '<button class="btn btn-white" id="pbTopSync">Atualizar PagBank</button>' : ''}
     </div>
   </div>`;
 
   return {
     html: `${hero}
     <div class="subtabs" style="overflow-x:auto;">
-      ${MAQ_TABS.map(([id, l]) => `<button class="subtab-btn ${subtab === id ? 'active' : ''}" data-subtab="${id}">${l}${id === 'vendas' && pendCount ? ` (${pendCount})` : ''}</button>`).join('')}
+      ${MAQ_TABS.map(([id, l]) => `<button class="subtab-btn ${subtab === id ? 'active' : ''}" data-subtab="${id}">${l}${id === 'vendas' && pendCount ? ` (${pendCount})` : id==='cobrancas'&&chargeCount ? ` (${chargeCount})` : ''}</button>`).join('')}
     </div>
     ${v.html}`,
     bind(root) {
@@ -197,15 +198,16 @@ async function runPagBankSync(ctx) {
   pbStatus = { loaded: true, configured: Boolean(st?.configured), env: st?.env || 'production', webhookUrl: st?.webhookUrl || PAGBANK_WEBHOOK_URL };
   pbCloudRows = evs.data || [];
   if (res?.configured) toast(`PagBank sincronizado! ${res.synced || 0} atualização(ões) e ${pbCloudRows.length} venda(s) na nuvem.`);
-  else toast('Webhook PagBank ativo. Para puxar vendas via API, adicione o PAGBANK_TOKEN em Configurar ou importe o CSV da Moderninha.');
+  else toast('Integração indisponível. Você pode importar o CSV da Moderninha.');
   rerender();
 }
 
 function openMaqCloseModal(ctx, rows) {
  const {state,openModal,closeModal,persist,toast,rerender}=ctx,operator=state.user?.name||'Diretoria',t=shiftSummary(state,operator);
+ const openCharges=(state.pdvCharges||[]).filter(c=>c.operator===operator&&pdvChargeStatus(c)==='Aguardando');
  const todayRows=rows.filter(r=>String(r.occurred_at||'').startsWith(todayIso())&&r.status==='PAID');
  openModal('Fechamento de turno — PDV',`<div class="pdv-summary"><strong>${esc(operator)} • ${t.sales.length} venda(s) abertas</strong><div>Recebido no turno: <b>${fmtBRL(t.received)}</b></div><div>A receber: <b>${fmtBRL(t.pending)}</b></div><div>Cartão bruto esperado: <b>${fmtBRL(t.card)}</b></div><div>Dinheiro líquido esperado: <b>${fmtBRL(t.cash)}</b></div></div>
- <p class="text-dim" style="margin:10px 0;font-size:12px;">PagBank importado hoje (consulta separada): ${fmtBRL(sum(todayRows,r=>Number(r.gross_amount||0)))}. Não somado ao turno para evitar duplicidade.</p>
+ <p class="text-dim" style="margin:10px 0;font-size:12px;">Cobranças em aberto (não entram no fechamento): ${openCharges.length} • ${fmtBRL(sum(openCharges,c=>c.amount))}.<br>PagBank importado hoje (consulta separada): ${fmtBRL(sum(todayRows,r=>Number(r.gross_amount||0)))}. Não somado ao turno para evitar duplicidade.</p>
  <form id="pdvCloseForm"><div class="form-group"><label class="form-label">Dinheiro contado (sem fundo de troco)</label><input class="input" name="cash" type="number" step=".01" min="0" required placeholder="0,00"/></div><div class="form-group"><label class="form-label">Total bruto em cartão na Moderninha</label><input class="input" name="card" type="number" step=".01" min="0" required placeholder="0,00"/></div><div class="form-group"><label class="form-label">Observação</label><input class="input" name="note" placeholder="Obrigatório se houver diferença"/></div><div id="pdvDiff" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Voltar</button><button class="btn btn-primary" ${t.sales.length?'':'disabled'}>Salvar fechamento</button></div></form>`,m=>{
  const f=m.querySelector('#pdvCloseForm');f.addEventListener('input',()=>{const c=f.elements.cash.value,d=f.elements.card.value;if(c!==''&&d!=='')m.querySelector('#pdvDiff').textContent='Diferenças: dinheiro '+fmtBRL(Number(c)-t.cash)+' • cartão '+fmtBRL(Number(d)-t.card);});
  f.onsubmit=e=>{e.preventDefault();try{const next=structuredClone(state);closePdvShift(next,operator,f.elements.cash.value,f.elements.card.value,f.elements.note.value);const previous={...state};Object.assign(state,next);if(persist()===false){Object.assign(state,previous);throw Error('Não foi possível salvar.');}closeModal();toast('Turno registrado.');rerender();}catch(err){toast(err.message);}};
@@ -215,9 +217,9 @@ let historyDate='',historyPay='Todos',historySearch='';
 function viewPdvHistory(ctx){
  const {state,rerender,openModal}=ctx,operator=state.user?.name||'Diretoria',t=shiftSummary(state,operator),sales=(state.pdvSales||[]).filter(s=>(!historyDate||s.date===historyDate)&&(historyPay==='Todos'||s.pay===historyPay)&&(!historySearch||[s.code,s.buyer,s.operator,...s.items.map(i=>i.name)].join(' ').toLowerCase().includes(historySearch.toLowerCase())));
  return {html:`<div class="grid-4" style="margin-bottom:14px">${kpi('Vendas no turno',t.sales.length)}${kpi('Recebido',fmtBRL(t.received),'Líquido registrado','success')}${kpi('Dinheiro',fmtBRL(t.cash))}${kpi('Pendente / a receber',fmtBRL(t.pending))}</div><div class="card" style="margin-bottom:14px"><div class="card-header"><div><div class="card-title">Histórico de vendas do PDV</div><div class="card-subtitle">Registro local de demonstração a partir da fase 08</div></div><button class="btn btn-secondary btn-sm" id="pdvExport">Exportar CSV</button></div><div class="pdv-tools"><input class="input" id="pdvHistoryQ" placeholder="Nome, produto, código ou vendedor" value="${esc(historySearch)}"/><input class="input" type="date" id="pdvHistoryDate" value="${esc(historyDate)}"/><select class="select" id="pdvHistoryPay">${['Todos',...PAY_METHODS.map(p=>p.id)].map(p=>`<option ${historyPay===p?'selected':''}>${esc(p)}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" id="pdvHistoryClear">Limpar</button></div>
- ${sales.length?`<div class="table-wrap"><table class="data-table pdv-history-table"><thead><tr><th>Venda</th><th>Operador / cliente</th><th>Pagamento</th><th>Total</th><th>Recebido</th><th>Status</th><th></th></tr></thead><tbody>${sales.map(s=>`<tr><td>#${esc(s.code)}<div class="text-dim">${fmtDate(s.createdAt,true)}</div></td><td>${esc(s.operator)}<div class="text-dim">${esc(s.buyer)}</div></td><td>${esc(s.pay)}</td><td>${fmtBRL(s.total)}</td><td>${fmtBRL(s.received)}</td><td>${statusBadge(s.status)}</td><td><button class="btn btn-secondary btn-sm" data-pdv-detail="${esc(s.id)}">Detalhes</button></td></tr>`).join('')}</tbody></table></div>`:emptyState('🧾','Nenhuma venda neste filtro','Novas vendas feitas pelo PDV unificado aparecem aqui.')}</div>
+ ${sales.length?`<div class="table-wrap"><table class="data-table pdv-history-table"><thead><tr><th>Venda</th><th>Operador / cliente</th><th>Pagamento</th><th>Total</th><th>Recebido</th><th>Status</th><th></th></tr></thead><tbody>${sales.map(s=>`<tr><td>#${esc(s.code)}<div class="text-dim">${fmtDate(s.createdAt,true)}</div></td><td>${esc(s.operator)}<div class="text-dim">${esc(s.buyer)}</div></td><td>${esc(s.pay)}</td><td>${fmtBRL(s.total)}</td><td>${fmtBRL(s.received)}</td><td>${statusBadge(s.status)}</td><td><button class="btn btn-secondary btn-sm" data-pdv-detail="${esc(s.id)}">Detalhes</button>${s.chargeId?` <button class="btn btn-ghost btn-sm" data-history-charge="${esc(s.chargeId)}">Cobrança</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:emptyState('🧾','Nenhuma venda neste filtro','Novas vendas feitas pelo PDV unificado aparecem aqui.')}</div>
  <div class="card"><div class="card-header"><div class="card-title">Fechamentos registrados</div></div>${(state.pdvClosings||[]).length?(state.pdvClosings||[]).map(c=>`<div class="pdv-shift-row"><div><strong>${fmtDate(c.at,true)} • ${esc(c.operator)}</strong><div class="text-dim">${c.count} vendas • ${fmtBRL(c.received)} recebido</div></div><div>${badge('Diferença dinheiro '+fmtBRL(c.cashDiff),c.cashDiff?'warn':'success')} ${badge('Diferença cartão '+fmtBRL(c.cardDiff),c.cardDiff?'warn':'success')}</div>${c.note?`<div class="text-dim">${esc(c.note)}</div>`:''}</div>`).join(''):emptyState('📋','Nenhum turno fechado','Use Fechar turno para registrar a conferência.')}</div>`,
- bind(root){root.querySelector('#pdvHistoryQ').onchange=e=>{historySearch=e.target.value;rerender();};root.querySelector('#pdvHistoryDate').onchange=e=>{historyDate=e.target.value;rerender();};root.querySelector('#pdvHistoryPay').onchange=e=>{historyPay=e.target.value;rerender();};root.querySelector('#pdvHistoryClear').onclick=()=>{historyDate=historySearch='';historyPay='Todos';rerender();};root.querySelector('#pdvExport').onclick=()=>downloadCsvRows('vendas-pdv.csv',['Código','Data','Operador','Cliente','Pagamento','Total','Taxa estimada','Recebido','Status'],sales.map(s=>[s.code,s.date,s.operator,s.buyer,s.pay,s.total,s.fee,s.received,s.status]));root.querySelectorAll('[data-pdv-detail]').forEach(b=>b.onclick=()=>{const s=sales.find(s=>s.id===b.dataset.pdvDetail);openModal('Venda #'+s.code,`<div class="pdv-summary">${s.items.map(i=>`<div>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</div>`).join('')}<p>Total ${fmtBRL(s.total)} • ${esc(s.pay)} • ${esc(s.status)}</p><p>Taxa ${fmtBRL(s.fee)} • Recebido ${fmtBRL(s.received)}</p><p>Referências: ${esc(s.refs.map(r=>r.code).join(', ')||'Venda avulsa')}</p></div><div class="modal-footer"><button class="btn btn-secondary" id="pdvPrint">Imprimir resumo</button></div>`,m=>m.querySelector('#pdvPrint').onclick=()=>printDocument('Venda #'+s.code,`<p>${esc(s.buyer)} • ${esc(s.pay)} • ${fmtBRL(s.total)}</p>${s.items.map(i=>`<p>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));});}
+ bind(root){root.querySelectorAll('[data-history-charge]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.historyCharge));root.querySelector('#pdvHistoryQ').onchange=e=>{historySearch=e.target.value;rerender();};root.querySelector('#pdvHistoryDate').onchange=e=>{historyDate=e.target.value;rerender();};root.querySelector('#pdvHistoryPay').onchange=e=>{historyPay=e.target.value;rerender();};root.querySelector('#pdvHistoryClear').onclick=()=>{historyDate=historySearch='';historyPay='Todos';rerender();};root.querySelector('#pdvExport').onclick=()=>downloadCsvRows('vendas-pdv.csv',['Código','Data','Operador','Cliente','Pagamento','Total','Taxa estimada','Recebido','Status'],sales.map(s=>[s.code,s.date,s.operator,s.buyer,s.pay,s.total,s.fee,s.received,s.status]));root.querySelectorAll('[data-pdv-detail]').forEach(b=>b.onclick=()=>{const s=sales.find(s=>s.id===b.dataset.pdvDetail);openModal('Venda #'+s.code,`<div class="pdv-summary">${s.items.map(i=>`<div>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</div>`).join('')}<p>Total ${fmtBRL(s.total)} • ${esc(s.pay)} • ${esc(s.status)}</p><p>Taxa ${fmtBRL(s.fee)} • Recebido ${fmtBRL(s.received)}</p><p>Referências: ${esc(s.refs.map(r=>r.code).join(', ')||'Venda avulsa')}</p></div><div class="modal-footer"><button class="btn btn-secondary" id="pdvPrint">Imprimir resumo</button></div>`,m=>m.querySelector('#pdvPrint').onclick=()=>printDocument('Venda #'+s.code,`<p>${esc(s.buyer)} • ${esc(s.pay)} • ${fmtBRL(s.total)}</p>${s.items.map(i=>`<p>${i.qty}x ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));});}
  };
 }
 /* ---------------- 1. Vendas & Conciliação PagBank ---------------- */
@@ -239,16 +241,16 @@ function viewPbVendas(ctx, allRows) {
   return {
     html: `<div class="card" style="margin-bottom:14px;padding:12px 16px;border-color:${pbStatus.configured ? 'rgba(16,185,129,.45)' : 'rgba(245,208,24,.4)'};background:${pbStatus.configured ? 'rgba(16,185,129,.07)' : 'rgba(245,208,24,.07)'};display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
-        <strong>${pbStatus.configured ? '🟢 Integração PagBank Ativa (Tempo Real)' : '🟡 Webhook PagBank pronto • Conecte seu Token ou importe o CSV da Moderninha'}</strong>
+        <strong>${pbStatus.configured ? 'Integração PagBank conectada' : 'Integração bancária ainda não configurada'}</strong>
         <div class="text-muted" style="font-size:12px;margin-top:2px;">
           ${pbStatus.configured
-            ? `Ambiente: ${esc(pbStatus.env)} • Cobranças criadas aqui notificam automaticamente via Webhook e entram para conciliação.`
-            : 'Sem digitação manual venda por venda: importe o relatório CSV da Moderninha em 1 clique ou conecte o Token PagBank em Configurar.'}
+            ? `Ambiente: ${esc(pbStatus.env)} • Confira as transações importadas antes de conciliá-las.`
+            : 'Importe um CSV de demonstração da Moderninha. A integração real será configurada pelo responsável técnico.'}
         </div>
       </div>
       <div class="pill-btns">
         <label class="btn btn-primary btn-sm" style="cursor:pointer;">📥 Importar CSV PagBank<input type="file" accept=".csv,.txt" id="pbCsvIn" hidden/></label>
-        <button type="button" class="btn btn-secondary btn-sm" id="pbGoConfig">⚙️ Configurar Token</button>
+
       </div>
     </div>
 
@@ -296,10 +298,9 @@ function viewPbVendas(ctx, allRows) {
             ${!r.reconciled && r.status === 'PAID' ? `<button type="button" class="btn btn-success btn-xs" data-pb-post="${esc(r.external_id)}">✔ Lançar</button>` : ''}
           </div></td>
         </tr>`).join('')}
-      </tbody></table></div>` : emptyState('📡', 'Nenhuma venda PagBank neste filtro', 'Importe o CSV exportado do app PagBank/PagVendas ou gere uma cobrança em "Cobrar via PagBank".')}
+      </tbody></table></div>` : emptyState('📡', 'Nenhuma venda PagBank neste filtro', 'Importe o CSV exportado do app PagBank/PagVendas ou acompanhe cobranças de demonstração na aba Cobranças.')}
     </div>`,
     bind(root) {
-      root.querySelector('#pbGoConfig')?.addEventListener('click', () => navigate('maquininha', 'config'));
       root.querySelectorAll('[data-pbf]').forEach(b => b.addEventListener('click', () => { pbFilter = b.dataset.pbf; rerender(); }));
 
       root.querySelector('#pbCsvIn')?.addEventListener('change', async (e) => {
@@ -370,218 +371,52 @@ function viewPbVendas(ctx, allRows) {
   };
 }
 
+let chargeFilter='Todas',chargeSearch='';
+function chargeBadge(c){const status=pdvChargeStatus(c);return badge(status,status==='Aprovado'?'success':status==='Aguardando'?'warning':status==='Recusado'||status==='Cancelado'?'danger':'neutral');}
+function applyPdvNext(ctx,next){
+ const previous={...ctx.state};Object.assign(ctx.state,next);
+ if(ctx.persist()===false){Object.assign(ctx.state,previous);throw Error('Não foi possível salvar. Tente novamente.');}
+}
+function chargeDetail(ctx,id){
+ const {state,openModal,closeModal,toast,rerender,navigate}=ctx;
+ const c=(state.pdvCharges||[]).find(x=>x.id===id);if(!c){toast('Cobrança não encontrada.');return;}
+ const settled=(state.pdvSales||[]).find(s=>s.id===c.saleId),evRef=settled?.refs.find(r=>r.kind==='ev'),event=evRef&&state.events.find(e=>e.id===evRef.evId),eventOrder=event?.orders.find(o=>o.id===evRef.id);
+ const status=pdvChargeStatus(c),waiting=status==='Aguardando',pix=c.pay.startsWith('Pix'),qr='METRALHA-DEMO:'+c.code+':'+Math.round(c.amount*100);
+ const term=(state.pagbankTerminals||[]).find(t=>t.id===c.terminalId);
+ openModal('Cobrança '+esc(c.code),`<div class="pdv-charge-detail ${waiting?'is-waiting':''}" data-charge-id="${esc(c.id)}"><div class="pdv-charge-left">
+ <div class="pdv-charge-amount"><div>${chargeBadge(c)} <span class="text-dim">Demonstração</span></div><strong data-charge-total>${fmtBRL(c.amount)}</strong><span>${esc(c.pay)}${c.pay==='Pix parcelado'?' · primeira parcela':''} • ${esc(c.buyer)}</span></div>
+ ${waiting? `<div class="pdv-charge-payment">${pix?`<div class="pdv-demo-qr">${renderQrSvg(qr,154)}</div><strong>QR de demonstração</strong><p class="text-dim">Não pagável em aplicativos bancários.</p><button type="button" class="btn btn-secondary btn-sm" id="chargeCopy">Copiar código de teste</button>`:`<strong>${esc(term?.name||'Maquininha')}</strong><p class="text-dim">Aguardando confirmação simulada do cartão. Não houve envio à maquininha real.</p>`}<div class="pdv-charge-timer" id="chargeTimer" aria-live="off"></div></div>` : ''}
+ </div><div class="pdv-charge-right">
+ ${waiting?`<div class="pdv-charge-actions"><strong>Resultado do pagamento</strong><p class="text-dim">Confirme apenas a simulação. O caixa só muda após aprovação.</p><div class="pdv-charge-buttons"><button class="btn btn-success" type="button" data-charge-resolve="Aprovado">Simular aprovação</button><button class="btn btn-secondary" type="button" data-charge-resolve="Recusado">Simular recusa</button><button class="btn btn-ghost text-danger" type="button" data-charge-resolve="Cancelado">Cancelar cobrança</button></div></div>`:''}
+ <div class="pdv-summary"><strong>Itens da venda</strong>${c.items.map(i=>`<div class="pdv-charge-line"><span>${i.qty} × ${esc(i.name)}</span><strong>${fmtBRL(i.sub)}</strong></div>`).join('')}<div class="pdv-charge-line"><span>Total da venda</span><b>${fmtBRL(c.total)}</b></div><div class="text-dim">Operador: ${esc(c.operator)} • ${fmtDate(c.createdAt,true)}</div>${c.saleCode?`<div>Venda vinculada: #${esc(c.saleCode)}</div>`:''}</div>
+ ${event&&eventOrder?ticketKitHtml(event,eventOrder):''}
+ ${c.draft?.proof?'<button type="button" class="btn btn-secondary" id="chargeProof">Ver comprovante anexado</button>':''}
+ </div>
+ <div class="modal-footer"><button class="btn btn-secondary" type="button" id="chargeRefresh">Atualizar</button><button class="btn btn-secondary" type="button" id="chargeQueue">Cobranças</button>${status==='Aprovado'?'<button class="btn btn-secondary" type="button" id="chargeReceipt">Imprimir resumo</button>':''}<button class="btn btn-primary" type="button" data-close-modal>Fechar</button></div></div>`,m=>{
+ const el=m.querySelector('[data-charge-id]'),timer=m.querySelector('#chargeTimer');
+ if(timer){let handle;const tick=()=>{if(!el.isConnected){clearInterval(handle);return;}const seconds=Math.max(0,Math.ceil((Date.parse(c.expiresAt)-Date.now())/1000));timer.textContent=seconds?'Expira em '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Cobrança expirada';if(!seconds){el.querySelectorAll('[data-charge-resolve]').forEach(b=>b.disabled=true);clearInterval(handle);}};handle=setInterval(tick,1000);tick();}
+ if(event&&eventOrder)bindTicketKit(m,event,eventOrder,toast);
+ m.querySelector('#chargeProof')?.addEventListener('click',()=>openProofModal(openModal,c.draft.proof,'Comprovante anexado'));
+ m.querySelector('#chargeCopy')?.addEventListener('click',()=>copyText(qr,toast));
+ m.querySelector('#chargeRefresh').onclick=()=>chargeDetail(ctx,id);
+ m.querySelector('#chargeQueue').onclick=()=>{closeModal();navigate('maquininha','cobrancas');};
+ m.querySelector('#chargeReceipt')?.addEventListener('click',()=>printDocument('Venda simulada #'+c.saleCode,`<p>${esc(c.code)} • ${esc(c.buyer)} • ${esc(c.pay)}</p><p>Valor confirmado: ${fmtBRL(c.amount)} • Total da venda: ${fmtBRL(c.total)}</p>${c.items.map(i=>`<p>${i.qty} × ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));
+ m.querySelectorAll('[data-charge-resolve]').forEach(b=>b.onclick=()=>{try{const result=resolvePdvCharge(state,id,b.dataset.chargeResolve);applyPdvNext(ctx,result.next);rerender();chargeDetail(ctx,id);toast('Cobrança: '+result.charge.status+'.');}catch(err){toast(err.message);}});
+ },true);
+}
+function viewPdvCharges(ctx){
+ const {state,rerender,navigate}=ctx;
+ const all=state.pdvCharges||[],waiting=all.filter(c=>pdvChargeStatus(c)==='Aguardando'),approved=all.filter(c=>pdvChargeStatus(c)==='Aprovado');
+ const rows=all.filter(c=>(chargeFilter==='Todas'||pdvChargeStatus(c)===chargeFilter)&&[c.code,c.saleCode,c.buyer,c.pay,c.operator,...(c.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(chargeSearch.toLowerCase()));
+ return {html:`<div class="grid-3 pdv-charge-kpis">${kpi('Aguardando',waiting.length,fmtBRL(sum(waiting,c=>c.amount)),'warning')}${kpi('Aprovadas',approved.length,fmtBRL(sum(approved,c=>c.amount)),'success')}${kpi('Total de cobranças',all.length,'Demonstração')}</div>
+ <div class="card"><div class="card-header"><div><div class="card-title">Central de cobranças</div><div class="card-subtitle">Reabra qualquer cobrança, mesmo depois de sair do PDV.</div></div><div class="pill-btns"><button class="btn btn-secondary btn-sm" id="chargeExport" type="button">CSV</button><button class="btn btn-primary" id="chargeNew" type="button">+ Nova venda</button></div></div>
+ <div class="pdv-charge-tools"><input class="input" id="chargeSearch" value="${esc(chargeSearch)}" placeholder="Buscar código, cliente, produto ou operador"/><select class="select" id="chargeFilter">${['Todas','Aguardando','Aprovado','Recusado','Cancelado','Expirado'].map(s=>`<option ${chargeFilter===s?'selected':''}>${s}</option>`).join('')}</select><button class="btn btn-secondary" id="chargeSearchGo" type="button">Buscar</button><button class="btn btn-ghost" id="chargeClear" type="button">Limpar</button></div>
+ <div class="pdv-charge-list">${rows.length?rows.map(c=>`<div class="pdv-charge-row"><div><strong>${esc(c.code)}</strong><div class="text-dim">${fmtDate(c.createdAt,true)} • ${esc(c.buyer)}</div></div><div>${esc(c.pay)}<div class="text-dim">${esc(c.operator)}</div></div><strong class="tabular">${fmtBRL(c.amount)}</strong><div>${chargeBadge(c)}</div><button class="btn btn-secondary btn-sm" type="button" data-charge-open="${esc(c.id)}">${pdvChargeStatus(c)==='Aguardando'?'Reabrir cobrança':'Detalhes'}</button></div>`).join(''):emptyState('','Nenhuma cobrança neste filtro','Crie uma venda Pix ou cartão no ponto de venda.')}</div></div>`,
+ bind(root){root.querySelector('#chargeExport').onclick=()=>downloadCsvRows('cobrancas-pdv.csv',['Código','Data','Cliente','Operador','Pagamento','Valor','Total da venda','Situação','Venda vinculada','Ambiente'],rows.map(c=>[c.code,c.createdAt,c.buyer,c.operator,c.pay,c.amount,c.total,pdvChargeStatus(c),c.saleCode||'','Demonstração']));root.querySelector('#chargeNew').onclick=()=>navigate('maquininha','cobrar');root.querySelector('#chargeFilter').onchange=e=>{chargeFilter=e.target.value;rerender();};const search=()=>{chargeSearch=root.querySelector('#chargeSearch').value;rerender();};root.querySelector('#chargeSearchGo').onclick=search;root.querySelector('#chargeSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};root.querySelector('#chargeClear').onclick=()=>{chargeSearch='';chargeFilter='Todas';rerender();};root.querySelectorAll('[data-charge-open]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.chargeOpen));}};
+}
 /* ---------------- 2. Ponto de Venda Unificado (mesmo motor de Eventos e Lojinha) ---------------- */
 function viewPbCobrar(ctx) {
   return renderUnifiedPdv(ctx, { defaultCatalog: 'maq' });
-}
-
-/* ---------------- 3. Configurar PagBank & Terminais (Moderninhas) ---------------- */
-function viewPbConfig(ctx) {
-  const { state, persist, toast, rerender, openModal, closeModal } = ctx;
-  const terms = ensureTerminals(state);
-  const maqProds = ensureMaqProducts(state);
-  const rates = getMaqRates(state);
-  const recvAcc = resolveReceivingPixAccount(state);
-
-  const openProdModal = (p) => {
-    openModal(p ? 'Editar produto da Maquininha' : '+ Novo produto da Maquininha', `<form id="cfgMpForm">
-      <div class="form-group"><label class="form-label">Nome do produto *</label><input class="input" name="name" required value="${esc(p?.name || '')}" placeholder="Ex.: Cerveja Lata, Combo Gin, Ficha Bar"/></div>
-      <div class="grid-2">
-        <div class="form-group"><label class="form-label">Preço (R$) *</label><input class="input" type="number" step="0.01" min="0.5" name="price" required value="${p?.price ?? ''}"/></div>
-        <div class="form-group"><label class="form-label">Categoria</label><select class="select" name="category">${['Bar / Bebidas', 'Fichas', 'Combos', 'Lojinha', 'Eventos', 'Outras receitas'].map(c => `<option value="${c}" ${(p?.category || 'Bar / Bebidas') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-      </div>
-      <label class="chip" style="cursor:pointer;"><input type="checkbox" name="active" ${p ? (p.active !== false ? 'checked' : '') : 'checked'}/> Ativo na cobrança</label>
-      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar produto</button></div>
-    </form>`, (m) => {
-      m.querySelector('#cfgMpForm').addEventListener('submit', (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        const data = { name: String(fd.get('name')).trim(), price: round2(fd.get('price')), category: String(fd.get('category') || 'Bar / Bebidas'), active: fd.has('active') };
-        if (p) Object.assign(p, data);
-        else maqProds.unshift({ id: uid('mp'), sold: 0, ...data });
-        if(persist()===false)return; closeModal(); toast('Produto salvo!'); rerender();
-      });
-    });
-  };
-
-  const openTermModal = (t) => {
-    openModal(t ? 'Editar Moderninha PagBank' : '+ Cadastrar Moderninha PagBank', `<form id="tmForm">
-      <div class="form-group"><label class="form-label">Nome / Ponto *</label><input class="input" name="name" required value="${esc(t?.name || '')}" placeholder="Ex.: Moderninha Smart — Bar 02"/></div>
-      <div class="grid-2">
-        <div class="form-group"><label class="form-label">Modelo</label><select class="select" name="model">${['Moderninha Smart 2', 'Moderninha Pro 2', 'Moderninha Plus 2', 'Moderninha X'].map(m => `<option ${(t?.model || 'Moderninha Smart 2') === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">Nº de série</label><input class="input" name="serial" value="${esc(t?.serial || '')}" placeholder="Número atrás da máquina"/></div>
-      </div>
-      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div>
-    </form>`, (m) => {
-      m.querySelector('#tmForm').addEventListener('submit', (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        const data = { name: String(fd.get('name')).trim(), model: String(fd.get('model')), serial: String(fd.get('serial') || '').trim(), active: true };
-        if (t) Object.assign(t, data); else terms.push({ id: uid('tm'), ...data });
-        if(persist()===false)return; closeModal(); toast('Moderninha salva!'); rerender();
-      });
-    });
-  };
-
-  return {
-    html: `<div class="grid-2" style="align-items:start;gap:16px;">
-      <div class="stack-16">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">🔐 Conectar Token PagBank (Autonomia total)</div>
-              <div class="card-subtitle">Status: ${pbStatus.configured ? `<strong class="text-success">🟢 Conectado (${esc(pbStatus.env)} • ${esc(pbStatus.maskedToken || 'ativo')})</strong>` : '<strong class="text-warning">🟡 Aguardando Token PagBank</strong>'}</div>
-            </div>
-          </div>
-          <p class="text-muted" style="font-size:12.5px;margin:0 0 12px;">Você mesmo conecta, troca ou desconecta o PagBank direto por aqui — sem precisar de suporte técnico. O token fica protegido no servidor (nunca exposto no navegador).</p>
-          <form id="pbTokenForm">
-            <div class="form-group">
-              <label class="form-label">Bearer Token do PagBank</label>
-              <input class="input" type="password" name="token" placeholder="${pbStatus.configured ? 'Cole um novo token apenas se quiser trocar' : 'Cole aqui o Token de Produção do PagBank'}" autocomplete="off"/>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Ambiente</label>
-              <select class="select" name="env">
-                <option value="production" ${(pbStatus.env || 'production') === 'production' ? 'selected' : ''}>Produção (vendas reais)</option>
-                <option value="sandbox" ${pbStatus.env === 'sandbox' ? 'selected' : ''}>Sandbox (testes)</option>
-              </select>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" id="pbSaveTokenBtn">💾 Salvar Token PagBank</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="pbTestBtn">🧪 Testar conexão</button>
-              ${pbStatus.configured ? '<button type="button" class="btn btn-ghost btn-sm text-danger" id="pbClearBtn">Desconectar</button>' : ''}
-            </div>
-          </form>
-          <div class="form-group" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">
-            <label class="form-label">URL do Webhook PagBank (copie e cole nas notificações do PagBank)</label>
-            <div style="display:flex;gap:6px;">
-              <input class="input" readonly value="${esc(pbStatus.webhookUrl || PAGBANK_WEBHOOK_URL)}" style="font-family:monospace;font-size:11.5px;"/>
-              <button type="button" class="btn btn-secondary btn-sm" id="pbCopyWh">Copiar</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div><div class="card-title">⚡ Chave Pix oficial da Atlética</div><div class="card-subtitle">Usada em todos os QR Codes Pix do site (?parcela=, ?pagar=, PDV)</div></div></div>
-          <form id="pbPixKeyForm">
-            <div class="grid-2">
-              <div class="form-group"><label class="form-label">Chave Pix (CNPJ, e-mail, celular ou aleatória) *</label><input class="input" name="pixKey" required value="${esc(recvAcc.pixKey || '')}" placeholder="31.736.574/0001-56"/></div>
-              <div class="form-group"><label class="form-label">Banco / Instituição</label><input class="input" name="bank" value="${esc(recvAcc.bank || '')}" placeholder="PagBank / Sicredi"/></div>
-            </div>
-            <button class="btn btn-secondary btn-sm">💾 Salvar Chave Pix</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div class="card-title">⚙️ Taxas PagBank (%)</div><div class="card-subtitle">Você edita sempre que negociar taxas novas com o PagBank</div></div>
-          <form id="pbRatesForm">
-            <div class="grid-2">
-              <div class="form-group"><label class="form-label">Débito (%)</label><input class="input" type="number" step="0.01" name="debito" value="${rates.debito}"/></div>
-              <div class="form-group"><label class="form-label">Crédito 1x (%)</label><input class="input" type="number" step="0.01" name="credito1x" value="${rates.credito1x}"/></div>
-              <div class="form-group"><label class="form-label">Crédito parcelado (%)</label><input class="input" type="number" step="0.01" name="creditoParc" value="${rates.creditoParc}"/></div>
-              <div class="form-group"><label class="form-label">Pix PagBank (%)</label><input class="input" type="number" step="0.01" name="pixMaq" value="${rates.pixMaq}"/></div>
-            </div>
-            <button class="btn btn-secondary btn-sm">💾 Salvar taxas</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="stack-16">
-        <div class="card">
-          <div class="card-header">
-            <div><div class="card-title">📦 Produtos da Maquininha (${maqProds.length})</div><div class="card-subtitle">Crie, edite preço, pause ou apague qualquer item do bar/caixa</div></div>
-            <button type="button" class="btn btn-primary btn-xs" id="cfgMpNew">+ Produto</button>
-          </div>
-          <div class="stack-16" style="gap:8px;">
-            ${maqProds.length ? maqProds.map(p => `<div class="product-item" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div><strong>${esc(p.name)}</strong> ${p.active !== false ? badge('Ativo', 'success') : badge('Pausado', 'neutral')}<div class="text-dim" style="font-size:12px;">${esc(p.category || 'Bar')} • <strong class="text-accent tabular">${fmtBRL(p.price)}</strong></div></div>
-              <div class="pill-btns">
-                <button type="button" class="btn btn-secondary btn-xs" data-cfg-mp-edit="${p.id}">Editar</button>
-                <button type="button" class="btn btn-ghost btn-xs" data-cfg-mp-del="${p.id}">✕</button>
-              </div>
-            </div>`).join('') : '<div class="text-dim" style="font-size:12.5px;">Nenhum produto cadastrado.</div>'}
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div><div class="card-title">💳 Moderninhas cadastradas (${terms.length})</div><div class="card-subtitle">Identifique cada maquininha por ponto (Bar, Portaria, Lojinha)</div></div>
-            <button type="button" class="btn btn-primary btn-xs" id="tmNew">+ Moderninha</button>
-          </div>
-          <div class="stack-16" style="gap:8px;">
-            ${terms.map(t => `<div class="product-item" style="justify-content:space-between;align-items:center;gap:8px;">
-              <div><strong>${esc(t.name)}</strong><div class="text-dim" style="font-size:11.5px;">${esc(t.model || 'Moderninha')}${t.serial ? ` • Série ${esc(t.serial)}` : ''}</div></div>
-              <div class="pill-btns">
-                <button type="button" class="btn btn-secondary btn-xs" data-tm-edit="${t.id}">Editar</button>
-                <button type="button" class="btn btn-ghost btn-xs" data-tm-del="${t.id}">✕</button>
-              </div>
-            </div>`).join('')}
-          </div>
-        </div>
-      </div>
-    </div>`,
-    bind(root) {
-      root.querySelector('#pbCopyWh')?.addEventListener('click', () => copyText(pbStatus.webhookUrl || PAGBANK_WEBHOOK_URL, toast));
-      root.querySelector('#pbTokenForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        const token = String(fd.get('token') || '').trim();
-        const env = String(fd.get('env') || 'production');
-        if (!token) { toast('Cole o Bearer Token do PagBank antes de salvar.'); return; }
-        const btn = root.querySelector('#pbSaveTokenBtn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
-        const res = await savePagBankConfig({ token, env });
-        if (res?.ok) {
-          pbStatus = { loaded: true, configured: true, env: res.env, maskedToken: res.maskedToken, webhookUrl: res.webhookUrl || PAGBANK_WEBHOOK_URL };
-          toast('Token PagBank salvo com segurança no servidor! Clique em Testar conexão.');
-        } else {
-          toast(res?.error || 'Não foi possível salvar o token.');
-        }
-        rerender();
-      });
-      root.querySelector('#pbTestBtn')?.addEventListener('click', async () => {
-        toast('Testando conexão com a API do PagBank...');
-        const res = await testPagBankConnection();
-        toast(res?.ok ? `✅ ${res.message}` : `⚠ ${res?.error || 'Falha ao conectar no PagBank.'}`);
-      });
-      root.querySelector('#pbClearBtn')?.addEventListener('click', () => {
-        confirmDialog(openModal, closeModal, 'Desconectar PagBank', 'Tem certeza que deseja remover o Token PagBank salvo no servidor? Você poderá conectar outro token quando quiser.', async () => {
-          await clearPagBankConfig();
-          pbStatus = { loaded: true, configured: false, env: 'production', maskedToken: '', webhookUrl: PAGBANK_WEBHOOK_URL };
-          toast('Token PagBank desconectado.');
-          rerender();
-        }, 'Desconectar');
-      });
-      root.querySelector('#pbPixKeyForm')?.addEventListener('submit', (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        const key = String(fd.get('pixKey') || '').trim();
-        const bank = String(fd.get('bank') || '').trim();
-        const acc = (state.accounts || []).find(a => a.id === recvAcc.id) || (state.accounts || [])[0];
-        if (acc) { acc.pixKey = key; if (bank) acc.bank = bank; }
-        if(persist()===false)return; toast('Chave Pix oficial atualizada em todo o site!'); rerender();
-      });
-      root.querySelector('#pbRatesForm')?.addEventListener('submit', (e) => {
-        e.preventDefault(); const fd = new FormData(e.target);
-        state.posConfig = { ...(state.posConfig || {}), rates: { debito: Number(fd.get('debito')) || 0, credito1x: Number(fd.get('credito1x')) || 0, creditoParc: Number(fd.get('creditoParc')) || 0, pixMaq: Number(fd.get('pixMaq')) || 0 } };
-        if(persist()===false)return; toast('Taxas PagBank salvas!'); rerender();
-      });
-      root.querySelector('#cfgMpNew')?.addEventListener('click', () => openProdModal(null));
-      root.querySelectorAll('[data-cfg-mp-edit]').forEach(b => b.addEventListener('click', () => openProdModal(maqProds.find(x => x.id === b.dataset.cfgMpEdit))));
-      root.querySelectorAll('[data-cfg-mp-del]').forEach(b => b.addEventListener('click', () => {
-        const p = maqProds.find(x => x.id === b.dataset.cfgMpDel);
-        confirmDialog(openModal, closeModal, 'Apagar produto', `Tem certeza que deseja apagar "${p?.name || 'este produto'}" da Maquininha? Essa ação não pode ser desfeita.`, () => {
-          state.posMachineProducts = maqProds.filter(x => x.id !== b.dataset.cfgMpDel);
-          if(persist()===false)return; toast('Produto apagado.'); rerender();
-        }, 'Apagar');
-      }));
-      root.querySelector('#tmNew')?.addEventListener('click', () => openTermModal(null));
-      root.querySelectorAll('[data-tm-edit]').forEach(b => b.addEventListener('click', () => openTermModal(terms.find(x => x.id === b.dataset.tmEdit))));
-      root.querySelectorAll('[data-tm-del]').forEach(b => b.addEventListener('click', () => {
-        const t = terms.find(x => x.id === b.dataset.tmDel);
-        confirmDialog(openModal, closeModal, 'Remover Moderninha', `Tem certeza que deseja remover "${t?.name || 'esta maquininha'}" da lista?`, () => {
-          state.pagbankTerminals = terms.filter(x => x.id !== b.dataset.tmDel);
-          if(persist()===false)return; toast('Moderninha removida.'); rerender();
-        }, 'Remover');
-      }));
-    }
-  };
 }
 
 /* ============================================================================
@@ -617,7 +452,7 @@ let uPdv = {
 
 const PAY_METHODS = [
   { id: 'Pix', label: '⚡ Pix', hint: 'À vista / QR' },
-  { id: 'Pix parcelado', label: '🗓️ Pix parcelado', hint: '2x a 4x + link' },
+  { id: 'Pix parcelado', label: '🗓️ Pix parcelado', hint: '2x a 4x' },
   { id: 'Débito', label: '💳 Débito', hint: 'Maquininha' },
   { id: 'Crédito 1x', label: '💳 Crédito 1x', hint: 'Maquininha' },
   { id: 'Crédito 2x+', label: '💳 Crédito parc.', hint: 'Maquininha' },
@@ -749,7 +584,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
     } else if (it.kind === 'shop') {
       const p = (state.products || []).find(x => x.id === it.productId);
       if(p)unit=priceInfo(p,uPdv.isSocio).final;
-    }
+    } else if(it.kind==='maq'){const p=maqProds.find(x=>x.id===it.prodId);if(p)unit=p.price;}
     return { ...it, unit, sub: round2(unit * it.qty) };
   });
 
@@ -769,23 +604,25 @@ function renderUnifiedPdv(ctx, opts = {}) {
   const totalQty = sum(resolvedItems, i => i.qty) + (extraAmt > 0 ? 1 : 0);
   const qtyOf = (key) => uPdv.items.find(i => i.key === key)?.qty || 0;
 
-  const openNewMaqProd = () => {
-    openModal('+ Novo produto da Maquininha', `<form id="uMpForm">
-      <div class="form-group"><label class="form-label">Nome do produto *</label><input class="input" name="name" required placeholder="Ex.: Cerveja Lata, Combo Vodka, Ficha Bar"/></div>
+  const openNewMaqProd = (product=null) => {
+    openModal(product?'Editar produto':'+ Novo produto', `<form id="uMpForm">
+      <div class="form-group"><label class="form-label">Nome do produto *</label><input class="input" name="name" required value="${esc(product?.name||'')}" placeholder="Nome do produto"/></div>
       <div class="grid-2">
-        <div class="form-group"><label class="form-label">Preço (R$) *</label><input class="input" type="number" step="0.01" min="0.5" name="price" required/></div>
-        <div class="form-group"><label class="form-label">Categoria</label><select class="select" name="category">${['Bar / Bebidas', 'Fichas', 'Combos', 'Lojinha', 'Eventos'].map(c => `<option>${c}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">Preço (R$) *</label><input class="input" type="number" step="0.01" min="0.5" name="price" required value="${product?.price??''}"/></div>
+        <div class="form-group"><label class="form-label">Categoria</label><select class="select" name="category">${['Bar / Bebidas', 'Fichas', 'Combos', 'Lojinha', 'Eventos'].map(c => `<option ${product?.category===c?'selected':''}>${c}</option>`).join('')}</select></div>
       </div>
+      <label class="chip"><input type="checkbox" name="active" ${product?.active!==false?'checked':''}/> Disponível para venda</label>
       <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar produto</button></div>
     </form>`, (m) => {
       m.querySelector('#uMpForm').addEventListener('submit', (e) => {
         e.preventDefault(); const fd = new FormData(e.target);
-        maqProds.unshift({ id: uid('mp'), name: String(fd.get('name')).trim(), price: round2(fd.get('price')), category: String(fd.get('category') || 'Bar / Bebidas'), active: true, sold: 0 });
+        const name=String(fd.get('name')).trim(),price=round2(fd.get('price'));if(!name||price<.5){toast('Informe nome e preço válido.');return;}const fields={name,price,category:String(fd.get('category')||'Bar / Bebidas'),active:fd.has('active')};if(product)Object.assign(product,fields);else maqProds.unshift({id:uid('mp'),sold:0,...fields});
         if(persist()===false)return; closeModal(); toast('Produto adicionado!'); rerender();
       });
     });
   };
 
+  const manageMaqProducts=()=>openModal('Produtos do caixa',`<div class="stack-16"><button class="btn btn-primary" id="newMaqProduct" type="button">+ Novo produto</button>${maqProds.map(p=>`<div class="pdv-charge-line"><div><strong>${esc(p.name)}</strong><div class="text-dim">${fmtBRL(p.price)} • ${p.active===false?'Pausado':'Ativo'}</div></div><button class="btn btn-secondary btn-sm" type="button" data-edit-mp="${esc(p.id)}">Editar</button></div>`).join('')}</div>`,m=>{m.querySelector('#newMaqProduct').onclick=()=>openNewMaqProd();m.querySelectorAll('[data-edit-mp]').forEach(b=>b.onclick=()=>openNewMaqProd(maqProds.find(p=>p.id===b.dataset.editMp)));});
   // ---------- CATÁLOGO ESQUERDO ----------
   const qLower = uPdv.search.trim().toLowerCase();
   let catalogHtml = '';
@@ -865,16 +702,16 @@ function renderUnifiedPdv(ctx, opts = {}) {
         <div class="text-dim" style="font-size:11.5px;">${esc(p.category || 'Bar')}</div>
         <div class="tabular" style="font-weight:700;font-size:15px;margin:4px 0;">${fmtBRL(p.price)}</div>
         <div class="qty-ctrl">
-          <button type="button" data-u-maq="${p.id}|-1">−</button>
+          <button type="button" data-u-maq="${p.id}|-1" ${q===0?'disabled':''} aria-label="Diminuir ${esc(p.name)}">−</button>
           <span>${q}</span>
-          <button type="button" data-u-maq="${p.id}|1">+</button>
+          <button type="button" data-u-maq="${p.id}|1" aria-label="Adicionar ${esc(p.name)}">+</button>
         </div>
       </div>`;
-    }).join('')}</div>` : emptyState('📦', 'Nenhum produto da Maquininha', 'Clique em + Novo produto para adicionar.');
+    }).join('')}</div>` : emptyState('📦', 'Nenhum produto da Maquininha', 'Abra Produtos do caixa para adicionar.');
   }
 
   return {
-    html: `<div class="grid-2 pdv-unified" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
+    html: `<div class="pdv-charge-strip"><div><strong>Cobranças em aberto</strong><span class="text-dim"> ${(state.pdvCharges||[]).filter(c=>pdvChargeStatus(c)==='Aguardando').length} aguardando pagamento</span></div><button class="btn btn-secondary btn-sm" id="uPdvCharges" type="button">Ver cobranças</button></div><div class="grid-2 pdv-unified" style="grid-template-columns:1.3fr 1fr;align-items:start;gap:16px;">
       <!-- ESQUERDA: CATÁLOGO UNIFICADO -->
       <div class="card">
         <div class="card-header" style="gap:8px;margin-bottom:12px;">
@@ -884,7 +721,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <label class="chip" style="cursor:pointer;margin:0;"><input type="checkbox" id="uPdvSocio" ${uPdv.isSocio ? 'checked' : ''}/> Preço de sócio</label>
-            <button type="button" class="btn btn-secondary btn-xs" id="uPdvAddProd">+ Novo produto</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="uPdvAddProd">Produtos do caixa</button>
           </div>
         </div>
 
@@ -905,7 +742,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
           <div class="grid-2">
             <input class="input" id="uPdvCustomDesc" value="${esc(uPdv.customDesc)}" placeholder="Descrição (ex.: Combo especial)"/>
             <input class="input" type="number" step="0.01" min="0" id="uPdvCustomAmt" value="${esc(uPdv.customAmt)}" placeholder="Valor (R$)"/>
-          </div>
+          </div><button type="button" class="btn btn-secondary btn-sm" id="uPdvApplyExtra" style="margin-top:8px">Aplicar valor avulso</button>
         </div>
       </div>
 
@@ -916,7 +753,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
             <div class="card-title">${uPdv.channel === 'Externa' ? '📲 Fechar Venda Externa' : '⚡ Fechar Caixa'}</div>
             <div class="card-subtitle">${totalQty} item(ns) no carrinho</div>
           </div>
-          <strong class="tabular text-success" style="font-size:22px;">${fmtBRL(total)}</strong>
+          <strong class="tabular text-success" id="uPdvLiveTotal" style="font-size:22px;">${fmtBRL(total)}</strong>
         </div>
 
         <div class="seg" style="margin-bottom:12px;">
@@ -930,7 +767,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
             <div style="display:flex;align-items:center;gap:7px"><strong class="tabular">${fmtBRL(i.sub)}</strong><button type="button" class="btn btn-ghost btn-xs" data-u-line-remove="${esc(i.key)}" aria-label="Remover ${esc(i.name)}">✕</button></div>
           </div>`).join('')}
           ${extraAmt > 0 ? `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${esc(uPdv.customDesc || 'Valor avulso')}</span><strong class="tabular">${fmtBRL(extraAmt)}</strong></div>` : ''}
-          ${discVal > 0 ? `<div style="display:flex;justify-content:space-between;padding:2px 0;color:var(--success);"><span>Desconto</span><strong class="tabular">− ${fmtBRL(discVal)}</strong></div>` : ''}
+          <div id="uPdvDiscountLine" style="display:${discVal>0?'flex':'none'};justify-content:space-between;padding:2px 0;color:var(--success);"><span>Desconto</span><strong class="tabular">− ${fmtBRL(discVal)}</strong></div>
           <div style="text-align:right;margin-top:6px;"><button type="button" class="btn btn-ghost btn-xs" id="uPdvClear">Limpar carrinho</button></div>
         </div>` : ''}
 
@@ -954,7 +791,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
             <label class="form-label">Forma de pagamento</label>
             <div class="pay-opts">
               ${PAY_METHODS.map(m => `<label class="pay-opt ${uPdv.pay === m.id ? 'active' : ''}" style="cursor:pointer;">
-                <input type="radio" name="pay" value="${m.id}" ${uPdv.pay === m.id ? 'checked' : ''} style="display:none;"/>
+                <input type="radio" name="pay" value="${m.id}" ${uPdv.pay === m.id ? 'checked' : ''} class="pdv-payment-radio"/>
                 <strong>${m.label}</strong>
                 <span class="text-dim" style="font-size:11px;">${m.hint}</span>
               </label>`).join('')}
@@ -974,19 +811,19 @@ function renderUnifiedPdv(ctx, opts = {}) {
                 <select class="select" name="terminalId">${terms.map(t => `<option value="${t.id}" ${uPdv.terminalId === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
               </div>
               <div style="display:flex;flex-direction:column;justify-content:center;">
-                <div class="text-dim" style="font-size:11.5px;">Taxa MDR (${feePct.toFixed(2)}%): <strong>− ${fmtBRL(feeAmt)}</strong></div>
-                <div style="font-size:13px;color:var(--success);font-weight:700;">Líquido na conta: ${fmtBRL(netAmt)}</div>
+                <div class="text-dim" style="font-size:11.5px;">Taxa MDR (${feePct.toFixed(2)}%): <strong id="uPdvLiveFee">− ${fmtBRL(feeAmt)}</strong></div>
+                <div style="font-size:13px;color:var(--success);font-weight:700;" id="uPdvLiveNet">Líquido estimado: ${fmtBRL(netAmt)}</div>
               </div>
             </div>
           </div>` : ''}
 
           ${uPdv.pay === 'Dinheiro' ? `<div class="grid-2" style="background:var(--bg-elevated);padding:10px 12px;border-radius:10px;margin-bottom:12px;">
             <div class="form-group" style="margin:0;"><label class="form-label">Valor recebido (R$)</label><input class="input" type="number" step="0.01" name="cashIn" min="0" required value="${esc(uPdv.cashIn)}" placeholder="${total.toFixed(2)}"/></div>
-            <div style="display:flex;flex-direction:column;justify-content:center;"><span class="text-dim" style="font-size:11.5px;">Troco a devolver</span><strong class="tabular" style="font-size:18px;color:var(--success);">${fmtBRL(changeAmt)}</strong></div>
+            <div style="display:flex;flex-direction:column;justify-content:center;"><span class="text-dim" style="font-size:11.5px;">Troco a devolver</span><strong class="tabular" style="font-size:18px;color:var(--success);" id="uPdvLiveChange">${fmtBRL(changeAmt)}</strong></div>
           </div>` : ''}
 
           <div class="form-group">
-            <label class="form-label">Comprovante ${uPdv.channel === 'Externa' && needsProof(uPdv.pay) ? '(sem comprovante, pedido fica pendente)' : '(anexo opcional)'}</label>
+            <label class="form-label">Comprovante de teste (anexo opcional)</label>
             <input class="input" type="file" accept="image/*,application/pdf" id="uPdvProofIn"/>
             ${uPdv.proof ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--success);">
               <span>📎 Comprovante anexado</span>
@@ -999,7 +836,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
 
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
             <button type="submit" class="btn btn-primary" style="width:100%;" id="uPdvSubmitBtn" ${total > 0 ? '' : 'disabled'}>
-              ${uPdv.channel === 'Externa' && !uPdv.proof ? `Registrar pedido pendente • ${fmtBRL(total)}` : `Confirmar venda simulada • ${fmtBRL(total)}`}
+              ${uPdv.pay==='Dinheiro'?`Registrar dinheiro • ${fmtBRL(total)}`:`Gerar cobrança simulada • ${fmtBRL(total)}`}
             </button>
             <p class="text-dim" style="font-size:12px">Nenhuma cobrança será feita neste PDV de demonstração.</p>
           </div>
@@ -1007,8 +844,9 @@ function renderUnifiedPdv(ctx, opts = {}) {
       </div><button type="button" class="btn btn-primary pdv-mobile-checkout" id="uPdvJump">Carrinho • ${totalQty} itens • ${fmtBRL(total)}</button>
     </div>`,
     bind(root) {
+      root.querySelector('#uPdvCharges').onclick=()=>ctx.navigate('maquininha','cobrancas');
       root.querySelector('#uPdvSocio')?.addEventListener('change', (e) => { uPdv.isSocio = e.target.checked; rerender(); });
-      root.querySelector('#uPdvAddProd')?.addEventListener('click', openNewMaqProd);
+      root.querySelector('#uPdvAddProd')?.addEventListener('click', manageMaqProducts);
       root.querySelectorAll('[data-u-cat]').forEach(b => b.addEventListener('click', () => { uPdv.catalog = b.dataset.uCat; rerender(); }));
       root.querySelectorAll('[data-u-ch]').forEach(b => b.addEventListener('click', () => { uPdv.channel = b.dataset.uCh; rerender(); }));
       root.querySelector('#uPdvEvSel')?.addEventListener('change', (e) => { uPdv.evId = e.target.value; rerender(); });
@@ -1018,8 +856,8 @@ function renderUnifiedPdv(ctx, opts = {}) {
       root.querySelector('#uPdvJump')?.addEventListener('click',()=>root.querySelector('#uPdvCheckout').scrollIntoView({behavior:'smooth'}));
       root.querySelectorAll('[data-u-line-remove]').forEach(b=>b.onclick=()=>{uPdv.items=uPdv.items.filter(i=>i.key!==b.dataset.uLineRemove);rerender();});
       root.querySelectorAll('[data-u-shop-opt],[data-u-shop-color]').forEach(sel=>sel.onchange=()=>{const id=sel.dataset.uShopOpt||sel.dataset.uShopColor,a=uPdv.variants[id]||={};if(sel.dataset.uShopOpt)a.option=sel.value;else a.color=sel.value;});
-      root.querySelector('#uPdvCustomDesc')?.addEventListener('input', (e) => { uPdv.customDesc = e.target.value; });
-      root.querySelector('#uPdvCustomAmt')?.addEventListener('change', (e) => { uPdv.customAmt = e.target.value; rerender(); });
+      
+      root.querySelector('#uPdvApplyExtra').onclick=()=>{const amt=root.querySelector('#uPdvCustomAmt').value,desc=root.querySelector('#uPdvCustomDesc').value.trim();if(money(amt)>0&&!desc){toast('Informe a descrição do valor avulso.');return;}uPdv.customAmt=amt;uPdv.customDesc=desc;rerender();};
       root.querySelector('#uPdvClear')?.addEventListener('click', () => { uPdv.items = []; uPdv.customDesc = ''; uPdv.customAmt = ''; uPdv.discount = ''; rerender(); });
 
       const addDelta = (itemObj, delta) => {
@@ -1084,11 +922,10 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const delChk = f.querySelector('[name="deliveredNow"]');
         if (delChk) uPdv.deliveredNow = delChk.checked;
       };
-      f?.addEventListener('input', syncForm);
-      f?.addEventListener('change', (e) => {
-        syncForm();
-        if (['pay', 'instN', 'discount', 'cashIn'].includes(e.target.name)) rerender();
-      });
+      const liveAmounts=()=>pdvAmounts(resolvedItems,extraAmt,money(uPdv.discount),pdvFeeRate(rates,uPdv.pay),money(uPdv.cashIn));
+      const refreshAmounts=()=>{const a=liveAmounts(),set=(sel,v)=>{const el=root.querySelector(sel);if(el)el.textContent=v;};set('#uPdvLiveTotal',fmtBRL(a.total));set('#uPdvLiveFee','− '+fmtBRL(a.fee));set('#uPdvLiveNet','Líquido estimado: '+fmtBRL(a.net));set('#uPdvLiveChange',fmtBRL(a.change));set('#uPdvJump','Carrinho • '+totalQty+' itens • '+fmtBRL(a.total));const line=root.querySelector('#uPdvDiscountLine');if(line){line.style.display=a.discount>0?'flex':'none';line.querySelector('strong').textContent='− '+fmtBRL(a.discount);}const btn=root.querySelector('#uPdvSubmitBtn');btn.disabled=a.total<=0;btn.textContent=(uPdv.pay==='Dinheiro'?'Registrar dinheiro • ':'Gerar cobrança simulada • ')+fmtBRL(a.total);const inst=f.elements.instN;if(inst)for(const opt of inst.options)opt.textContent=opt.value+'x de '+fmtBRL(round2(a.total/Number(opt.value)));};
+      f?.addEventListener('input',e=>{syncForm();if(['discount','cashIn'].includes(e.target.name))refreshAmounts();});
+      f?.addEventListener('change', (e) => {syncForm();if(['pay','instN'].includes(e.target.name))rerender();else if(['discount','cashIn'].includes(e.target.name))refreshAmounts();});
 
       root.querySelector('#uPdvProofIn')?.addEventListener('change', async (e) => {
         const fl = e.target.files[0]; if (!fl) return;if(fl.size>3*1048576){toast('Comprovante deve ter até 3 MB.');return;}
@@ -1109,7 +946,14 @@ function renderUnifiedPdv(ctx, opts = {}) {
         e.preventDefault();if(busy)return;syncForm();
         const btn=root.querySelector('#uPdvSubmitBtn');busy=true;btn.disabled=true;
         try{
-          const {next,sale}=executePdvSale(state,{...uPdv,items:resolvedItems,extra:extraAmt,discount:discVal,rate:feePct,expectedTotal:total});
+          if(String(root.querySelector('#uPdvCustomAmt').value)!==String(uPdv.customAmt)||String(root.querySelector('#uPdvCustomDesc').value)!==String(uPdv.customDesc)){throw Error('Aplique o valor avulso antes de gerar a cobrança.');}
+          const a=liveAmounts(),draft={...uPdv,items:resolvedItems,extra:extraAmt,discount:a.discount,rate:pdvFeeRate(rates,uPdv.pay),expectedTotal:a.total};
+          if(uPdv.pay!=='Dinheiro'){
+            const {next,charge}=createPdvCharge(state,draft);applyPdvNext(ctx,next);
+            Object.assign(uPdv,{items:[],customDesc:'',customAmt:'',discount:'',proof:'',cashIn:'',buyer:'',cpf:'',phone:'',promoterId:'',isSocio:false,deliveredNow:true,done:null});
+            rerender();chargeDetail(ctx,charge.id);toast('Cobrança guardada. Você pode acompanhar em Cobranças.');return;
+          }
+          const {next,sale}=executePdvSale(state,draft);
           const previous={...state};Object.assign(state,next);if(persist()===false){Object.assign(state,previous);throw Error('Não foi possível salvar. O carrinho foi mantido.');}
           const evRef=sale.refs.find(r=>r.kind==='ev'),shopRef=sale.refs.find(r=>r.kind==='shop');
           uPdv.done={pending:sale.status==='Pendente',total:sale.total,net:sale.net,fee:sale.fee,discount:sale.discount,pay:sale.pay,channel:sale.channel,buyer:sale.buyer,phone:sale.phone,change:sale.change,proof:uPdv.proof,evId:evRef?.evId,evOrderId:evRef?.id,shopOrderId:shopRef?.id,saleCode:sale.code,summaryItems:sale.items};

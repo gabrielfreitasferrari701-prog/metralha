@@ -34,7 +34,7 @@ const server=http.createServer((req,res)=>{
     'views-gestao':'docFolder,docQuery,docView','views-inicio':'pollChoice,urnaShowResult,dashPriority,dashCategory,dashOwner,dashPeriod,dashShowAll,agDay,agDept,agCursor,agView,agCats,agTrainings',
     'views-institucional':'year,q','views-lojinha':'prodFilter,prodSearch,ordFilter,ordSearch,ordStage,pdvCart,pdvSearch,pdvSocio',
     'views-management':'month,moduleFilter,priority,showRules,inboxFilter,automationPriority','views-membros':'q,filter,sortBy,reqFilter','views-operacao':'memberSegment,memberClass,memberQuery,tripOpsFilter',
-    'views-pdv':'historyDate,historyPay,historySearch,evSelectedId,evChannel,evCart,evDraft,evProof,evDone,shopSearch,shopSocio,shopCart,shopDraft,shopDone,pbFilter,pbChargeDraft,pbChargeResult,pbCatalogTab,pbCart,uPdv',
+    'views-pdv':'historyDate,historyPay,historySearch,evSelectedId,evChannel,evCart,evDraft,evProof,evDone,shopSearch,shopSocio,shopCart,shopDraft,shopDone,pbFilter,pbChargeDraft,pbChargeResult,pbCatalogTab,pbCart,uPdv,chargeFilter,chargeSearch',
     'views-pedidos-operacao':'query,filter,productionQuery,productionFilter','views-shop-service':'filter,query,page',
     'views-site':'histCat,histWho,histQ,histDays,histN,draftMode,msMode,msBp,msGid,msView,msDevice',
     'views-viagens':'listFilter,regFilter,regSearch,regSel,busSel,busMode,checkDir,checkSearch'
@@ -48,4 +48,4 @@ const server=http.createServer((req,res)=>{
   res.end(data);
  }catch(e){res.writeHead(404);res.end('Arquivo indisponível');}
 });
-server.listen(Number(process.env.QA_PORT)||8766,'127.0.0.1',()=>console.log('QA isolado: http://127.0.0.1:8766/qa.html'));
+server.listen(Number(process.env.QA_PORT)||8766,'127.0.0.1',()=>console.log('QA isolado: http://127.0.0.1:'+ (process.env.QA_PORT||8766) +'/qa.html'));

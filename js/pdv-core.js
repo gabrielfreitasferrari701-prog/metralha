@@ -27,7 +27,7 @@ export function executePdvSale(state,draft){
  const next=structuredClone(state),items=draft.items||[],extra=Number(draft.extra||0),pay=draft.pay||'Pix',channel=draft.channel||'PDV',buyer=String(draft.buyer||'').trim()||'Cliente balcão',phone=String(draft.phone||'').trim();
  if(!Number.isFinite(extra)||extra<0||items.some(i=>!Number.isSafeInteger(i.qty)||i.qty<=0))throw Error('Quantidade ou valor inválido.');
  if(extra>0&&!String(draft.customDesc||'').trim())throw Error('Descreva o valor avulso.');
- const card=['Débito','Crédito 1x','Crédito 2x+'].includes(pay),pending=channel==='Externa'&&pay!=='Dinheiro'&&!draft.proof;
+ const card=['Débito','Crédito 1x','Crédito 2x+'].includes(pay),pending=channel==='Externa'&&pay!=='Dinheiro'&&!draft.proof&&!draft.confirmedDemoPayment;
  if(channel==='Externa'&&(!draft.buyer?.trim()||!/^\d{10,11}$/.test(phone.replace(/\D/g,''))))throw Error('Venda externa: informe nome e WhatsApp com DDD.');
  if(channel==='Externa'&&pay==='Dinheiro')throw Error('Dinheiro exige recebimento presencial.');
  if(card&&!next.pagbankTerminals?.some(t=>t.id===draft.terminalId&&t.active!==false))throw Error('Selecione uma Moderninha ativa.');
@@ -61,6 +61,35 @@ export function executePdvSale(state,draft){
  }
  const sale={id:saleId,code:shortCode().slice(0,6),date:todayIso(),createdAt:new Date().toISOString(),operator:next.user?.name||'Diretoria',terminalId:card?draft.terminalId:'',channel,buyer,phone,pay,status:pending?'Pendente':'Aprovado',subtotal:brl(gross),discount:brl(discount),total:brl(total),fee:brl(fee),net:brl(total-fee),received:brl(received),receivedFee:brl(actualFee),cashIn:pay==='Dinheiro'?Number(draft.cashIn):0,change:pay==='Dinheiro'?brl(cents(draft.cashIn)-total):0,items:items.map(i=>({...i,sub:brl(cents(i.unit)*i.qty)})).concat(extra>0?[{qty:1,name:draft.customDesc,unit:extra,sub:extra}]:[]),refs,details,demo:true};
  (next.pdvSales||=[]).unshift(sale);return {next,sale};
+}
+// A cobrança demonstrativa é persistida antes de qualquer baixa ou crédito.
+export function pdvChargeStatus(charge,now=Date.now()){
+ return charge.status==='Aguardando'&&Number(new Date(charge.expiresAt))<=now?'Expirado':charge.status;
+}
+export function createPdvCharge(state,draft,now=Date.now()){
+ if(!['Pix','Débito','Crédito 1x','Crédito 2x+','Pix parcelado'].includes(draft.pay))throw Error('Forma de pagamento não disponível para cobrança.');
+ const clean=structuredClone(draft);delete clean.done;delete clean.lastCtx;delete clean.variants;
+ clean.confirmedDemoPayment=true;
+ // Valida a venda em uma cópia; não altera saldo, estoque ou pedidos.
+ const {sale}=executePdvSale(state,clean);
+ const id=uid('charge'),code='COB-'+shortCode().slice(0,8);
+ const charge={id,code,demo:true,status:'Aguardando',createdAt:new Date(now).toISOString(),expiresAt:new Date(now+20*60*1000).toISOString(),operator:state.user?.name||'Diretoria',pay:sale.pay,channel:sale.channel,buyer:sale.buyer,phone:sale.phone,terminalId:sale.terminalId,total:sale.total,amount:sale.pay==='Pix parcelado'?sale.received:sale.total,fee:sale.fee,net:sale.net,items:sale.items,draft:clean};
+ const next=structuredClone(state);(next.pdvCharges||=[]).unshift(charge);return {next,charge};
+}
+export function resolvePdvCharge(state,id,action,now=Date.now()){
+ const charge=(state.pdvCharges||[]).find(c=>c.id===id);
+ if(!charge||!charge.demo)throw Error('Cobrança de demonstração não encontrada.');
+ if(pdvChargeStatus(charge,now)!=='Aguardando')throw Error('Esta cobrança já foi concluída ou expirou.');
+ if(!['Aprovado','Recusado','Cancelado'].includes(action))throw Error('Ação inválida.');
+ let next,sale;
+ if(action==='Aprovado'){
+  ({next,sale}=executePdvSale(state,{...charge.draft,confirmedDemoPayment:true}));
+  // Mantém a autoria e a referência da cobrança, independentemente da tela atual.
+  sale.operator=charge.operator;sale.chargeId=id;sale.chargeCode=charge.code;
+ }else next=structuredClone(state);
+ const updated=next.pdvCharges.find(c=>c.id===id);updated.status=action;updated.resolvedAt=new Date(now).toISOString();updated.resolvedBy=state.user?.name||'Diretoria';
+ if(sale){updated.saleId=sale.id;updated.saleCode=sale.code;}
+ return {next,charge:updated,sale};
 }
 export function shiftSummary(state,operator){
  const done=new Set((state.pdvClosings||[]).flatMap(c=>c.saleIds||[]));const sales=(state.pdvSales||[]).filter(s=>s.operator===operator&&!done.has(s.id));
