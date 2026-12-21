@@ -15,90 +15,151 @@ import { proofBoxHtml, bindProof, installmentsHtml, bindInstallments, paidSoFar,
 import { viewPdvLojinha } from './views-pdv.js';
 
 let prodFilter = 'Todos', prodSearch = '';
-let ordFilter = 'Todos', ordSearch = '', ordStage='Todos';
+let ordFilter = 'Todos', ordSearch = '', ordStage='Todos', ordChannel='Todos';
 let pdvCart = []; let pdvSearch = ''; let pdvSocio = false;
 
-const TABS = [['produtos', 'Produtos'], ['estoque','Estoque'], ['pedidos', 'Pedidos'], ['comercial','Desempenho'], ['encomendas','Encomendas'], ['retirada', 'Retirada'], ['posvenda','Pós-venda'], ['pdv', 'Ponto de venda'], ['cupons', 'Cupons'], ['formularios', 'Formulários'], ['pagina', 'Prévia da página'], ['config', 'Configurações']];
+/* Menu enxuto: 7 itens. As abas antigas continuam válidas como subabas internas, então links de outros módulos seguem funcionando. */
+const TABS = [['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['retirada', 'Retirada'], ['pdv', 'Ponto de Venda'], ['formularios', 'Formulários'], ['pagina', 'Prévia'], ['config', 'Configurações']];
+const GROUP = { cupons: 'produtos', posvenda: 'pedidos', comercial: 'pedidos', estoque: 'retirada', encomendas: 'retirada' };
+const INNER = { pedidos: [['pedidos', 'Pedidos'], ['posvenda', 'Pós-venda'], ['comercial', 'Desempenho']], retirada: [['retirada', 'Lista de retirada'], ['estoque', 'Estoque'], ['encomendas', 'Encomendas']] };
+
+/* Ícones SVG finos (sem emojis na interface). */
+const svg = (d) => `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICO = {
+  eye: svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+  up: svg('<path d="m6 15 6-6 6 6"/>'),
+  down: svg('<path d="m6 9 6 6 6-6"/>'),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>'),
+  trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  ext: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
+  qr: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>'),
+  wa: svg('<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1L4 20Z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2L9 9.5Z"/>'),
+  box: svg('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>'),
+  tag: svg('<path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  grip: svg('<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>')
+};
+
+/* Ordem única da loja: a mesma no painel, na prévia e na vitrine. Os 4 primeiros publicados viram Destaques. */
+export function shopOrder(state) { return state.products.slice().sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0)); }
+function applyOrder(state, ids) {
+  const rest = shopOrder(state).filter(p => !ids.includes(p.id)).map(p => p.id);
+  let pub = 0;
+  [...ids, ...rest].forEach((id, i) => { const p = state.products.find(x => x.id === id); if (!p) return; p.sortOrder = i; p.featured = !!p.published && pub++ < 4; });
+}
 
 export function renderLojinha(ctx) {
   const { state, navigate } = ctx;
   const subtab = ctx.subtab || 'produtos';
-  const views = { produtos: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial:renderCommerce, encomendas: renderProduction, retirada: renderPickup, posvenda:renderShopService, pdv: viewPdvLojinha, cupons: viewCoupons, formularios: viewForms, pagina: viewPage, config: viewConfig };
+  const main = GROUP[subtab] || (TABS.some(([id]) => id === subtab) ? subtab : 'produtos');
+  const views = { produtos: viewProducts, cupons: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial: viewPerformance, encomendas: renderProduction, retirada: renderPickup, posvenda: renderShopService, pdv: viewPdvLojinha, formularios: viewForms, pagina: viewPage, config: viewConfig };
   const v = (views[subtab] || viewProducts)(ctx);
   const pend = state.orders.filter(o => o.status === 'Pendente').length;
   const toPick = state.orders.filter(o => o.status === 'Aprovado' && pickupStatus(o) !== 'Concluído').length;
+  const count = (id) => id === 'pedidos' && pend ? `<span class="shop-nav-count">${pend}</span>` : id === 'retirada' && toPick ? `<span class="shop-nav-count">${toPick}</span>` : '';
+  const inner = INNER[main] ? `<div class="shop-subnav" role="tablist">${INNER[main].map(([id, l]) => `<button class="shop-subnav-btn ${subtab === id ? 'active' : ''}" data-subtab="${id}">${l}</button>`).join('')}</div>` : '';
   return {
-    html: `<div class="page-hero"><div><h1>Lojinha da Metralha</h1><p>${state.products.length} produtos • ${state.storeConfig.isOnline !== false ? 'loja no ar' : 'loja pausada'} • ${pend} pedido(s) para conferir</p></div><div class="hero-actions"><a class="btn btn-white" href="/?aba=loja" target="_blank" rel="noopener" style="text-decoration:none;">Ver loja pública ↗</a></div></div>
-    <div class="subtabs" style="overflow-x:auto;">${TABS.map(([id, l]) => `<button class="subtab-btn ${subtab === id ? 'active' : ''}" data-subtab="${id}">${l}${id === 'pedidos' && pend ? ` (${pend})` : ''}${id === 'retirada' && toPick ? ` (${toPick})` : ''}</button>`).join('')}</div>${v.html}`,
-    bind(root) { root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('lojinha', b.dataset.subtab))); root.querySelector('#shopGoPdv')?.addEventListener('click', () => navigate('pdv', 'lojinha')); v.bind?.(root); }
+    html: `<header class="shop-head"><div><h1>Lojinha da Metralha</h1><p>${state.products.length} produtos · ${state.storeConfig.isOnline !== false ? 'loja no ar' : 'loja pausada'} · ${pend} pedido(s) para conferir</p></div><a class="btn btn-secondary btn-sm" href="/?aba=loja" target="_blank" rel="noopener">Ver loja pública ${ICO.ext}</a></header>
+    <nav class="shop-nav subtabs" aria-label="Lojinha">${TABS.map(([id, l]) => `<button class="subtab-btn ${main === id ? 'active' : ''}" data-subtab="${id}">${l}${count(id)}</button>`).join('')}</nav>${inner}${v.html}`,
+    bind(root) {
+      root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('lojinha', b.dataset.subtab)));
+      root.querySelector('#shopGoPdv')?.addEventListener('click', () => navigate('pdv', 'lojinha'));
+      v.bind?.(root);
+      /* Link antigo "Cupons": abre o modal de cupons sobre a tela de Produtos. */
+      if (subtab === 'cupons') queueMicrotask(() => { navigate('lojinha', 'produtos'); openCouponsModal(ctx); });
+    }
   };
 }
 
 /* ---------------- Produtos ---------------- */
-function prodCard(p, sold = p.sold || 0) {
-  const pi = priceInfo(p); const st = totalStock(p); const opts = optionList(p);
-  return `<div class="prod-row" data-drag-id="${p.id}"><span class="drag-handle" title="Arraste para reordenar">⋮⋮</span>
-    <div class="product-thumb" style="overflow:hidden;padding:0;">${p.images?.[0] ? `<img src="${esc(p.images[0])}" alt="" style="width:100%;height:100%;object-fit:cover;" loading="lazy"/>` : p.emoji || '📦'}</div>
-    <div style="flex:1;min-width:0;"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${p.isKit ? badge('Kit', 'accent') : ''}${promoActive(p) ? badge(`Promo ${discountLabel(p.promo)}`, 'warning') : p.promo?.active ? badge('Promo agendada', 'neutral') : ''}${p.featured ? badge('Destaque', 'accent') : ''}${st !== Infinity && st === 0 ? badge('Esgotado', 'danger') : lowStock(p)?badge('Estoque baixo','warning'):''}</div>
-      <div style="display:flex;gap:10px;font-size:12.5px;flex-wrap:wrap;margin-top:2px;">${pi.struck ? `<span class="strike">${fmtBRL(pi.base)}</span>` : ''}<strong class="text-accent tabular">${fmtBRL(pi.final)}</strong>${pi.socio !== null ? `<span class="text-success">sócio ${fmtBRL(pi.socio)}</span>` : ''}<span class="text-dim">${esc(p.category)}${p.collection?' · '+esc(p.collection):''}${p.sku?' · SKU '+esc(p.sku):''} • ${(p.images || []).length} foto(s) • ${sold} vendido${sold === 1 ? '' : 's'}</span></div>
-      <div class="size-chips">${st === Infinity ? '<span class="size-chip">Sob encomenda (sem controle de estoque)</span>' : opts.map(o => { const q = stockOf(p, o); return `<span class="size-chip ${q === 0 ? 'zero' : q <= stockMin(p) ? 'low' : ''}">${esc(o)}: <strong>${q}</strong></span>`; }).join('')}</div></div>
-    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">${`<label class="switch" title="Publicado na loja"><input type="checkbox" data-pub="${p.id}" ${p.published ? 'checked' : ''}/><span class="switch-track"></span></label>`}<div class="pill-btns">
-      <button class="btn btn-secondary btn-xs" data-edit-prod="${p.id}">Editar</button>
-      <details class="act-menu" name="product-actions">
-        <summary class="btn btn-ghost btn-xs" title="Mais ações" aria-label="Mais ações de ${esc(p.name)}">⋯</summary>
-        <div class="act-menu-pop">
-          <button class="btn btn-ghost btn-xs" data-link-prod="${p.id}">🔗 Copiar link</button>
-          <button class="btn btn-ghost btn-xs" data-dup-prod="${p.id}">⧉ Duplicar</button>
-          <button class="btn btn-danger btn-xs" data-del-prod="${p.id}">🗑️ Apagar</button>
-        </div>
-      </details></div></div></div>`;
+function prodCard(p, i, n) {
+  const pi = priceInfo(p); const st = totalStock(p);
+  const stockTxt = st === Infinity ? 'Sob encomenda' : st === 0 ? 'Esgotado' : `${st} em estoque`;
+  const stockCls = st === 0 ? 'text-danger' : st !== Infinity && lowStock(p) ? 'text-warning' : 'text-dim';
+  const img = p.images?.[0] || p.img;
+  return `<article class="prod-tile" data-prod="${p.id}">
+    <div class="prod-tile-top">
+      <div class="prod-tile-thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy"/>` : ICO.box}</div>
+      <div class="prod-tile-info">
+        <strong class="prod-tile-name" title="${esc(p.name)}">${esc(p.name)}</strong>
+        <div class="prod-tile-price">${pi.struck ? `<s>${fmtBRL(pi.base)}</s>` : ''}<strong class="tabular">${fmtBRL(pi.final)}</strong>${pi.socio !== null ? `<span class="prod-tile-socio tabular">sócio ${fmtBRL(pi.socio)}</span>` : ''}</div>
+        <div class="prod-tile-stock ${stockCls}">${stockTxt}${p.isKit ? ' · kit' : ''}${promoActive(p) ? ' · em promoção' : ''}</div>
+      </div>
+      <span class="shop-pill ${p.published ? 'on' : ''}">${p.published ? 'Publicado' : 'Oculto'}</span>
+    </div>
+    <div class="prod-tile-foot">
+      <label class="prod-tile-pub"><span class="switch"><input type="checkbox" data-pub="${p.id}" ${p.published ? 'checked' : ''}/><span class="switch-track"></span></span>Publicar na loja</label>
+      <div class="prod-tile-actions">
+        <a class="icon-btn" href="/?produto=${esc(p.id)}" target="_blank" rel="noopener" title="Ver na loja" aria-label="Ver ${esc(p.name)} na loja">${ICO.eye}</a>
+        <button class="icon-btn" data-move="${p.id}|-1" title="Subir" aria-label="Subir ${esc(p.name)}" ${i === 0 ? 'disabled' : ''}>${ICO.up}</button>
+        <button class="icon-btn" data-move="${p.id}|1" title="Descer" aria-label="Descer ${esc(p.name)}" ${i === n - 1 ? 'disabled' : ''}>${ICO.down}</button>
+        <button class="icon-btn" data-edit-prod="${p.id}" title="Editar" aria-label="Editar ${esc(p.name)}">${ICO.edit}</button>
+        <button class="icon-btn icon-btn-danger" data-del-prod="${p.id}" title="Excluir" aria-label="Excluir ${esc(p.name)}">${ICO.trash}</button>
+      </div>
+    </div>
+  </article>`;
 }
 function viewProducts(ctx) {
   const { state, persist, toast, rerender } = ctx;
-  const prods = state.products.slice().sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const prods = shopOrder(state);
   const cats = [...new Set(prods.map(p => p.category))];
   let list = prods.filter(p => prodFilter === 'Todos' || (prodFilter === 'Publicados' ? p.published : prodFilter === 'Ocultos' ? !p.published : prodFilter === 'Esgotados' ? totalStock(p) === 0 : prodFilter==='Estoque baixo'?lowStock(p):prodFilter==='Sob encomenda'?p.stockControl===false: prodFilter === 'Em promoção' ? promoActive(p) : p.category === prodFilter));
   if (prodSearch) list = list.filter(p => [p.name,p.sku,p.collection,p.category].join(' ').toLowerCase().includes(prodSearch.toLowerCase()));
-  const low = prods.filter(lowStock).length;
-  /* Vendas reais: pedidos aprovados (loja e PDV) por produto. */
-  const soldBy = {}; let soldRev = 0;
-  for (const o of state.orders || []) { if (o.status !== 'Aprovado') continue; soldRev += Number(o.total || 0); for (const li of o.lineItems || []) { const id = li.productId || (prods.find(x => x.name === String(li.name).replace(/\s*\([^)]*\)\s*$/, '')) || {}).id; if (id) soldBy[id] = (soldBy[id] || 0) + Number(li.qty || 0); } }
-  const soldOf = (p) => (soldBy[p.id] || 0);
-  const top = prods.map(p => ({ p, n: soldOf(p) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
-  const topMax = top[0]?.n || 1;
+  const filtered = prodFilter !== 'Todos' || !!prodSearch;
   return {
-    html: `<div class="grid-4" style="margin-bottom:18px;">${kpi('Produtos publicados', prods.filter(p => p.published).length, `de ${prods.length}`)}${kpi('Em promoção', prods.filter(p => promoActive(p)).length, prods.some(p => promoActive(p)) ? 'com preço riscado na loja' : 'use “Promoção em massa”')}${kpi('Estoque baixo ou zerado', low, 'limite por variante', low ? 'warning' : '')}${kpi('Unidades vendidas', sum(prods, soldOf), `${fmtBRL(soldRev)} em pedidos aprovados`)}</div>
-    ${top.length ? `<div class="card" style="margin-bottom:18px;"><div class="card-header"><div><div class="card-title">🏆 Mais vendidos</div><div class="card-subtitle">Pedidos aprovados da loja e do PDV</div></div></div><div class="top-sellers">${top.map((x, i) => `<div class="top-seller"><span class="top-rank">${i + 1}</span>${(x.p.images || [])[0] || x.p.img ? `<img src="${esc((x.p.images || [])[0] || x.p.img)}" alt=""/>` : '<span class="top-ph">🛍️</span>'}<div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;gap:8px;"><strong style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(x.p.name)}</strong><span class="tabular" style="flex:none;">${x.n} un.</span></div><div class="progress-bar"><div class="progress-fill" style="width:${Math.round(x.n / topMax * 100)}%"></div></div></div></div>`).join('')}</div></div>` : ''}
-    <div class="card"><div class="card-header"><div><div class="card-title">Catálogo</div><div class="card-subtitle">Arraste para mudar a ordem em que aparecem na loja</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" id="pQ" placeholder="Buscar produto" value="${esc(prodSearch)}" style="width:180px;"/><button class="btn btn-secondary btn-sm" id="pBulkPromo">Promoção em massa</button><button class="btn btn-secondary btn-sm" id="pNewKit">+ Kit</button><button class="btn btn-primary btn-sm" id="pNew">+ Produto</button></div></div>
-    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-      <select class="select" aria-label="Filtrar produtos" id="catalogFilter" style="width:auto;max-width:100%">
-        ${['Todos', 'Publicados', 'Ocultos', 'Em promoção', 'Esgotados', 'Estoque baixo','Sob encomenda', ...cats].map(label =>
-          `<option value="${esc(label)}" ${prodFilter === label ? 'selected' : ''}>Filtro: ${esc(label)}</option>`).join('')}
-      </select>
-      <span class="text-muted">${list.length} produto(s) exibido(s)</span>
+    html: `<section class="shop-wrap">
+    <div class="shop-bar">
+      <div class="shop-bar-left"><strong class="shop-count">${list.length} produto(s)</strong><input class="input input-sm" id="pQ" type="search" placeholder="Buscar produto" aria-label="Buscar produto" value="${esc(prodSearch)}"/>
+        <select class="select input-sm" aria-label="Filtrar produtos" id="catalogFilter">${['Todos', 'Publicados', 'Ocultos', 'Em promoção', 'Esgotados', 'Estoque baixo','Sob encomenda', ...cats].map(label => `<option value="${esc(label)}" ${prodFilter === label ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+      <div class="shop-bar-right"><button class="btn btn-secondary btn-sm" id="pBulkPromo">Promoção</button><button class="btn btn-secondary btn-sm" id="pCoupons">Cupons</button><button class="btn btn-secondary btn-sm" id="pNewKit">Novo kit</button><button class="btn btn-primary btn-sm" id="pNew">${ICO.plus} Novo produto</button></div>
     </div>
-    <div class="stack-16" id="prodList">${list.map(p => prodCard(p, soldOf(p))).join('') || emptyState('🛍️', 'Nenhum produto', 'Ajuste o filtro ou crie um produto.')}</div></div>`,
+    ${filtered ? '<p class="shop-hint">Limpe a busca e o filtro para reordenar.</p>' : ''}
+    <div class="prod-grid" id="prodList">${list.map((p, i) => prodCard(p, filtered ? -1 : i, filtered ? -1 : list.length)).join('') || emptyState('', 'Nenhum produto', 'Ajuste o filtro ou crie um produto.')}</div></section>`,
     bind(root) {
-      root.querySelector('#catalogFilter').addEventListener('change', event => {
-        prodFilter = event.target.value;
-        rerender();
-      });
+      root.querySelector('#catalogFilter').addEventListener('change', event => { prodFilter = event.target.value; rerender(); });
       const q = root.querySelector('#pQ'); q.addEventListener('change', () => { prodSearch = q.value; rerender(); });
-      if (prodFilter === 'Todos' && !prodSearch) bindDragSort(root.querySelector('#prodList'), (ids) => { ids.forEach((id, i) => { const p = state.products.find(x => x.id === id); if (p) p.sortOrder = i; }); if(persist()===false)return; toast('Ordem salva.'); });
-      root.querySelectorAll('[data-pub]').forEach(c => c.addEventListener('change', () => { const p = state.products.find(x => x.id === c.dataset.pub); p.published = c.checked; if(persist()===false)return; toast(`${p.name}: ${p.published ? 'publicado' : 'oculto'}`); }));
+      root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+        if (filtered) { toast('Limpe a busca e o filtro para reordenar.'); return; }
+        const [id, d] = b.dataset.move.split('|'); const ids = prods.map(p => p.id); const i = ids.indexOf(id), j = i + Number(d);
+        if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
+        const before = prods.map(p => [p.id, p.sortOrder, p.featured]);
+        applyOrder(state, ids);
+        if (persist() === false) { before.forEach(([pid, so, f]) => { const p = state.products.find(x => x.id === pid); if (p) { p.sortOrder = so; p.featured = f; } }); return; }
+        rerender();
+      }));
+      root.querySelectorAll('[data-pub]').forEach(c => c.addEventListener('change', () => { const p = state.products.find(x => x.id === c.dataset.pub); p.published = c.checked; if(persist()===false){p.published=!c.checked;c.checked=!c.checked;return;} toast(`${p.name}: ${p.published ? 'publicado' : 'oculto'}`); rerender(); }));
       root.querySelector('#pNew').addEventListener('click', () => openProductModal(ctx, null, false));
       root.querySelector('#pNewKit').addEventListener('click', () => openProductModal(ctx, null, true));
+      root.querySelector('#pCoupons').addEventListener('click', () => openCouponsModal(ctx));
       root.querySelectorAll('[data-edit-prod]').forEach(b => b.addEventListener('click', () => { const p = state.products.find(x => x.id === b.dataset.editProd); openProductModal(ctx, p, p.isKit); }));
-      root.querySelectorAll('[data-link-prod]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?produto=${b.dataset.linkProd}`, toast)));
-      root.querySelectorAll('[data-dup-prod]').forEach(b => b.addEventListener('click', () => { const src = state.products.find(x => x.id === b.dataset.dupProd); const c = JSON.parse(JSON.stringify(src)); c.id = uid('p'); c.name += ' (cópia)'; c.published = false; c.sold = 0; c.sku='';if(c.variants)c.variants.forEach(v=>{v.qty=0;v.sku='';});c.stockByOption=Object.fromEntries(optionList(c).map(o=>[o,0]));c.stock=0;c.sortOrder = -1; state.products.unshift(c); if(persist()===false)return; toast('Produto duplicado como oculto.'); rerender(); }));
       root.querySelectorAll('[data-del-prod]').forEach(b => b.addEventListener('click', () => { const p = state.products.find(x => x.id === b.dataset.delProd); if(state.orders.some(o=>(o.lineItems||[]).some(li=>li.productId===p.id))||state.products.some(x=>(x.kitItems||[]).some(k=>k.productId===p.id))||(state.purchaseOrders||[]).some(po=>po.items.some(i=>i.productId===p.id))){toast('Produto com histórico: oculte em vez de apagar.');return;} confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar produto', `Apagar "${p.name}"? Pedidos antigos continuam com o nome do produto.`, () => { state.products = state.products.filter(x => x !== p); if(persist()===false)return; toast('Produto apagado.'); rerender(); }, 'Apagar'); }));
-      root.querySelector('#pBulkPromo').addEventListener('click', () => ctx.openModal('Promoção em massa', `<form id="bpForm"><div class="form-group"><label class="form-label">Aplicar em</label><select class="select" name="cat"><option value="">Todos os produtos publicados</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>${discountInput('promo', { type: 'pct', value: 15 }, 'Desconto da promoção', 'O preço antigo aparece riscado na loja.')}<div class="grid-2"><div class="form-group"><label class="form-label">Começa</label><input class="input" type="datetime-local" name="startAt"/></div><div class="form-group"><label class="form-label">Termina</label><input class="input" type="datetime-local" name="endAt"/></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" id="bpOff">Encerrar promoções</button><button class="btn btn-primary">Aplicar</button></div></form>`, (m) => {
-        bindSegs(m); const f = m.querySelector('#bpForm');
-        const target = () => state.products.filter(p => p.published && (!f.cat.value || p.category === f.cat.value));
-        m.querySelector('#bpOff').addEventListener('click', () => { target().forEach(p => { p.promo.active = false; }); if(persist()===false)return; ctx.closeModal(); toast('Promoções encerradas.'); rerender(); });
-        f.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(f); const d = readDiscount(fd, 'promo'); const t = target(); if(fd.get('startAt')&&fd.get('endAt')&&fd.get('startAt')>fd.get('endAt')){toast('A data final deve ser posterior à inicial.');return;} t.forEach(p => { p.promo = { active: true, ...d, startAt: fd.get('startAt'), endAt: fd.get('endAt') }; }); if(persist()===false)return; ctx.closeModal(); toast(`Promoção aplicada em ${t.length} produto(s).`); rerender(); });
-      }));
+      root.querySelector('#pBulkPromo').addEventListener('click', () => openPromoModal(ctx, cats));
     }
+  };
+}
+function openPromoModal(ctx, cats) {
+  const { state, persist, toast, rerender } = ctx;
+  ctx.openModal('Promoção', `<form id="bpForm" class="shop-form"><p class="form-help">Aplica um desconto a vários produtos de uma vez. O preço antigo aparece riscado na loja.</p><div class="form-group"><label class="form-label">Aplicar em</label><select class="select" name="cat"><option value="">Todos os produtos publicados</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>${discountInput('promo', { type: 'pct', value: 15 }, 'Desconto da promoção', 'Percentual ou valor fixo por produto.')}<div class="grid-2"><div class="form-group"><label class="form-label">Começa</label><input class="input" type="datetime-local" name="startAt"/></div><div class="form-group"><label class="form-label">Termina</label><input class="input" type="datetime-local" name="endAt"/></div></div><p class="form-help">Sem datas, a promoção vale até você encerrar.</p><div class="modal-footer"><button type="button" class="btn btn-secondary" id="bpOff">Encerrar promoções</button><button class="btn btn-primary">Aplicar</button></div></form>`, (m) => {
+    bindSegs(m); const f = m.querySelector('#bpForm');
+    const target = () => state.products.filter(p => p.published && (!f.cat.value || p.category === f.cat.value));
+    m.querySelector('#bpOff').addEventListener('click', () => { target().forEach(p => { if (p.promo) p.promo.active = false; }); if(persist()===false)return; ctx.closeModal(); toast('Promoções encerradas.'); rerender(); });
+    f.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(f); const d = readDiscount(fd, 'promo'); const t = target(); if(fd.get('startAt')&&fd.get('endAt')&&fd.get('startAt')>fd.get('endAt')){toast('A data final deve ser posterior à inicial.');return;} t.forEach(p => { p.promo = { active: true, ...d, startAt: fd.get('startAt'), endAt: fd.get('endAt') }; }); if(persist()===false)return; ctx.closeModal(); toast(`Promoção aplicada em ${t.length} produto(s).`); rerender(); });
+  });
+}
+/* Desempenho: indicadores do catálogo e "Mais vendidos" saíram do topo de Produtos e ficam aqui. */
+function viewPerformance(ctx) {
+  const { state } = ctx;
+  const prods = state.products;
+  const soldBy = {};
+  for (const o of state.orders || []) { if (o.status !== 'Aprovado') continue; for (const li of o.lineItems || []) { const id = li.productId || (prods.find(x => x.name === String(li.name).replace(/\s*\([^)]*\)\s*$/, '')) || {}).id; if (id) soldBy[id] = (soldBy[id] || 0) + Number(li.qty || 0); } }
+  const top = prods.map(p => ({ p, n: soldBy[p.id] || 0 })).filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
+  const c = renderCommerce(ctx);
+  return {
+    html: `<div class="shop-stats"><span><strong>${prods.filter(p => p.published).length}</strong> de ${prods.length} publicados</span><span><strong>${prods.filter(p => promoActive(p)).length}</strong> em promoção</span><span><strong>${prods.filter(lowStock).length}</strong> com estoque baixo</span><span><strong>${sum(Object.values(soldBy))}</strong> unidades vendidas</span></div>
+    ${top.length ? `<section class="card shop-top"><div class="card-title">Mais vendidos</div><ol class="shop-top-list">${top.map(x => `<li><span class="shop-top-name">${esc(x.p.name)}</span><span class="tabular">${x.n} un.</span></li>`).join('')}</ol></section>` : ''}${c.html}`,
+    bind: c.bind
   };
 }
 
@@ -109,6 +170,7 @@ export function openProductModal(ctx, p, isKit) {
   const draw = (m) => {
     const f = m.querySelector('#prodForm');
     const keep = f ? Object.fromEntries(new FormData(f).entries()) : null;
+    d.adv = !!m.querySelector('details.shop-adv')?.open;
     if (f) { d.stock = Object.fromEntries(d.options.map(o => [o, +(f.querySelector(`[name="st_${CSS.escape(o)}"]`)?.value ?? d.stock[o] ?? 0)])); }
     m.querySelector('#prodBody').innerHTML = formHtml(keep);
     bindAll(m);
@@ -116,29 +178,34 @@ export function openProductModal(ctx, p, isKit) {
   const formHtml = (keep) => {
     const v = (k, def) => esc(keep?.[k] ?? def ?? '');
     const promo = p?.promo || { active: false, type: 'pct', value: 10, startAt: '', endAt: '' };
-    return `<form id="prodForm">
-      <label class="form-label">Fotos (até 6; a primeira é a capa)</label>${imageGrid(d.images, 6)}
-      <div class="form-group" style="margin-top:6px;"><input class="input" id="imgUrl" placeholder="…ou cole o link de uma imagem e tecle Enter"/></div>
-      <div class="grid-2"><div class="form-group"><label class="form-label">Nome *</label><input class="input" name="name" required value="${v('name', p?.name)}"/></div><div class="form-group"><label class="form-label">Categoria</label><input class="input" name="category" list="catList" value="${v('category', p?.category || (isKit ? 'Kit' : ''))}"/><datalist id="catList">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></div></div>
-      <div class="grid-2"><div class="form-group"><label class="form-label">SKU do produto</label><input class="input" name="sku" maxlength="80" value="${v('sku',p?.sku)}"/></div><div class="form-group"><label class="form-label">Coleção</label><input class="input" name="collection" value="${v('collection',p?.collection)}" placeholder="Ex.: Summer 2027"/></div><div class="form-group"><label class="form-label">Custo de produção por unidade (R$)</label><input class="input" name="unitCost" type="number" min="0" step=".01" value="${v('unitCost',p?.unitCost)}" placeholder="Não cadastrado"/></div><div class="form-group"><label class="form-label">Alerta de estoque por variante (un.)</label><input class="input" type="number" min="0" step="1" name="minStock" value="${v('minStock',p?.minStock??3)}" required/></div></div>
-      <div class="form-group"><label class="form-label">Fornecedor</label><select class="select" name="supplierId"><option value="">Sem fornecedor</option>${(state.suppliers||[]).map(s=>`<option value="${esc(s.id)}" ${(keep?.supplierId??p?.supplierId)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
-      ${isKit?'<p class="text-muted">Kits têm estoque de conjuntos montados, independente do estoque dos componentes.</p>':''}
-      ${p&&hasVariantStock(p)?'<p class="text-warning">Este produto tem variantes. Modifique estoque, fotos e SKU de cada combinação na aba Estoque; tamanhos e cores não podem ser alterados neste formulário.</p>':''}
+    const locked = p && hasVariantStock(p);
+    const sc = keep ? keep.stockControl === 'on' : p ? p.stockControl !== false : true;
+    return `<form id="prodForm" class="shop-form">
+      <div class="form-group"><label class="form-label">Fotos</label>${imageGrid(d.images, 6)}<p class="form-help">Até 6 fotos quadradas (ideal 1000×1000). A primeira é a capa.</p><input class="input" id="imgUrl" placeholder="…ou cole o link de uma imagem e tecle Enter"/></div>
+      <div class="form-group"><label class="form-label">Nome *</label><input class="input" name="name" required value="${v('name', p?.name)}"/></div>
       <div class="form-group"><label class="form-label">Descrição</label><textarea class="textarea" name="description" rows="3">${v('description', p?.description)}</textarea></div>
-      <div class="grid-2"><div class="form-group"><label class="form-label">Preço (R$) *</label><input class="input" type="number" step="0.01" min="0" name="price" required value="${v('price', p?.price)}"/></div><div class="form-group"><label class="form-label">Limite por pedido (0 = sem)</label><input class="input" type="number" min="0" name="limitPerOrder" value="${v('limitPerOrder', p?.limitPerOrder || 0)}"/></div></div>
-      ${discountInput('socio', p?.socioDiscount || { type: 'pct', value: 0 })}
-      ${isKit ? `<label class="form-label">Itens do kit</label><div id="kitBox">${d.kitItems.map((k, i) => `<div class="holder-row"><select class="select" data-kit-p="${i}">${state.products.filter(x => !x.isKit).map(x => `<option value="${x.id}" ${x.id === k.productId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><input class="input" type="number" min="1" data-kit-q="${i}" value="${k.qty}" style="width:80px;"/><button type="button" class="icon-btn" data-kit-del="${i}">✕</button></div>`).join('')}</div><button type="button" class="btn btn-ghost btn-xs" id="kitAdd">+ Item no kit</button>` : ''}
-      <div class="form-group" style="margin-top:12px;"><div style="display:flex;justify-content:space-between;align-items:center;"><label class="form-label">Tamanhos / opções e estoque</label>${toggle2('stockControl', (keep ? keep.stockControl === 'on' : p ? p.stockControl !== false : true), 'Controlar estoque')}</div>
-        <div class="opt-stock">${d.options.map(o => `<div class="opt-chip"><span>${esc(o)}</span><input class="input" type="number" min="0" name="st_${esc(o)}" value="${d.stock[o] ?? 0}" ${p&&hasVariantStock(p)?'readonly':''}/><button type="button" data-opt-del="${esc(o)}" ${p&&hasVariantStock(p)?'disabled':''}>✕</button></div>`).join('')}</div>
-        <div style="display:flex;gap:6px;margin-top:6px;"><input class="input" id="optNew" placeholder="Nova opção (ex.: GG, 500ml)" style="max-width:220px;"/><button type="button" class="btn btn-ghost btn-xs" id="optAdd" ${p&&hasVariantStock(p)?'disabled':''}>+ Adicionar</button><button type="button" class="btn btn-ghost btn-xs" id="optSizes" ${p&&hasVariantStock(p)?'disabled':''}>PP–GG</button></div></div>
-      <div class="form-group"><label class="form-label">Cores (separe por vírgula)</label><input class="input" name="colors" value="${v('colors', (p?.colors || []).join(', '))}" ${p&&hasVariantStock(p)?'readonly':''}/></div>
-      <div class="card" style="background:var(--bg-elevated);padding:12px;margin:12px 0;"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>Promoção</strong>${toggle2('promoActive', keep ? keep.promoActive === 'on' : promo.active, 'Ativa')}</div>${discountInput('promo', promo, 'Desconto', 'O preço cheio aparece riscado. Sem datas, vale até você desligar.')}<div class="grid-2"><div class="form-group"><label class="form-label">Começa</label><input class="input" type="datetime-local" name="promoStart" value="${v('promoStart', toInputDateTime(promo.startAt))}"/></div><div class="form-group"><label class="form-label">Termina</label><input class="input" type="datetime-local" name="promoEnd" value="${v('promoEnd', toInputDateTime(promo.endAt))}"/></div></div></div>
-      ${toggleRow('published', 'Publicado na loja', '', keep ? keep.published === 'on' : p ? p.published : true)}
-      ${toggleRow('featured', 'Destaque na página inicial', '', keep ? keep.featured === 'on' : !!p?.featured)}
-      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">${p ? 'Salvar' : 'Criar produto'}</button></div></form>`;
+      <div class="grid-2"><div class="form-group"><label class="form-label">Preço base (R$) *</label><input class="input" type="number" step="0.01" min="0" name="price" required value="${v('price', p?.price)}"/></div><div class="form-group"><label class="form-label">Categoria</label><input class="input" name="category" list="catList" value="${v('category', p?.category || (isKit ? 'Kit' : ''))}"/><datalist id="catList">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></div></div>
+      ${discountInput('socio', p?.socioDiscount || { type: 'pct', value: 0 }, 'Desconto de sócio', 'Em % ou R$. Aplicado quando o associado entra na loja.')}
+      ${isKit ? `<div class="form-group"><label class="form-label">Itens do kit</label><p class="form-help">Kits têm estoque de conjuntos montados, independente do estoque dos componentes.</p><div id="kitBox">${d.kitItems.map((k, i) => `<div class="holder-row"><select class="select" data-kit-p="${i}">${state.products.filter(x => !x.isKit).map(x => `<option value="${x.id}" ${x.id === k.productId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><input class="input input-qty" type="number" min="1" data-kit-q="${i}" value="${k.qty}"/><button type="button" class="icon-btn" data-kit-del="${i}" aria-label="Remover item">${ICO.close}</button></div>`).join('')}</div><button type="button" class="btn btn-ghost btn-xs" id="kitAdd">+ Item no kit</button></div>` : ''}
+      ${toggleRow('stockControl', 'Controlar estoque', 'Desligado = estoque ilimitado (sob encomenda).', sc)}
+      <div class="form-group"><label class="form-label">Opções do produto (tamanhos) e estoque</label>
+        ${locked ? '<p class="form-help text-warning">Este produto tem variantes por cor. Estoque, fotos e SKU de cada combinação ficam em Retirada › Estoque; tamanhos e cores não mudam aqui.</p>' : '<p class="form-help">Estoque por opção. Sem opções, use “Único”.</p>'}
+        <div class="opt-stock">${d.options.map(o => `<div class="opt-chip"><span>${esc(o)}</span><input class="input" type="number" min="0" name="st_${esc(o)}" value="${d.stock[o] ?? 0}" ${locked?'readonly':''}/><button type="button" data-opt-del="${esc(o)}" aria-label="Remover ${esc(o)}" ${locked?'disabled':''}>${ICO.close}</button></div>`).join('')}</div>
+        <div class="shop-inline"><input class="input" id="optNew" placeholder="Nova opção (ex.: GG, 500ml)"/><button type="button" class="btn btn-ghost btn-xs" id="optAdd" ${locked?'disabled':''}>+ Adicionar</button><button type="button" class="btn btn-ghost btn-xs" id="optSizes" ${locked?'disabled':''}>PP–GG</button></div></div>
+      <div class="form-group"><label class="form-label">Cores (separe por vírgula)</label><input class="input" name="colors" value="${v('colors', (p?.colors || []).join(', '))}" ${locked?'readonly':''}/></div>
+      ${toggleRow('published', 'Publicado na loja', 'Desligado, o produto fica oculto no site e no PDV.', keep ? keep.published === 'on' : p ? p.published : true)}
+      <details class="shop-adv"${d.adv ? ' open' : ''}><summary>Opções avançadas e gestão de estoque</summary>
+        <div class="grid-2"><div class="form-group"><label class="form-label">SKU do produto</label><input class="input" name="sku" maxlength="80" value="${v('sku',p?.sku)}"/></div><div class="form-group"><label class="form-label">Coleção</label><input class="input" name="collection" value="${v('collection',p?.collection)}" placeholder="Ex.: Summer 2027"/></div>
+        <div class="form-group"><label class="form-label">Custo unitário de produção (R$)</label><input class="input" name="unitCost" type="number" min="0" step=".01" value="${v('unitCost',p?.unitCost)}" placeholder="Não cadastrado"/></div><div class="form-group"><label class="form-label">Alerta de estoque mínimo (un.)</label><input class="input" type="number" min="0" step="1" name="minStock" value="${v('minStock',p?.minStock??3)}" required/></div></div>
+        <div class="grid-2"><div class="form-group"><label class="form-label">Fornecedor</label><select class="select" name="supplierId"><option value="">Sem fornecedor</option>${(state.suppliers||[]).map(s=>`<option value="${esc(s.id)}" ${(keep?.supplierId??p?.supplierId)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Limite por pedido</label><input class="input" type="number" min="0" name="limitPerOrder" value="${v('limitPerOrder', p?.limitPerOrder || 0)}"/><p class="form-help">0 = sem limite.</p></div></div>
+        <div class="shop-sub">${toggleRow('promoActive', 'Promoção deste produto', 'Preço cheio aparece riscado. Sem datas, vale até você desligar.', keep ? keep.promoActive === 'on' : promo.active)}${discountInput('promo', promo, 'Desconto')}<div class="grid-2"><div class="form-group"><label class="form-label">Começa</label><input class="input" type="datetime-local" name="promoStart" value="${v('promoStart', toInputDateTime(promo.startAt))}"/></div><div class="form-group"><label class="form-label">Termina</label><input class="input" type="datetime-local" name="promoEnd" value="${v('promoEnd', toInputDateTime(promo.endAt))}"/></div></div></div>
+      </details>
+      <div class="modal-footer">${p ? `<button type="button" class="btn btn-ghost btn-sm" id="prodLink">${ICO.copy} Copiar link</button><button type="button" class="btn btn-ghost btn-sm" id="prodDup">Duplicar</button>` : ''}<button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">${p ? 'Salvar' : isKit ? 'Criar kit' : 'Criar produto'}</button></div></form>`;
   };
   const bindAll = (m) => {
     m.querySelector('#prodForm [data-close-modal]')?.addEventListener('click', closeModal);
+    m.querySelector('#prodLink')?.addEventListener('click', () => copyText(`${location.origin}/?produto=${p.id}`, toast));
+    m.querySelector('#prodDup')?.addEventListener('click', () => { const c = JSON.parse(JSON.stringify(p)); c.id = uid('p'); c.name += ' (cópia)'; c.published = false; c.featured = false; c.sold = 0; c.sku='';if(c.variants)c.variants.forEach(v=>{v.qty=0;v.sku='';});c.stockByOption=Object.fromEntries(optionList(c).map(o=>[o,0]));c.stock=0;c.sortOrder = -1; state.products.unshift(c); if(persist()===false){state.products.shift();return;} closeModal(); toast('Produto duplicado como oculto.'); rerender(); });
     bindSegs(m);
     bindImageGrid(m, d.images, () => draw(m), 6, toast);
     m.querySelector('#imgUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.startsWith('http') && d.images.length < 6) { d.images.push(e.target.value.trim()); draw(m); } } });
@@ -151,7 +218,7 @@ export function openProductModal(ctx, p, isKit) {
       e.preventDefault(); const f = e.target; const fd = new FormData(f);
       const stockByOption = Object.fromEntries(d.options.map(o => [o, Math.max(0, +(f.querySelector(`[name="st_${CSS.escape(o)}"]`)?.value || 0))]));
       const kitItems = isKit ? d.kitItems.map((k, i) => ({ productId: m.querySelector(`[data-kit-p="${i}"]`).value, qty: +m.querySelector(`[data-kit-q="${i}"]`).value || 1 })) : [];
-      const data = { sku:String(fd.get('sku')||'').trim(),collection:String(fd.get('collection')||'').trim(),supplierId:fd.get('supplierId')||'',unitCost:fd.get('unitCost')===''?null:Number(fd.get('unitCost')),minStock:Math.max(0,Number(fd.get('minStock'))||0), name: fd.get('name').trim(), category: fd.get('category') || 'Geral', description: fd.get('description'), price: money(fd.get('price')), limitPerOrder: +fd.get('limitPerOrder') || 0, socioDiscount: readDiscount(fd, 'socio'), images: d.images, img: d.images[0] || '', options: d.options, stockByOption, stockControl: !!fd.get('stockControl'), colors: String(fd.get('colors') || '').split(',').map(x => x.trim()).filter(Boolean), promo: { active: !!fd.get('promoActive'), ...readDiscount(fd, 'promo'), startAt: fd.get('promoStart'), endAt: fd.get('promoEnd') }, published: !!fd.get('published'), featured: !!fd.get('featured'), isKit, kitItems };
+      const data = { sku:String(fd.get('sku')||'').trim(),collection:String(fd.get('collection')||'').trim(),supplierId:fd.get('supplierId')||'',unitCost:fd.get('unitCost')===''?null:Number(fd.get('unitCost')),minStock:Math.max(0,Number(fd.get('minStock'))||0), name: fd.get('name').trim(), category: fd.get('category') || 'Geral', description: fd.get('description'), price: money(fd.get('price')), limitPerOrder: +fd.get('limitPerOrder') || 0, socioDiscount: readDiscount(fd, 'socio'), images: d.images, img: d.images[0] || '', options: d.options, stockByOption, stockControl: !!fd.get('stockControl'), colors: String(fd.get('colors') || '').split(',').map(x => x.trim()).filter(Boolean), promo: { active: !!fd.get('promoActive'), ...readDiscount(fd, 'promo'), startAt: fd.get('promoStart'), endAt: fd.get('promoEnd') }, published: !!fd.get('published'), featured: !!fd.get('published') && !!p?.featured, isKit, kitItems };
       if(!data.name||data.unitCost!==null&&(!Number.isFinite(data.unitCost)||data.unitCost<0)||!Number.isInteger(data.minStock)||Object.values(stockByOption).some(v=>!Number.isInteger(v))){toast('Revise nome, custo e quantidades inteiras.');return;}
       if(data.sku&&state.products.some(x=>x.id!==p?.id&&(String(x.sku||'').toLowerCase()===data.sku.toLowerCase()||(x.variants||[]).some(v=>String(v.sku||'').toLowerCase()===data.sku.toLowerCase())))){toast('SKU já utilizado.');return;}
       if(data.promo.startAt&&data.promo.endAt&&data.promo.startAt>data.promo.endAt){toast('Revise as datas da promoção.');return;}
@@ -164,26 +231,31 @@ export function openProductModal(ctx, p, isKit) {
       if(persist()===false)return; closeModal(); toast(p ? 'Produto salvo!' : 'Produto criado!'); rerender();
     });
   };
-  openModal(p ? `Editar ${esc(p.name)}` : isKit ? 'Novo kit' : 'Novo produto', '<div id="prodBody"></div>', (m) => { m.querySelector('#prodBody').innerHTML = formHtml(null); bindAll(m); }, true);
+  openModal(p ? `Editar ${esc(p.name)}` : isKit ? 'Novo kit' : 'Novo produto', '<div id="prodBody"></div>', (m) => { m.querySelector('#prodBody').innerHTML = formHtml(null); bindAll(m); });
 }
-const toggle2 = (name, on, label) => `<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;">${label}<span class="switch"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}/><span class="switch-track"></span></span></label>`;
 
 /* ---------------- Pedidos ---------------- */
 function viewOrders(ctx) {
-  const { state, rerender, toast } = ctx;
+  const { state, rerender } = ctx;
   const all = state.orders.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  let list = all.filter(o => ordFilter === 'Todos' || o.status === ordFilter || o.channel === ordFilter);
+  let list = all.filter(o => (ordFilter === 'Todos' || o.status === ordFilter) && (ordChannel === 'Todos' || (o.channel || 'Online') === ordChannel));
   if (ordSearch) list=list.filter(o=>matchesOrder(o,ordSearch));
   if(ordStage!=='Todos')list=list.filter(o=>orderStage(state,o)===ordStage);
   const ok = all.filter(o => o.status === 'Aprovado');
+  const decided = all.filter(o => o.status !== 'Pendente').length;
+  const pend = all.filter(o => o.status === 'Pendente');
+  const chips = [['Todos', 'Todos'], ['Pendente', 'Para conferir'], ['Aprovado', 'Aprovados'], ['Rejeitado', 'Rejeitados'], ['Estornado', 'Estornados']];
   return {
-    html: `<div class="grid-4" style="margin-bottom:18px;">${kpi('Faturamento aprovado', fmtBRL(sum(ok, o => o.total)), '', 'success')}${kpi('Pedidos aprovados', ok.length)}${kpi('Para conferir', all.filter(o => o.status === 'Pendente').length, 'comprovante ou pagamento', 'warning')}${kpi('Ticket médio', fmtBRL(ok.length ? sum(ok, o => o.total) / ok.length : 0))}</div>
-    <div class="card"><div class="card-header"><div><div class="card-title">Pedidos da lojinha</div><div class="card-subtitle">Clique para ver detalhes, comprovante e ações</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" id="oQ" placeholder="Nome, código, produto ou WhatsApp" value="${esc(ordSearch)}" style="width:200px;"/><button class="btn btn-secondary btn-sm" id="oExport">Exportar</button><select class="select" id="oStage" aria-label="Etapa operacional">${['Todos','A preparar','Em produção','Pronto para retirar','Pagamento pendente','Concluído'].map(v=>`<option ${ordStage===v?'selected':''}>${v}</option>`).join('')}</select></div></div>
-    ${filterChips(['Todos', 'Pendente', 'Aprovado', 'Rejeitado', 'Estornado', 'Online', 'PDV'].map(id => ({ id, label: id, count: id === 'Todos' ? all.length : all.filter(o => o.status === id || o.channel === id).length })), ordFilter)}
-    ${list.length ? `<div class="table-wrap"><table class="data-table order-table"><thead><tr><th>Comprador</th><th>Itens</th><th>Canal</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Retirada</th></tr></thead><tbody>${list.map(o => `<tr data-open-ord="${o.id}" style="cursor:pointer;"><td><strong>${esc(o.buyer)}</strong><div class="text-dim" style="font-size:11.5px;">#${esc(o.code)} • ${fmtDate(o.createdAt, true)}</div></td><td style="max-width:280px;font-size:12.5px;">${esc(o.items)}</td><td>${esc(o.channel || 'Online')}</td><td>${esc(o.payment)}${o.proof ? ' 📎' : ''}</td><td class="tabular"><strong>${fmtBRL(o.total)}</strong>${o.coupon ? `<div class="text-dim" style="font-size:11px;">${esc(o.coupon)}</div>` : ''}</td><td>${statusBadge(o.status)}</td><td>${o.status === 'Aprovado' ? badge(orderStage(state,o),orderStage(state,o)==='Pronto para retirar'?'success':'warn') : '—'}</td></tr>`).join('')}</tbody></table></div>` : emptyState('🧾', 'Nenhum pedido', 'Os pedidos do site e do PDV aparecem aqui.')}</div>`,
+    html: `<section class="shop-wrap">
+    <div class="grid-4 shop-kpis">${kpi('Faturamento aprovado', fmtBRL(sum(ok, o => o.total)), `${ok.length} pedido(s)`, 'success')}${kpi('Para conferir', pend.length, pend.some(o => o.proof) ? `${pend.filter(o => o.proof).length} com comprovante` : 'comprovante ou pagamento', pend.length ? 'warning' : '')}${kpi('Taxa de aprovação', decided ? pct(ok.length, decided) + '%' : '—', 'aprovados sobre conferidos')}${kpi('Ticket médio', fmtBRL(ok.length ? sum(ok, o => o.total) / ok.length : 0))}</div>
+    <div class="shop-bar"><div class="shop-bar-left">${chips.map(([id, l]) => `<button class="chip ${ordFilter === id ? 'active' : ''}" data-filter="${id}">${l} <span class="chip-count">${id === 'Todos' ? all.length : all.filter(o => o.status === id).length}</span></button>`).join('')}</div>
+      <div class="shop-bar-right"><button class="btn btn-secondary btn-sm" id="oExport">Exportar relatórios</button></div></div>
+    <div class="shop-bar shop-bar-tools"><input class="input input-sm" id="oQ" type="search" placeholder="Nome, código, produto ou WhatsApp" aria-label="Buscar pedido" value="${esc(ordSearch)}"/><select class="select input-sm" id="oChannel" aria-label="Canal">${['Todos','Online','PDV'].map(v=>`<option value="${v}" ${ordChannel===v?'selected':''}>${v==='Todos'?'Todos os canais':v}</option>`).join('')}</select><select class="select input-sm" id="oStage" aria-label="Etapa operacional">${['Todos','A preparar','Em produção','Pronto para retirar','Pagamento pendente','Concluído'].map(v=>`<option value="${v}" ${ordStage===v?'selected':''}>${v==='Todos'?'Todas as etapas':v}</option>`).join('')}</select></div>
+    ${list.length ? `<div class="card shop-table-card"><table class="data-table shop-orders"><thead><tr><th>Comprador</th><th>Total / Canal</th><th>Status</th><th><span class="sr-only">Ação</span></th></tr></thead><tbody>${list.map(o => `<tr data-open-ord="${o.id}"><td><strong>${esc(o.buyer || o.customer || 'Cliente')}</strong><div class="text-dim shop-small">#${esc(o.code)} · ${fmtDate(o.createdAt, true)}</div></td><td><strong class="tabular">${fmtBRL(o.total)}</strong><div class="text-dim shop-small">${esc(o.channel || 'Online')} · ${esc(o.payment || '')}${o.proof ? ' · comprovante' : ''}</div></td><td>${statusBadge(o.status)}${o.status === 'Aprovado' ? `<div class="text-dim shop-small">${esc(orderStage(state,o))}</div>` : ''}</td><td class="shop-act"><button class="btn btn-ghost btn-xs" data-view-ord="${o.id}">Visualizar</button></td></tr>`).join('')}</tbody></table></div>` : emptyState('', 'Nenhum pedido', 'Os pedidos do site e do PDV aparecem aqui.')}</section>`,
     bind(root) {
       root.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { ordFilter = b.dataset.filter; rerender(); }));
       root.querySelector('#oStage').onchange=e=>{ordStage=e.target.value;rerender();};
+      root.querySelector('#oChannel').onchange=e=>{ordChannel=e.target.value;rerender();};
       const q = root.querySelector('#oQ'); q.addEventListener('change', () => { ordSearch = q.value; rerender(); });
       root.querySelectorAll('[data-open-ord]').forEach(r => r.addEventListener('click', () => openOrderDrawer(ctx, state.orders.find(o => o.id === r.dataset.openOrd))));
       root.querySelector('#oExport').addEventListener('click', () => openExport(ctx, list));
@@ -216,18 +288,31 @@ export function openOrderDrawer(ctx, o) {
   const instBadge = instTotal ? badge(`${instPaid}/${instTotal} pago${instPaid < instTotal ? ` • Deve ${instTotal - instPaid}` : ' • Quitado'}`, instPaid < instTotal ? 'warn' : 'success') : '';
   const buyerName = o.buyer || o.customer || 'Cliente';
   const waNum = o.whatsapp || o.phone || '';
-  const html = `<div class="drawer-head"><div><div class="text-dim" style="font-size:12px;">Pedido #${esc(o.code)} • ${fmtDate(o.createdAt, true)}</div><h2 style="font-family:var(--font-display);font-size:20px;">${esc(buyerName)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">${statusBadge(o.status)} ${instBadge} ${o.status === 'Aprovado' ? statusBadge(pickupStatus(o)) : ''}</div></div><button class="icon-btn" data-close-drawer>✕</button></div>
-    <div class="drawer-section"><h4>Comprador</h4><dl class="kv"><dt>Canal</dt><dd>${esc(o.channel || 'Online')}${o.sellerName ? ` • ${esc(o.sellerName)}` : ''}</dd><dt>Pagamento</dt><dd>${esc(o.payment)}</dd><dt>WhatsApp</dt><dd>${waNum && waNum !== '—' ? `<a class="text-accent" target="_blank" href="${waLink(waNum, `Oi ${buyerName.split(' ')[0]}! Sobre seu pedido #${o.code} da Lojinha Metralha:`)}">${esc(waNum)}</a>` : '—'}</dd><dt>E-mail</dt><dd>${esc(o.email || '—')}</dd><dt>CPF</dt><dd>${esc(o.cpf || '—')}</dd><dt>Sócio</dt><dd>${o.isSocio ? 'Sim' : 'Não'}</dd>${o.reason ? `<dt>Motivo</dt><dd class="text-danger">${esc(o.reason)}</dd>` : ''}</dl></div>
-    <div class="drawer-section"><h4>Itens e valores</h4>${(o.lineItems || []).map(li => `<div style="display:flex;justify-content:space-between;font-size:13px;"><span>${li.qty}x ${esc(li.name)} <small class="text-dim">(${pickedQty(li)} retiradas • ${readyQty(state,o,li)} prontas)</small></span><span class="tabular">${fmtBRL((li.unit || 0) * li.qty)}</span></div>`).join('')}${o.discount ? `<div style="display:flex;justify-content:space-between;font-size:13px;" class="text-success"><span>Cupom ${esc(o.coupon)}</span><span>− ${fmtBRL(o.discount)}</span></div>` : ''}<div style="display:flex;justify-content:space-between;font-weight:800;margin-top:6px;"><span>Total</span><span class="tabular">${fmtBRL(o.total)}</span></div></div>
-    ${instTotal ? `<div class="drawer-section"><h4>Parcelas Pix</h4>${o.installments.map(i=>`<div class="order-line"><div>Parcela ${i.n} • ${fmtBRL(i.amount)}<div class="text-dim">Vence ${fmtDate(i.due)}</div></div>${statusBadge(i.status)}</div>`).join('')}<p>Em aberto: <strong>${fmtBRL(orderBalance(o))}</strong></p><button class="btn btn-secondary btn-sm" id="oFinance">Gerenciar parcelas no Financeiro</button></div>` : ''}
-    <div class="drawer-section"><h4>Comprovante</h4>${o.proof?'<button class="btn btn-secondary btn-sm" id="oViewProof">Ver comprovante</button>':'<p class="text-dim">Nenhum comprovante anexado.</p>'}<label class="btn btn-secondary btn-xs" style="margin-top:8px;">📎 Anexar / trocar comprovante<input type="file" hidden id="oProof" accept="image/*,application/pdf"/></label></div>
-    ${(o.pickupLog || []).length ? `<div class="drawer-section"><h4>Histórico de retirada</h4>${o.pickupLog.map(l => `<div class="text-dim" style="font-size:12px;">${fmtDate(l.at, true)} • ${esc(l.text)}</div>`).join('')}</div>` : ''}
-    <div class="drawer-section"><h4>Operação</h4>${badge(orderStage(state,o),'accent')}<div class="text-dim" style="margin-top:8px;">${(o.orderLog||[]).map(l=>`<div>${fmtDate(l.at,true)} • ${esc(l.text)} • ${esc(l.by||'')}</div>`).join('')||'Sem novos registros.'}</div><div class="order-tools" style="margin-top:10px"><input class="input" id="oNote" placeholder="Anotação interna"/><button class="btn btn-secondary btn-sm" id="oNoteSave">Salvar</button></div></div>
-    <div class="drawer-section" style="display:flex;gap:6px;flex-wrap:wrap;">${o.status === 'Pendente' ? '<button class="btn btn-success btn-sm" id="oOk">Aprovar</button><button class="btn btn-danger btn-sm" id="oNo">Rejeitar</button>' : ''}${o.status === 'Aprovado' ? '<button class="btn btn-secondary btn-sm" id="oPick">Ir para retirada</button><button class="btn btn-danger btn-sm" id="oRefund">Estornar</button>' : ''}<button class="btn btn-ghost btn-sm" id="oDel">Apagar pedido</button></div>`;
+  const pending = o.status === 'Pendente';
+  const waHref = waNum && waNum !== '—' ? waLink(waNum, `Oi ${buyerName.split(' ')[0]}! Sobre seu pedido #${o.code} da Lojinha Metralha:`) : '';
+  const proofBtns = `${o.proof ? '<button class="btn btn-secondary btn-sm" id="oViewProof">Ver comprovante</button>' : '<span class="text-dim">Nenhum comprovante anexado.</span>'}<label class="btn btn-ghost btn-sm">${o.proof ? 'Trocar' : 'Anexar'} comprovante<input type="file" hidden id="oProof" accept="image/*,application/pdf"/></label>`;
+  const html = `<div class="drawer-head"><div><div class="text-dim shop-small">Pedido #${esc(o.code)} · ${fmtDate(o.createdAt, true)}</div><h2 class="shop-drawer-title">${esc(buyerName)}</h2><div class="shop-badges">${statusBadge(o.status)} ${instBadge} ${o.status === 'Aprovado' ? statusBadge(pickupStatus(o)) : ''}</div></div><button class="icon-btn" data-close-drawer aria-label="Fechar">${ICO.close}</button></div>
+    <div class="shop-drawer-total"><div><span class="text-dim shop-small">Total</span><strong class="tabular">${fmtBRL(o.total)}</strong></div><div class="text-dim shop-small">${esc(o.channel || 'Online')}${o.sellerName ? ` · ${esc(o.sellerName)}` : ''} · ${esc(o.payment || '')}</div></div>
+    ${pending ? `<div class="drawer-section shop-recon"><h4>Conciliação</h4><p class="form-help">Confira o comprovante no extrato antes de aprovar. A baixa só acontece depois de confirmar o recebimento.</p><div class="shop-inline">${proofBtns}</div><div class="shop-inline shop-recon-actions"><button class="btn btn-success btn-sm" id="oOk">Confirmar recebimento</button><button class="btn btn-danger btn-sm" id="oNo">Rejeitar</button></div></div>` : ''}
+    ${waHref ? `<a class="btn btn-wa btn-sm shop-wa" target="_blank" rel="noopener" href="${waHref}">${ICO.wa} Conversar no WhatsApp</a>` : ''}
+    <div class="drawer-section"><h4>Itens</h4>${(o.lineItems || []).map(li => `<div class="shop-line"><span>${li.qty}x ${esc(li.name)}<small class="text-dim"> · ${pickedQty(li)} retiradas · ${readyQty(state,o,li)} prontas</small></span><span class="tabular">${fmtBRL((li.unit || 0) * li.qty)}</span></div>`).join('')}${o.discount ? `<div class="shop-line text-success"><span>Cupom ${esc(o.coupon)}</span><span>− ${fmtBRL(o.discount)}</span></div>` : ''}<div class="shop-line shop-line-total"><span>Total</span><span class="tabular">${fmtBRL(o.total)}</span></div></div>
+    ${instTotal ? `<div class="drawer-section"><h4>Pix parcelado</h4>${o.installments.map(i=>`<div class="order-line"><div>Parcela ${i.n} · ${fmtBRL(i.amount)}<div class="text-dim">Vence ${fmtDate(i.due)}${i.paidAt ? ' · paga ' + fmtDate(i.paidAt) : ''}</div></div><div class="shop-inline">${statusBadge(i.status)}${o.status === 'Aprovado' && i.status !== 'Pago' ? `<button class="btn btn-secondary btn-xs" data-inst-pay="${i.n}">Dar baixa</button>` : ''}</div></div>`).join('')}<p>Em aberto: <strong>${fmtBRL(orderBalance(o))}</strong></p><button class="btn btn-ghost btn-sm" id="oFinance">Ver no Financeiro</button></div>` : ''}
+    <div class="drawer-section"><h4>Comprador</h4><dl class="kv"><dt>WhatsApp</dt><dd>${esc(waNum || '—')}</dd><dt>E-mail</dt><dd>${esc(o.email || '—')}</dd><dt>CPF</dt><dd>${esc(o.cpf || '—')}</dd><dt>Sócio</dt><dd>${o.isSocio ? 'Sim' : 'Não'}</dd>${o.reason ? `<dt>Motivo</dt><dd class="text-danger">${esc(o.reason)}</dd>` : ''}</dl></div>
+    ${pending ? '' : `<div class="drawer-section"><h4>Comprovante</h4><div class="shop-inline">${proofBtns}</div></div>`}
+    ${(o.pickupLog || []).length ? `<div class="drawer-section"><h4>Histórico de retirada</h4>${o.pickupLog.map(l => `<div class="text-dim shop-small">${fmtDate(l.at, true)} · ${esc(l.text)}</div>`).join('')}</div>` : ''}
+    <div class="drawer-section"><h4>Operação</h4>${badge(orderStage(state,o),'accent')}<div class="text-dim shop-log">${(o.orderLog||[]).map(l=>`<div>${fmtDate(l.at,true)} · ${esc(l.text)} · ${esc(l.by||'')}</div>`).join('')||'Sem novos registros.'}</div><div class="order-tools"><input class="input" id="oNote" placeholder="Anotação interna"/><button class="btn btn-secondary btn-sm" id="oNoteSave">Salvar</button></div></div>
+    <div class="drawer-section shop-inline">${o.status === 'Aprovado' ? '<button class="btn btn-secondary btn-sm" id="oPick">Ir para retirada</button><button class="btn btn-danger btn-sm" id="oRefund">Estornar</button>' : ''}<button class="btn btn-ghost btn-sm" id="oDel">Apagar pedido</button></div>`;
   openDrawer(html, (root) => {
     root.querySelector('#oNoteSave').onclick=()=>{const v=root.querySelector('#oNote').value.trim();if(!v)return;orderLog(state,o,'Nota: '+v);if(persist()===false)return;openOrderDrawer(ctx,o);};
     root.querySelector('#oViewProof')?.addEventListener('click',()=>openProofModal(ctx.openModal,o.proof,{title:'Comprovante #'+o.code}));
     root.querySelector('#oFinance')?.addEventListener('click',()=>{closeDrawer();ctx.navigate('financeiro','receber');});
+    root.querySelectorAll('[data-inst-pay]').forEach(b=>b.addEventListener('click',()=>{
+      const inst=o.installments.find(i=>i.n===Number(b.dataset.instPay));if(!inst)return;
+      openReceiptReview(ctx,{origin:'shop:'+o.id+':p'+inst.n,payer:buyerName,amount:inst.amount,proof:inst.proof||'',desc:'Lojinha #'+o.code+' • Parcela '+inst.n+'/'+o.installments.length+' — '+buyerName,category:'Vendas Lojinha'},proof=>{
+        if(o.status!=='Aprovado'||inst.status==='Pago')throw Error('Parcela já paga ou pedido indisponível.');
+        inst.proof=proof;inst.status='Pago';inst.paidAt=new Date().toISOString();orderLog(state,o,'Parcela '+inst.n+' conferida no extrato');
+      },async()=>{if(inst.proofId){const {error}=await updatePaymentProofStatus(inst.proofId,'Aprovado');if(error)toast('Baixa salva; sincronização do comprovante falhou.');}openOrderDrawer(ctx,o);rerender();});
+    }));
     root.querySelector('#oProof').addEventListener('change', async (e) => {
       const fl = e.target.files[0]; if (!fl) return;
       o.proof = /^image\//.test(fl.type) ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl);
@@ -254,7 +339,7 @@ export function openOrderDrawer(ctx, o) {
     });
     root.querySelector('#oPick')?.addEventListener('click', () => { closeDrawer(); focusPickup(o.code); ctx.navigate('lojinha', 'retirada'); });
     root.querySelector('#oDel').addEventListener('click', () => {if(isCommitted(o)||o.status==='Aprovado'||o.status==='Estornado'||(o.orderLog||[]).length){toast('Pedido com histórico operacional ou financeiro: mantenha o registro.');return;}confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar pedido', `Tem certeza que deseja apagar o pedido #${o.code} de ${buyerName}?`, () => { state.orders = state.orders.filter(x => x !== o); if(persist()===false)return; closeDrawer(); rerender(); }, 'Apagar');});
-  }, 500);
+  }, 440);
 }
 function addFinTx(state, desc, amount, category) {
   const acc = state.accounts.find(a => a.id === state.storeConfig.receivingAccountId) || state.accounts[0];
@@ -304,23 +389,22 @@ function viewPdv(ctx) {
   };
 }
 
-/* ---------------- Cupons ---------------- */
-function viewCoupons(ctx) {
-  const { state, persist, toast, openModal, closeModal, rerender } = ctx;
-  const modal = (c) => openModal(c ? `Editar cupom ${esc(c.code)}` : 'Novo cupom', `<form id="cpForm"><div class="form-group"><label class="form-label">Código *</label><input class="input" name="code" required value="${esc(c?.code || '')}" style="text-transform:uppercase;" placeholder="EX.: INTERMED20"/></div>${discountInput('cp', { type: c?.type || 'pct', value: c?.value ?? 10 }, 'Desconto', 'Vale para o total do carrinho.')}<div class="grid-3"><div class="form-group"><label class="form-label">Limite de usos (0 = sem)</label><input class="input" type="number" min="0" name="maxUses" value="${c?.maxUses || 0}"/></div><div class="form-group"><label class="form-label">Compra mínima (R$)</label><input class="input" type="number" min="0" step="0.01" name="minValue" value="${c?.minValue || 0}"/></div><div class="form-group"><label class="form-label">Válido até</label><input class="input" type="date" name="validUntil" value="${esc(c?.validUntil || '')}"/></div></div>${toggleRow('onePerPerson', 'Um uso por pessoa', 'Confere pelo CPF ou WhatsApp.', !!c?.onePerPerson)}${toggleRow('active', 'Ativo', '', c ? c.active : true)}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (m) => {
+/* ---------------- Cupons (modal aberto pela barra de Produtos) ---------------- */
+function openCouponsModal(ctx) {
+  const { state, persist, toast, openModal, closeModal } = ctx;
+  const edit = (c) => openModal(c ? `Editar cupom ${esc(c.code)}` : 'Novo cupom', `<form id="cpForm" class="shop-form"><div class="form-group"><label class="form-label">Código *</label><input class="input input-upper" name="code" required value="${esc(c?.code || '')}" placeholder="EX.: INTERMED20"/></div>${discountInput('cp', { type: c?.type || 'pct', value: c?.value ?? 10 }, 'Desconto', 'Vale para o total do carrinho, no site e no PDV.')}<div class="grid-3"><div class="form-group"><label class="form-label">Limite de usos</label><input class="input" type="number" min="0" name="maxUses" value="${c?.maxUses || 0}"/><p class="form-help">0 = sem limite.</p></div><div class="form-group"><label class="form-label">Compra mínima (R$)</label><input class="input" type="number" min="0" step="0.01" name="minValue" value="${c?.minValue || 0}"/></div><div class="form-group"><label class="form-label">Válido até</label><input class="input" type="date" name="validUntil" value="${esc(c?.validUntil || '')}"/></div></div>${toggleRow('onePerPerson', 'Um uso por pessoa', 'Confere pelo CPF ou WhatsApp.', !!c?.onePerPerson)}${toggleRow('active', 'Ativo', 'Desligado, o código deixa de valer.', c ? c.active : true)}<div class="modal-footer"><button type="button" class="btn btn-secondary" id="cpBack">Voltar</button><button class="btn btn-primary">Salvar</button></div></form>`, (m) => {
     bindSegs(m);
-    m.querySelector('#cpForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const code = String(fd.get('code')).trim().toUpperCase().replace(/\s+/g, ''); if (!code){toast('Informe um código para o cupom.');return;} if (state.coupons.some(x => x.code === code && x !== c)) { toast('Já existe um cupom com esse código.'); return; } const dsc = readDiscount(fd, 'cp'); const data = { code, type: dsc.type, value: dsc.value, discountPct: dsc.type === 'pct' ? dsc.value : 0, maxUses: +fd.get('maxUses') || 0, minValue: money(fd.get('minValue')), validUntil: fd.get('validUntil'), onePerPerson: !!fd.get('onePerPerson'), active: !!fd.get('active') }; if (c) Object.assign(c, data); else state.coupons.push({ id: uid('c'), uses: 0, usedBy: [], ...data }); if(persist()===false)return; closeModal(); toast('Cupom salvo!'); rerender(); });
+    m.querySelector('#cpBack').addEventListener('click', list);
+    m.querySelector('#cpForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const code = String(fd.get('code')).trim().toUpperCase().replace(/\s+/g, ''); if (!code){toast('Informe um código para o cupom.');return;} if (state.coupons.some(x => x.code === code && x !== c)) { toast('Já existe um cupom com esse código.'); return; } const dsc = readDiscount(fd, 'cp'); const data = { code, type: dsc.type, value: dsc.value, discountPct: dsc.type === 'pct' ? dsc.value : 0, maxUses: +fd.get('maxUses') || 0, minValue: money(fd.get('minValue')), validUntil: fd.get('validUntil'), onePerPerson: !!fd.get('onePerPerson'), active: !!fd.get('active') }; const old = c ? { ...c } : null; if (c) Object.assign(c, data); else state.coupons.push({ id: uid('c'), uses: 0, usedBy: [], ...data }); if(persist()===false){ if (c) Object.assign(c, old); else state.coupons.pop(); return; } toast('Cupom salvo!'); list(); });
   });
-  return {
-    html: `<div class="card"><div class="card-header"><div><div class="card-title">Cupons de desconto (${state.coupons.length})</div><div class="card-subtitle">Valem no site e no PDV</div></div><button class="btn btn-primary btn-sm" id="cpNew">+ Cupom</button></div>
-    ${state.coupons.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Código</th><th>Desconto</th><th>Usos</th><th>Regras</th><th>Status</th><th></th></tr></thead><tbody>${state.coupons.map(c => `<tr><td><strong>${esc(c.code)}</strong></td><td>${c.type === 'brl' ? fmtBRL(c.value) : c.value + '%'}</td><td class="tabular">${c.uses}${c.maxUses ? '/' + c.maxUses : ''}</td><td style="font-size:12px;">${[c.onePerPerson ? '1 por pessoa' : '', c.minValue ? 'mín. ' + fmtBRL(c.minValue) : '', c.validUntil ? 'até ' + fmtDate(c.validUntil) : ''].filter(Boolean).join(' • ') || '—'}</td><td>${c.active ? badge('Ativo', 'success') : badge('Pausado', 'neutral')}</td><td><button class="btn btn-ghost btn-xs" data-cp-copy="${esc(c.code)}">Copiar</button><button class="btn btn-secondary btn-xs" data-cp-edit="${c.id}">Editar</button><button class="btn btn-ghost btn-xs" data-cp-del="${c.id}">✕</button></td></tr>`).join('')}</tbody></table></div>` : emptyState('🏷️', 'Nenhum cupom', 'Crie cupons para turmas, eventos ou parceiros.')}</div>`,
-    bind(root) {
-      root.querySelector('#cpNew').addEventListener('click', () => modal(null));
-      root.querySelectorAll('[data-cp-edit]').forEach(b => b.addEventListener('click', () => modal(state.coupons.find(c => c.id === b.dataset.cpEdit))));
-      root.querySelectorAll('[data-cp-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.cpCopy, toast)));
-      root.querySelectorAll('[data-cp-del]').forEach(b => b.addEventListener('click', () => { state.coupons = state.coupons.filter(c => c.id !== b.dataset.cpDel); if(persist()===false)return; rerender(); }));
-    }
-  };
+  const list = () => openModal(`Cupons (${state.coupons.length})`, `<div class="shop-modal-bar"><p class="form-help">Valem no site e no PDV.</p><button class="btn btn-primary btn-sm" id="cpNew">${ICO.plus} Novo cupom</button></div>
+    ${state.coupons.length ? `<div class="shop-coupons">${state.coupons.map(c => `<div class="shop-coupon"><div><strong>${esc(c.code)}</strong> <span class="tabular">${c.type === 'brl' ? fmtBRL(c.value) : c.value + '%'}</span><div class="text-dim shop-small">${c.uses}${c.maxUses ? '/' + c.maxUses : ''} usos${[c.onePerPerson ? '1 por pessoa' : '', c.minValue ? 'mín. ' + fmtBRL(c.minValue) : '', c.validUntil ? 'até ' + fmtDate(c.validUntil) : ''].filter(Boolean).map(x => ' · ' + x).join('')}</div></div><span class="shop-pill ${c.active ? 'on' : ''}">${c.active ? 'Ativo' : 'Pausado'}</span><div class="shop-inline"><button class="icon-btn" data-cp-copy="${esc(c.code)}" title="Copiar código" aria-label="Copiar ${esc(c.code)}">${ICO.copy}</button><button class="icon-btn" data-cp-edit="${c.id}" title="Editar" aria-label="Editar ${esc(c.code)}">${ICO.edit}</button><button class="icon-btn icon-btn-danger" data-cp-del="${c.id}" title="Excluir" aria-label="Excluir ${esc(c.code)}">${ICO.trash}</button></div></div>`).join('')}</div>` : emptyState('', 'Nenhum cupom', 'Crie cupons para turmas, eventos ou parceiros.')}`, (m) => {
+    m.querySelector('#cpNew').addEventListener('click', () => edit(null));
+    m.querySelectorAll('[data-cp-edit]').forEach(b => b.addEventListener('click', () => edit(state.coupons.find(c => c.id === b.dataset.cpEdit))));
+    m.querySelectorAll('[data-cp-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.cpCopy, toast)));
+    m.querySelectorAll('[data-cp-del]').forEach(b => b.addEventListener('click', () => { const c = state.coupons.find(x => x.id === b.dataset.cpDel); state.coupons = state.coupons.filter(x => x !== c); if(persist()===false){ state.coupons.push(c); return; } list(); }));
+  });
+  list();
 }
 
 /* ---------------- Formulários ---------------- */
@@ -359,7 +443,7 @@ function openFormBuilder(ctx, f) {
     bindDragSort(m.querySelector('#fbList'), (ids) => { read(m); d.fields.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); drawFields(m); });
   };
   openModal(f ? 'Editar formulário' : 'Novo formulário', `<form id="fbForm"><div class="form-group"><label class="form-label">Título *</label><input class="input" name="title" required value="${esc(f?.title || '')}"/></div><div class="form-group"><label class="form-label">Descrição</label><textarea class="textarea" name="description" rows="2">${esc(f?.description || '')}</textarea></div>
-    <div class="grid-2"><div class="form-group"><label class="form-label">Tipo</label><select class="select" name="kind"><option>Formulário</option><option ${f?.kind==='Seleção'?'selected':''}>Seleção</option></select></div><div class="form-group"><label class="form-label">Cor de destaque</label><input type="color" name="color" class="input" value="${/^#[0-9a-f]{6}$/i.test(f?.color||'')?f.color:'#c41624'}"/></div><div class="form-group"><label class="form-label">Abre em (opcional)</label><input class="input" type="datetime-local" name="opensAt" value="${toInputDateTime(f?.opensAt)}"/></div><div class="form-group"><label class="form-label">Fecha em (opcional)</label><input class="input" type="datetime-local" name="closesAt" value="${toInputDateTime(f?.closesAt)}"/></div><div class="form-group"><label class="form-label">Limite de respostas (0 = sem)</label><input class="input" type="number" min="0" name="limit" value="${f?.limit || 0}"/></div></div>
+    <div class="grid-2"><div class="form-group"><label class="form-label">Tipo</label><select class="select" name="kind"><option>Formulário</option><option ${f?.kind==='Seleção'?'selected':''}>Seleção</option></select></div><div class="form-group"><label class="form-label">Cor de destaque</label><input type="color" name="color" class="input" value="${/^#[0-9a-f]{6}$/i.test(f?.color||'')?f.color:'#c41624'}"/></div><div class="form-group"><label class="form-label">Abre em (opcional)</label><input class="input" type="datetime-local" name="opensAt" value="${toInputDateTime(f?.opensAt)}"/></div><div class="form-group"><label class="form-label">Encerra em (opcional)</label><input class="input" type="datetime-local" name="closesAt" value="${toInputDateTime(f?.closesAt)}"/><p class="form-help">Depois desse horário o formulário para de aceitar respostas.</p></div><div class="form-group"><label class="form-label">Limite de respostas</label><input class="input" type="number" min="0" name="limit" value="${f?.limit || 0}"/><p class="form-help">0 = sem limite. Ao atingir, o formulário fecha sozinho.</p></div></div>
     ${toggleRow('active', 'Aberto para respostas', 'Aparece no site, aba Atlética, e pelo link.', f ? f.active : true)}
     <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;"><strong>Perguntas</strong><span class="text-dim" id="fbCount" style="font-size:12px;"></span></div><div id="fbList" class="stack-16"></div>
     <button type="button" class="btn btn-secondary btn-sm" id="fbAdd" style="margin-top:10px;">+ Pergunta</button>
@@ -396,17 +480,21 @@ function openCandidates(ctx,f){
 function viewPage(ctx) {
   const { state, persist, toast, rerender } = ctx;
   const sc = state.storeConfig;
+  const pubList = shopOrder(state).filter(p => p.published);
+  const storeUrl = location.origin + '/?aba=loja';
   const sw = ['#C01A1A', '#1F125A', '#9e1b24', '#1e3a8a', '#0f766e', '#7c3aed', '#ea580c'];
   const prev = (c) => `<div class="store-prev"><div class="store-prev-banner" style="background:${c.bannerImg ? `url('${esc(c.bannerImg)}') center/cover` : `linear-gradient(135deg,#1F125A,${c.primaryColor})`};"><div class="store-prev-crest">${c.logoImg ? `<img src="${esc(c.logoImg)}"/>` : '🦁'}</div></div><div style="padding:12px 14px;"><strong style="font-size:16px;">Atlética Metralha</strong><div style="font-size:12px;color:${c.primaryColor};font-weight:700;">${esc(c.slogan || '')}</div><p style="font-size:12px;opacity:.75;margin-top:4px;">${esc(c.tagline || '')}</p><div class="store-prev-grid">${state.products.filter(p => p.published).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).slice(0, 4).map(p => { const pi = priceInfo(p); return `<div><div class="sp-img" style="${p.images?.[0] ? `background-image:url('${esc(p.images[0])}')` : ''}"></div><div style="font-size:11px;font-weight:600;">${esc(p.name)}</div><div style="font-size:11px;font-weight:800;color:${c.primaryColor};">${pi.struck ? `<s style="opacity:.6;font-weight:400;">${fmtBRL(pi.base)}</s> ` : ''}${fmtBRL(pi.final)}</div></div>`; }).join('')}</div><div class="store-prev-btn" style="background:${c.primaryColor};">Ver produtos</div></div></div>`;
   return {
-    html: `<div class="grid-2" style="align-items:start;"><div class="card"><div class="card-header"><div class="card-title">Visual da loja</div></div><form id="pgForm">
+    html: `<div class="shop-linkbar"><span class="shop-linkbar-label">Link público</span><input class="input input-sm" readonly value="${esc(storeUrl)}" aria-label="Link público da loja"/><button class="btn btn-secondary btn-sm" id="pgCopyLink">${ICO.copy} Copiar</button><a class="btn btn-primary btn-sm" href="/?aba=loja" target="_blank" rel="noopener">Abrir loja ${ICO.ext}</a></div>
+    <div class="grid-2 shop-page-grid"><div class="card"><div class="card-header"><div class="card-title">Visual da loja</div></div><form id="pgForm">
       <div class="form-group"><label class="form-label">Cor principal</label><div class="swatch-row">${sw.map(c => `<button type="button" class="swatch ${sc.primaryColor === c ? 'active' : ''}" style="background:${c};" data-color="${c}"></button>`).join('')}<input type="color" name="primaryColor" value="${esc(sc.primaryColor)}" style="width:36px;height:32px;border:none;background:none;"/></div></div>
       <div class="form-group"><label class="form-label">Slogan</label><input class="input" name="slogan" value="${esc(sc.slogan || '')}"/></div>
       <div class="form-group"><label class="form-label">Descrição da loja</label><textarea class="textarea" name="tagline" rows="3">${esc(sc.tagline || '')}</textarea></div>
       <div class="grid-2"><div class="form-group"><label class="form-label">Banner (capa)</label><input type="file" accept="image/*" class="input" id="pgBanner"/>${sc.bannerImg ? '<button type="button" class="btn btn-ghost btn-xs" id="pgBannerDel">Remover banner</button>' : ''}</div><div class="form-group"><label class="form-label">Brasão</label><input type="file" accept="image/*" class="input" id="pgLogo"/>${sc.logoImg ? '<button type="button" class="btn btn-ghost btn-xs" id="pgLogoDel">Remover brasão</button>' : ''}</div></div>
       <button class="btn btn-primary">Salvar visual</button></form>
       <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border-subtle);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><div><div class="card-title" style="font-size:14px;">Links da página Links</div><div class="text-dim" style="font-size:11.5px;">Use o endereço na bio do Instagram: eventos, viagem, loja e sócio aparecem sozinhos no topo.</div></div><div style="display:flex;gap:6px;"><button type="button" class="btn btn-secondary btn-xs" id="lkCopyBio">Copiar link da bio</button><a class="btn btn-secondary btn-xs" href="/?aba=links" target="_blank" rel="noopener">Abrir ↗</a></div></div><div id="lkList" class="stack-16">${sc.publicLinks.map(l => `<div class="product-item" data-drag-id="${l.id}" style="justify-content:space-between;"><span class="drag-handle">⋮⋮</span><div style="flex:1;min-width:0;"><strong style="font-size:13px;">${esc(l.title)}</strong><div class="text-dim" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;">${esc(l.url)}</div></div><button class="btn btn-ghost btn-xs" data-lk-edit="${l.id}">Editar</button><button class="btn btn-ghost btn-xs" data-lk-del="${l.id}">✕</button></div>`).join('')}</div><button class="btn btn-secondary btn-sm" id="lkAdd" style="margin-top:8px;">+ Link</button></div></div>
-      <div class="card" style="position:sticky;top:16px;"><div class="card-header"><div><div class="card-title">Prévia</div><div class="card-subtitle">Atualiza enquanto você edita</div></div><a class="btn btn-secondary btn-sm" href="/?aba=loja" target="_blank" style="text-decoration:none;">Abrir loja ↗</a></div><div id="pgPrev">${prev(sc)}</div></div></div>`,
+      <div class="card" style="position:sticky;top:16px;"><div class="card-header"><div><div class="card-title">Prévia</div><div class="card-subtitle">Atualiza enquanto você edita</div></div><a class="btn btn-secondary btn-sm" href="/?aba=loja" target="_blank" style="text-decoration:none;">Abrir loja ↗</a></div><div id="pgPrev">${prev(sc)}</div>
+      <div class="shop-order"><div class="card-title">Ordem da vitrine</div><p class="form-help">Arraste para reordenar. Os 4 primeiros viram destaques.</p><ol class="shop-order-list" id="pgOrder">${pubList.map((p, i) => `<li class="shop-order-item ${i < 4 ? 'is-top' : ''}" data-drag-id="${p.id}"><span class="drag-handle" aria-hidden="true">${ICO.grip}</span><span class="shop-order-thumb">${p.images?.[0] || p.img ? `<img src="${esc(p.images?.[0] || p.img)}" alt="" loading="lazy"/>` : ''}</span><span class="shop-order-name">${esc(p.name)}</span>${i < 4 ? '<span class="shop-pill on">Destaque</span>' : ''}</li>`).join('') || '<li class="text-dim">Nenhum produto publicado.</li>'}</ol></div></div></div>`,
     bind(root) {
       const f = root.querySelector('#pgForm'); const d = { ...sc };
       const upd = () => { const fd = new FormData(f); Object.assign(d, { primaryColor: fd.get('primaryColor'), slogan: fd.get('slogan'), tagline: fd.get('tagline') }); root.querySelector('#pgPrev').innerHTML = prev(d); };
@@ -418,6 +506,8 @@ function viewPage(ctx) {
       root.querySelector('#pgLogoDel')?.addEventListener('click', () => { d.logoImg = ''; upd(); });
       f.addEventListener('submit', (e) => { e.preventDefault(); upd(); Object.assign(sc, { primaryColor: d.primaryColor, slogan: d.slogan, tagline: d.tagline, bannerImg: d.bannerImg, logoImg: d.logoImg }); if(persist()===false)return; toast('Visual da loja salvo!'); rerender(); });
       root.querySelector('#lkCopyBio')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.origin + '/?aba=links'); ctx.toast('Link da bio copiado: ' + location.host + '/?aba=links'); } catch { ctx.toast(location.origin + '/?aba=links'); } });
+      root.querySelector('#pgCopyLink').addEventListener('click', () => copyText(storeUrl, toast));
+      bindDragSort(root.querySelector('#pgOrder'), (ids) => { const before = state.products.map(p => [p, p.sortOrder, p.featured]); applyOrder(state, ids); if (persist() === false) { before.forEach(([p, so, f]) => { p.sortOrder = so; p.featured = f; }); return; } toast('Ordem da vitrine salva.'); rerender(); });
       bindDragSort(root.querySelector('#lkList'), (ids) => { sc.publicLinks.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); if(persist()===false)return; });
       const lk = (l) => ctx.openModal(l ? 'Editar link' : 'Novo link', `<form id="lkF"><div class="form-group"><label class="form-label">Título</label><input class="input" name="title" required value="${esc(l?.title || '')}"/></div><div class="form-group"><label class="form-label">URL</label><input class="input" name="url" type="url" required value="${esc(l?.url || '')}"/></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (m) => m.querySelector('#lkF').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); if (l) { l.title = fd.get('title'); l.url = fd.get('url'); } else sc.publicLinks.push({ id: uid('l'), title: fd.get('title'), url: fd.get('url') }); if(persist()===false)return; ctx.closeModal(); rerender(); }));
       root.querySelector('#lkAdd').addEventListener('click', () => lk(null));
@@ -432,14 +522,22 @@ function viewConfig(ctx) {
   const { state, persist, toast, rerender } = ctx;
   const sc = state.storeConfig;
   return {
-    html: `<div class="card" style="max-width:780px;"><div class="card-header"><div><div class="card-title">Configurações da lojinha</div><div class="card-subtitle">${sc.isOnline !== false ? 'A loja está no ar' : 'A loja está pausada: o site mostra um aviso e não aceita pedidos'}</div></div><label class="switch" title="Loja no ar"><input type="checkbox" id="cfOnline" ${sc.isOnline !== false ? 'checked' : ''}/><span class="switch-track"></span></label></div>
-    <form id="cfForm"><div class="card" style="background:var(--bg-elevated);padding:14px;margin-bottom:14px;"><strong style="font-size:13.5px;">Identidade do vendedor (exigida pelo Código de Defesa do Consumidor)</strong><div class="grid-2" style="margin-top:10px;"><div class="form-group"><label class="form-label">Razão social</label><input class="input" name="sellerName" value="${esc(sc.sellerName || '')}"/></div><div class="form-group"><label class="form-label">CNPJ</label><input class="input" name="cnpj" value="${esc(sc.cnpj || '')}"/></div><div class="form-group"><label class="form-label">E-mail</label><input class="input" type="email" name="sellerEmail" value="${esc(sc.sellerEmail || '')}"/></div><div class="form-group"><label class="form-label">WhatsApp de atendimento</label><input class="input" name="sellerPhone" value="${esc(sc.sellerPhone || '')}"/></div></div></div>
-      <div class="form-group"><label class="form-label">Endereço da loja</label><input class="input" name="slug" value="${esc(sc.slug)}"/></div>
-      <div class="form-group"><label class="form-label">Instruções de retirada (aparecem no checkout e no comprovante)</label><textarea class="textarea" name="pickupInstructions" rows="3">${esc(sc.pickupInstructions || '')}</textarea></div>
-      <div class="grid-2"><div class="form-group"><label class="form-label">Conta que recebe as vendas</label><select class="select" name="receivingAccountId">${state.accounts.map(a => `<option value="${a.id}" ${a.id === sc.receivingAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Parcelamento máximo no cartão</label><select class="select" name="maxInstallments">${[1, 2, 3, 4, 6, 10, 12].map(n => `<option ${+sc.maxInstallments === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    html: `<form id="cfForm" class="shop-config">
+    <section class="card shop-cfg"><div class="shop-cfg-row"><div><div class="card-title">Loja no ar</div><p class="form-help">${sc.isOnline !== false ? 'A loja está aceitando pedidos.' : 'Pausada: o site mostra um aviso e não aceita pedidos.'}</p></div><label class="switch" title="Loja no ar"><input type="checkbox" id="cfOnline" ${sc.isOnline !== false ? 'checked' : ''}/><span class="switch-track"></span></label></div></section>
+    <section class="card shop-cfg"><div class="card-title">Identidade do vendedor</div><p class="form-help">Exigida pelo Código de Defesa do Consumidor. Aparece no rodapé e no comprovante.</p>
+      <div class="form-group"><label class="form-label">Razão social</label><input class="input" name="sellerName" value="${esc(sc.sellerName || '')}"/></div>
+      <div class="form-group"><label class="form-label">CNPJ</label><input class="input" name="cnpj" value="${esc(sc.cnpj || '')}"/></div>
+      <div class="form-group"><label class="form-label">E-mail</label><input class="input" type="email" name="sellerEmail" value="${esc(sc.sellerEmail || '')}"/></div>
+      <div class="form-group"><label class="form-label">WhatsApp de atendimento</label><input class="input" name="sellerPhone" value="${esc(sc.sellerPhone || '')}"/></div></section>
+    <section class="card shop-cfg"><div class="card-title">Link público</div><div class="form-group"><label class="form-label">Endereço da loja</label><input class="input" name="slug" value="${esc(sc.slug)}"/><p class="form-help">${esc(location.origin)}/?aba=loja</p></div></section>
+    <section class="card shop-cfg"><div class="card-title">Retirada</div><div class="form-group"><label class="form-label">Instruções de retirada</label><textarea class="textarea" name="pickupInstructions" rows="3">${esc(sc.pickupInstructions || '')}</textarea><p class="form-help">Aparecem no checkout e no comprovante.</p></div></section>
+    <section class="card shop-cfg"><div class="card-title">Pagamento</div>
+      <div class="form-group"><label class="form-label">Conta que recebe as vendas</label><select class="select" name="receivingAccountId">${state.accounts.map(a => `<option value="${a.id}" ${a.id === sc.receivingAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="form-group"><label class="form-label">Parcelamento máximo no cartão</label><select class="select" name="maxInstallments">${[1, 2, 3, 4, 6, 10, 12].map(n => `<option ${+sc.maxInstallments === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       ${toggleRow('autoPix', 'Pix automático (Mercado Pago, simulado)', 'Ligado, o pedido entra aprovado. Desligado, o comprador manda comprovante e você confere.', sc.autoPix)}
-      ${toggleRow('acceptCard', 'Aceitar cartão de crédito', '', sc.acceptCard)}
-      <button class="btn btn-primary" style="margin-top:12px;">Salvar configurações</button></form></div>`,
+      ${toggleRow('acceptCard', 'Aceitar cartão de crédito', 'Desligado, o checkout oferece só Pix.', sc.acceptCard)}</section>
+    <div class="shop-cfg-save"><button class="btn btn-primary">Salvar configurações</button></div></form>`,
+
     bind(root) {
       root.querySelector('#cfOnline').addEventListener('change', (e) => { sc.isOnline = e.target.checked; if(persist()===false)return; toast(e.target.checked ? 'Loja no ar!' : 'Loja pausada.'); rerender(); });
       root.querySelector('#cfForm').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); Object.assign(sc, { sellerName: fd.get('sellerName'), cnpj: fd.get('cnpj'), sellerEmail: fd.get('sellerEmail'), sellerPhone: fd.get('sellerPhone'), slug: fd.get('slug'), pickupInstructions: fd.get('pickupInstructions'), receivingAccountId: fd.get('receivingAccountId'), maxInstallments: +fd.get('maxInstallments'), autoPix: !!fd.get('autoPix'), acceptCard: !!fd.get('acceptCard') }); if(persist()===false)return; toast('Configurações salvas!'); });
