@@ -1,4 +1,4 @@
-import {demoRole} from './local-commit.js';
+import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import {renderManagement} from './views-management.js';
 import {renderInstitucional} from './views-institucional.js';
@@ -21,6 +21,8 @@ import { auditCheck, auditBaseline, auditCheckpoint, auditRestore } from './audi
 import { openProofModal } from './ui.js';
 
 const state = loadState();
+let restoreSavedState=stateCheckpoint(state);
+const checkpointSaved=()=>{restoreSavedState=stateCheckpoint(state);};
 let currentRoute = 'dashboard';
 let currentSubtab = null;
 /* A página atual fica no endereço (#/modulo/aba): recarregar volta para o mesmo lugar e o "voltar" do celular funciona. */
@@ -76,7 +78,13 @@ const NAV_GROUPS = [
 function persist() {
   const checkpoint=auditCheckpoint(), previousAudit=structuredClone(state.audit||[]);
   try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
-  if (!saveState(state)) { auditRestore(checkpoint); state.audit=previousAudit; return false; }
+  if (!saveState(state)) {
+    auditRestore(checkpoint); state.audit=previousAudit; restoreSavedState();applyAppearance(state);
+    if(state.storeConfig?.primaryColor)document.documentElement.style.setProperty('--accent',state.storeConfig.primaryColor);
+    toast('Alteração não salva. Os dados anteriores foram preservados. Confira o aviso e tente novamente.');
+    return false;
+  }
+  checkpointSaved();
   if (authUser) {
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
@@ -322,8 +330,7 @@ async function syncIncomingProofs(silent = true) {
   if(error){if(!silent)toast('Não foi possível buscar os comprovantes. Confira a conexão e tente novamente.');return 0;}
   const n = hydrateIncomingProofs(state, proofs);
   if (n > 0) {
-    saveState(state);
-    if (authUser) persist();
+    if(!persist()){if(!silent)toast("Não foi possível guardar os comprovantes recebidos.");return 0;}
     render();
     if (!silent) toast(`${n} novo(s) comprovante(s) recebido(s) pelos links!`);
   } else if (!silent) {
@@ -421,7 +428,7 @@ async function initCloud() {
   const { data: cloudData } = await fetchCloudWorkspace('org-metralha');
   if (cloudData && typeof cloudData === 'object') {
     Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
-    saveState(state); auditBaseline(state);
+    if(saveState(state)){auditBaseline(state);checkpointSaved();}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
     if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
     render();
   }
@@ -476,7 +483,7 @@ document.addEventListener('keydown', (e) => {
 });
 mountSearchButtons();
 
-auditBaseline(state);
+auditBaseline(state);checkpointSaved();
 render();
 initDirectorGate();
 initCloud();

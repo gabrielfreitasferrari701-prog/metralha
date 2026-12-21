@@ -6,3 +6,6 @@ node_modules
 
 qa-local.cjs
 qa-browser.mjs
+
+qa-public.mjs
+qa-results-*.json

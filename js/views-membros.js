@@ -117,7 +117,7 @@ function memberForm(ctx, m) {
         logMember(nm, 'Cadastrado pela diretoria', state.user.name);
         state.members.unshift(nm);
       }
-      persist(); closeModal(); toast(m ? 'Membro atualizado.' : 'Membro adicionado.'); rerender();
+      if(persist()===false)return; closeModal(); toast(m ? 'Membro atualizado.' : 'Membro adicionado.'); rerender();
     });
   });
 }
@@ -158,7 +158,7 @@ export function openMemberDrawer(ctx, id) {
     <div><div class="form-label">Histórico</div>${(m.history || []).length ? `<div class="stack-16" style="gap:4px;font-size:12px;">${m.history.slice(0, 15).map(h => `<div><span class="text-dim">${fmtDate(h.at, true)}</span> — ${esc(h.text)}${h.by ? ` <span class="text-dim">(${esc(h.by)})</span>` : ''}</div>`).join('')}</div>` : '<div class="text-dim" style="font-size:12.5px;">Sem registros.</div>'}</div>
   </div>`;
   openDrawer(html, (d) => {
-    const done = (msg) => { persist(); toast(msg); closeDrawer(); rerender(); openMemberDrawer(ctx, m.id); };
+    const done = (msg) => { if(persist()===false)return; toast(msg); closeDrawer(); rerender(); openMemberDrawer(ctx, m.id); };
     const MODALS = ['roles', 'plan', 'validity', 'remove', 'ban'];
     const act = (k, fn) => d.querySelector(`[data-d="${k}"]`)?.addEventListener('click', () => { if (MODALS.includes(k)) closeDrawer(); fn(); });
     act('copycard', () => copyText(validationUrl(m.cardCode), toast));
@@ -178,8 +178,8 @@ export function openMemberDrawer(ctx, id) {
       if (m.isAdmin && admins.length <= 1) { toast('Precisa ficar pelo menos um administrador.'); return; }
       m.isAdmin = !m.isAdmin; logMember(m, m.isAdmin ? 'Promovido a administrador' : 'Deixou de ser administrador', state.user.name); done(m.isAdmin ? 'Agora é administrador (acesso a tudo).' : 'Não é mais administrador.');
     });
-    act('remove', () => confirmDialog(openModal, closeModal, 'Remover membro', `Remover ${m.name} da lista? As compras continuam registradas. Ele pode pedir para entrar de novo.`, () => { state.members = state.members.filter(x => x.id !== m.id); persist(); closeDrawer(); toast('Membro removido.'); rerender(); }, 'Remover'));
-    act('ban', () => openModal(`Expulsar ${esc(m.name)}`, `<form id="bf"><p class="text-muted" style="margin-bottom:10px;">A pessoa sai da lista, a carteirinha fica inválida e novos pedidos de associação com este e-mail ou WhatsApp são bloqueados.</p><div class="form-group"><label class="form-label">Motivo (interno)</label><textarea class="textarea" name="r" required rows="2"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger">Expulsar</button></div></form>`, (r) => r.querySelector('#bf').addEventListener('submit', (e) => { e.preventDefault(); state.bannedMembers.unshift({ id: uid('ban'), name: m.name, email: String(m.email || '').toLowerCase(), phone: onlyDigits(m.phone), reason: new FormData(e.target).get('r'), at: new Date().toISOString(), by: state.user.name, cardCode: m.cardCode || '' }); state.members = state.members.filter(x => x.id !== m.id); persist(); closeModal(); closeDrawer(); toast('Membro expulso e bloqueado.'); rerender(); })));
+    act('remove', () => confirmDialog(openModal, closeModal, 'Remover membro', `Remover ${m.name} da lista? As compras continuam registradas. Ele pode pedir para entrar de novo.`, () => { state.members = state.members.filter(x => x.id !== m.id); if(persist()===false)return; closeDrawer(); toast('Membro removido.'); rerender(); }, 'Remover'));
+    act('ban', () => openModal(`Expulsar ${esc(m.name)}`, `<form id="bf"><p class="text-muted" style="margin-bottom:10px;">A pessoa sai da lista, a carteirinha fica inválida e novos pedidos de associação com este e-mail ou WhatsApp são bloqueados.</p><div class="form-group"><label class="form-label">Motivo (interno)</label><textarea class="textarea" name="r" required rows="2"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger">Expulsar</button></div></form>`, (r) => r.querySelector('#bf').addEventListener('submit', (e) => { e.preventDefault(); state.bannedMembers.unshift({ id: uid('ban'), name: m.name, email: String(m.email || '').toLowerCase(), phone: onlyDigits(m.phone), reason: new FormData(e.target).get('r'), at: new Date().toISOString(), by: state.user.name, cardCode: m.cardCode || '' }); state.members = state.members.filter(x => x.id !== m.id); if(persist()===false)return; closeModal(); closeDrawer(); toast('Membro expulso e bloqueado.'); rerender(); })));
   }, 480);
 }
 
@@ -209,8 +209,8 @@ function viewRequests(ctx) {
     bind(root) {
       root.querySelectorAll('[data-rf]').forEach(b => b.addEventListener('click', () => { reqFilter = b.dataset.rf; rerender(); }));
       root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => openMemberDrawer(ctx, b.dataset.view)));
-      root.querySelectorAll('[data-reopen]').forEach(b => b.addEventListener('click', () => { const m = state.members.find(x => x.id === b.dataset.reopen); m.status = 'Pendente'; m.rejectReason = ''; persist(); rerender(); }));
-      root.querySelectorAll('[data-unban]').forEach(b => b.addEventListener('click', () => { state.bannedMembers = state.bannedMembers.filter(x => x.id !== b.dataset.unban); persist(); toast('Desbloqueado.'); rerender(); }));
+      root.querySelectorAll('[data-reopen]').forEach(b => b.addEventListener('click', () => { const m = state.members.find(x => x.id === b.dataset.reopen); m.status = 'Pendente'; m.rejectReason = ''; if(persist()===false)return; rerender(); }));
+      root.querySelectorAll('[data-unban]').forEach(b => b.addEventListener('click', () => { state.bannedMembers = state.bannedMembers.filter(x => x.id !== b.dataset.unban); if(persist()===false)return; toast('Desbloqueado.'); rerender(); }));
       root.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => {
         const m = state.members.find(x => x.id === b.dataset.ok); const pl = planOf(state, m);
         const recv = state.storeConfig?.receivingAccountId || state.accounts[0]?.id;
@@ -219,7 +219,7 @@ function viewRequests(ctx) {
           const issue=membershipPlanIssue(state,m,p); if(issue) return toast(issue,'error');
           activateMembership(state, m, p, { by: state.user.name });
           if (fd.get('pay')) { postTx(state, { desc: `Associação ${p.name} — ${m.name}`, category: 'Sócios', accountId: fd.get('pay'), amount: p.price, origin: 'socio:' + m.id }); m.paid = true; }
-          persist(); closeModal(); toast(`${m.name} aprovado. Carteirinha liberada.`); rerender();
+          if(persist()===false)return; closeModal(); toast(`${m.name} aprovado. Carteirinha liberada.`); rerender();
           if (m.phone) setTimeout(() => window.open(waLink(m.phone, `Oi, ${m.name.split(' ')[0]}! Sua associação Metralha (${m.plan}) foi aprovada 🦁 Válida até ${fmtDate(m.validUntil)}. Sua carteirinha: ${validationUrl(m.cardCode)}`), '_blank', 'noopener'), 50);
         }));
       }));
@@ -227,7 +227,7 @@ function viewRequests(ctx) {
         const m = state.members.find(x => x.id === b.dataset.no);
         openModal(`Recusar ${esc(m.name)}`, `<form id="nf"><div class="form-group"><label class="form-label">Motivo (vai na mensagem para a pessoa)</label><select class="select" name="pre"><option>Não encontramos a matrícula ativa em Medicina UFMT</option><option>Comprovante ilegível ou ausente</option><option>Plano escolhido não corresponde à turma</option><option>Pagamento não identificado</option><option value="">Outro (escrever abaixo)</option></select></div><div class="form-group"><textarea class="textarea" name="txt" rows="2" placeholder="Detalhe (opcional)"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger">Recusar</button></div></form>`, (r) => r.querySelector('#nf').addEventListener('submit', (e) => {
           e.preventDefault(); const fd = new FormData(e.target); m.status = 'Recusado'; m.socio = false; m.rejectReason = [fd.get('pre'), fd.get('txt')].filter(Boolean).join(' — ') || 'Recusado'; logMember(m, `Pedido recusado: ${m.rejectReason}`, state.user.name);
-          persist(); closeModal(); toast('Pedido recusado.'); rerender();
+          if(persist()===false)return; closeModal(); toast('Pedido recusado.'); rerender();
           if (m.phone) setTimeout(() => window.open(waLink(m.phone, `Oi, ${m.name.split(' ')[0]}. Seu pedido de associação Metralha não foi aprovado: ${m.rejectReason}. Qualquer dúvida, é só responder aqui.`), '_blank', 'noopener'), 50);
         }));
       }));
@@ -249,13 +249,13 @@ function viewPlans(ctx) {
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${perksList(p).slice(0, 6).map(x => `<span class="size-chip">✓ ${esc(x)}</span>`).join('')}</div></div>
       <div style="text-align:right;min-width:140px;"><div style="font-size:12.5px;"><strong>${cnt(p)}</strong> sócio(s) ativo(s)${p.maxMembers ? ` de ${p.maxMembers}` : ''}</div><div class="text-dim" style="font-size:12px;">${fmtBRL(revenue(p))} em associações</div><div style="display:flex;gap:6px;justify-content:flex-end;align-items:center;margin-top:8px;"><span class="text-dim" style="font-size:11px;">No site</span><label class="switch"><input type="checkbox" data-plpub="${p.id}" ${p.showOnStore !== false && p.published !== false ? 'checked' : ''}/><span class="switch-track"></span></label></div><div class="pill-btns" style="justify-content:flex-end;margin-top:8px;"><button class="btn btn-ghost btn-xs" data-plcopy="${p.id}">Link</button><button class="btn btn-secondary btn-xs" data-pledit="${p.id}">Editar</button><button class="btn btn-ghost btn-xs" data-pldup="${p.id}">Duplicar</button><button class="btn btn-danger btn-xs" data-pldel="${p.id}">Apagar</button></div></div></div></div>`).join('')}</div>`,
     bind(root) {
-      bindDragSort(root.querySelector('#plList'), (ids) => { ids.forEach((id, i) => { const p = state.plans.find(x => x.id === id); if (p) p.sortOrder = i; }); state.plans.sort((a, b) => a.sortOrder - b.sortOrder); persist(); toast('Ordem salva.'); });
+      bindDragSort(root.querySelector('#plList'), (ids) => { ids.forEach((id, i) => { const p = state.plans.find(x => x.id === id); if (p) p.sortOrder = i; }); state.plans.sort((a, b) => a.sortOrder - b.sortOrder); if(persist()===false)return; toast('Ordem salva.'); });
       root.querySelector('#plNew')?.addEventListener('click', () => planForm(ctx, null));
       root.querySelectorAll('[data-pledit]').forEach(b => b.addEventListener('click', () => planForm(ctx, state.plans.find(x => x.id === b.dataset.pledit))));
       root.querySelectorAll('[data-plcopy]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?aba=associado&plano=${b.dataset.plcopy}`, toast)));
-      root.querySelectorAll('[data-pldup]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldup); const c = JSON.parse(JSON.stringify(p)); c.id = uid('pl'); c.name += ' (cópia)'; c.showOnStore = false; c.published = false; c.sortOrder = state.plans.length; state.plans.push(c); persist(); toast('Plano duplicado (escondido do site).'); rerender(); }));
-      root.querySelectorAll('[data-plpub]').forEach(c => c.addEventListener('change', () => { const p = state.plans.find(x => x.id === c.dataset.plpub); p.showOnStore = c.checked; p.published = c.checked; persist(); toast(c.checked ? 'Plano visível no site.' : 'Plano escondido do site.'); }));
-      root.querySelectorAll('[data-pldel]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldel); if (cnt(p)) { toast('Há sócios ativos neste plano. Desative-o em vez de apagar.'); return; } confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar plano', `Apagar o plano ${p.name}?`, () => { state.plans = state.plans.filter(x => x.id !== p.id); persist(); rerender(); }, 'Apagar'); }));
+      root.querySelectorAll('[data-pldup]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldup); const c = JSON.parse(JSON.stringify(p)); c.id = uid('pl'); c.name += ' (cópia)'; c.showOnStore = false; c.published = false; c.sortOrder = state.plans.length; state.plans.push(c); if(persist()===false)return; toast('Plano duplicado (escondido do site).'); rerender(); }));
+      root.querySelectorAll('[data-plpub]').forEach(c => c.addEventListener('change', () => { const p = state.plans.find(x => x.id === c.dataset.plpub); p.showOnStore = c.checked; p.published = c.checked; if(persist()===false)return; toast(c.checked ? 'Plano visível no site.' : 'Plano escondido do site.'); }));
+      root.querySelectorAll('[data-pldel]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldel); if (cnt(p)) { toast('Há sócios ativos neste plano. Desative-o em vez de apagar.'); return; } confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar plano', `Apagar o plano ${p.name}?`, () => { state.plans = state.plans.filter(x => x.id !== p.id); if(persist()===false)return; rerender(); }, 'Apagar'); }));
     }
   };
 }
@@ -280,10 +280,11 @@ function planForm(ctx, p) {
       const perks = String(fd.get('perks') || '').split('\n').map(s => s.trim()).filter(Boolean);
       const url = String(fd.get('imgUrl') || '').trim();
       const data = { name: String(fd.get('name')).trim(), category: fd.get('category'), price: Number(fd.get('price')), validityMode: fd.get('validityMode'), durationMonths: Math.max(1, Number(fd.get('durationMonths')) || 12), fixedEnd: fd.get('fixedEnd') || '', perksList: perks, perks: perks.join(' • '), img: url || img, maxMembers: Number(fd.get('maxMembers')) || 0, refund: fd.get('refund'), active: fd.has('active'), showOnStore: fd.has('showOnStore'), published: fd.has('showOnStore'), recurring: fd.has('recurring'), requireProof: fd.has('requireProof'), requireApproval: fd.has('requireApproval') };
+      if(!data.name||!Number.isFinite(data.price)||data.price<0||!Number.isInteger(data.durationMonths)||!Number.isInteger(data.maxMembers)||data.maxMembers<0){toast('Confira nome, preço, duração e limite de sócios.');return;}
       if (data.recurring && data.validityMode === 'fixed') data.validityMode = 'months';
       data.period = data.recurring ? (data.durationMonths === 1 ? 'mês (recorrente)' : `${data.durationMonths} meses (recorrente)`) : planLabel(data);
       if (p) Object.assign(p, data); else state.plans.push({ id: uid('pl'), membersCount: 0, sortOrder: state.plans.length, ...data });
-      persist(); closeModal(); toast(p ? 'Plano salvo.' : 'Plano criado.'); rerender();
+      if(persist()===false)return; closeModal(); toast(p ? 'Plano salvo.' : 'Plano criado.'); rerender();
     });
   }, true);
 }
@@ -297,12 +298,12 @@ function viewPartners(ctx) {
     <div class="grid-2" id="parList">${state.partners.map(p => `<div class="card" data-drag-id="${p.id}" style="${p.active === false ? 'opacity:.6;' : ''}"><div style="display:flex;gap:12px;align-items:flex-start;"><span class="drag-handle">⋮⋮</span>${p.logo ? `<img src="${esc(p.logo)}" alt="" style="width:56px;height:56px;object-fit:contain;border-radius:10px;background:#fff;"/>` : `<div class="product-thumb">🤝</div>`}<div style="flex:1;min-width:0;"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${p.active === false ? badge('Inativo') : ''}${p.coupon ? badge(p.coupon, 'warning') : ''}</div><div class="text-dim" style="font-size:12px;">${esc(p.category || '')}${p.address ? ' • ' + esc(p.address) : ''}</div><p class="text-muted" style="font-size:12.5px;margin:6px 0;">${esc(p.benefit)}</p><div class="text-dim" style="font-size:11.5px;">${p.requiresCard ? 'Pede carteirinha válida' : 'Só o cupom'}${p.validUntil ? ` • parceria até ${fmtDate(p.validUntil)}` : ''} • ${vals(p)} validação(ões)</div></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap;"><div style="display:flex;gap:6px;align-items:center;"><span class="text-dim" style="font-size:11px;">No site</span><label class="switch"><input type="checkbox" data-parpub="${p.id}" ${p.showOnStore !== false ? 'checked' : ''}/><span class="switch-track"></span></label></div><div class="pill-btns"><button class="btn btn-ghost btn-xs" data-parlink="${p.id}">Link de validação</button><button class="btn btn-secondary btn-xs" data-paredit="${p.id}">Editar</button><button class="btn btn-danger btn-xs" data-pardel="${p.id}">Apagar</button></div></div></div>`).join('') || emptyState('🤝', 'Sem parceiros', 'Cadastre empresas que dão desconto para sócios.')}</div>`,
     bind(root) {
-      bindDragSort(root.querySelector('#parList'), (ids) => { state.partners.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); persist(); toast('Ordem salva.'); });
+      bindDragSort(root.querySelector('#parList'), (ids) => { state.partners.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); if(persist()===false)return; toast('Ordem salva.'); });
       root.querySelector('#parNew')?.addEventListener('click', () => partnerForm(ctx, null));
       root.querySelectorAll('[data-paredit]').forEach(b => b.addEventListener('click', () => partnerForm(ctx, state.partners.find(x => x.id === b.dataset.paredit))));
       root.querySelectorAll('[data-parlink]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?validar=&parceiro=${b.dataset.parlink}`, toast)));
-      root.querySelectorAll('[data-parpub]').forEach(c => c.addEventListener('change', () => { const p = state.partners.find(x => x.id === c.dataset.parpub); p.showOnStore = c.checked; persist(); toast('Atualizado.'); }));
-      root.querySelectorAll('[data-pardel]').forEach(b => b.addEventListener('click', () => confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar parceiro', 'Apagar este parceiro?', () => { state.partners = state.partners.filter(x => x.id !== b.dataset.pardel); persist(); rerender(); }, 'Apagar')));
+      root.querySelectorAll('[data-parpub]').forEach(c => c.addEventListener('change', () => { const p = state.partners.find(x => x.id === c.dataset.parpub); p.showOnStore = c.checked; if(persist()===false)return; toast('Atualizado.'); }));
+      root.querySelectorAll('[data-pardel]').forEach(b => b.addEventListener('click', () => confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar parceiro', 'Apagar este parceiro?', () => { state.partners = state.partners.filter(x => x.id !== b.dataset.pardel); if(persist()===false)return; rerender(); }, 'Apagar')));
     }
   };
 }
@@ -322,7 +323,7 @@ function partnerForm(ctx, p) {
       e.preventDefault(); const fd = new FormData(e.target);
       const data = { name: fd.get('name'), category: fd.get('category'), benefit: fd.get('benefit'), coupon: String(fd.get('coupon') || '').toUpperCase(), validUntil: fd.get('validUntil') || '', link: fd.get('link'), address: fd.get('address'), logo, active: fd.has('active'), showOnStore: fd.has('showOnStore'), requiresCard: fd.has('requiresCard') };
       if (p) Object.assign(p, data); else state.partners.unshift({ id: uid('par'), ...data });
-      persist(); closeModal(); toast('Parceiro salvo.'); rerender();
+      if(persist()===false)return; closeModal(); toast('Parceiro salvo.'); rerender();
     });
   });
 }
@@ -346,7 +347,7 @@ function viewCard(ctx) {
         e.preventDefault(); const code = String(new FormData(e.target).get('code')).trim();
         const m = findMemberByCard(state, code); const st = m ? memberStatus(m) : 'Não encontrada'; const ok = st === 'Ativo';
         (state.cardValidations = state.cardValidations || []).unshift({ id: uid('cv'), at: new Date().toISOString(), code, name: m?.name || '', memberId: m?.id || '', partnerId: root.querySelector('#vPartner').value, ok, status: st });
-        persist();
+        if(persist()===false)return;
         root.querySelector('#vResult').innerHTML = `<div class="card" style="margin-top:12px;padding:14px;border-color:${ok ? 'rgba(16,185,129,.5)' : 'rgba(239,68,68,.5)'};background:${ok ? 'rgba(16,185,129,.08)' : 'rgba(239,68,68,.08)'};"><strong style="font-size:16px;" class="${ok ? 'text-success' : 'text-danger'}">${ok ? '✓ Carteirinha válida' : '✕ ' + esc(st === 'Não encontrada' ? 'Código não encontrado' : `Carteirinha ${st.toLowerCase()}`)}</strong>${m ? `<div style="font-size:13px;margin-top:4px;">${esc(m.name)} • ${esc(m.plan)} • até ${fmtD(m.validUntil)}</div>` : ''}</div>`;
       });
     }
@@ -367,10 +368,10 @@ function viewRoles(ctx) {
     <div class="card" style="margin-top:16px;"><div class="card-header"><div class="card-title">Administradores</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">${state.members.filter(m => m.isAdmin).map(m => `<span class="size-chip">${esc(m.name)}</span>`).join('') || '<span class="text-dim">Nenhum</span>'}</div><p class="text-dim" style="font-size:12px;margin-top:8px;">Promova ou tire admin no painel do membro (aba Membros → Detalhes).</p></div>`,
     bind(root) {
       root.querySelector('#viewAs')?.addEventListener('change', (e) => { if (e.target.value) sessionStorage.setItem('metralha_view_as', e.target.value); else sessionStorage.removeItem('metralha_view_as'); toast(e.target.value ? `Vendo o painel como ${e.target.value}.` : 'Acesso completo de volta.'); rerender(); });
-      root.querySelectorAll('[data-perm]').forEach(c => c.addEventListener('change', () => { const [r, k] = c.dataset.perm.split('::'); state.rolePerms[r][k] = c.checked; persist(); toast(`${r}: ${c.checked ? 'liberado' : 'bloqueado'}.`); }));
-      root.querySelector('#roleNew')?.addEventListener('click', () => openModal('Novo cargo', `<form id="nr"><div class="form-group"><label class="form-label">Nome do cargo</label><input class="input" name="n" required placeholder="Ex.: Comunicação"/></div><div class="form-group"><label class="form-label">Copiar permissões de</label><select class="select" name="from"><option value="">Começar só com Início e Agenda</option>${Object.keys(state.rolePerms).map(r => `<option>${esc(r)}</option>`).join('')}</select></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Criar</button></div></form>`, (r) => r.querySelector('#nr').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const n = String(fd.get('n')).trim(); if (!n || state.rolePerms[n]) { toast('Nome vazio ou já existe.'); return; } state.rolePerms[n] = fd.get('from') ? { ...state.rolePerms[fd.get('from')] } : Object.fromEntries(MODULES.map(([k]) => [k, k === 'dashboard' || k === 'agenda'])); persist(); closeModal(); toast('Cargo criado.'); rerender(); })));
-      root.querySelectorAll('[data-rren]').forEach(b => b.addEventListener('click', () => { const old = b.dataset.rren; openModal('Renomear cargo', `<form id="rn"><input class="input" name="n" value="${esc(old)}" required/><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (r) => r.querySelector('#rn').addEventListener('submit', (e) => { e.preventDefault(); const n = String(new FormData(e.target).get('n')).trim(); if (!n || (n !== old && state.rolePerms[n])) return; const v = state.rolePerms[old]; delete state.rolePerms[old]; state.rolePerms[n] = v; state.members.forEach(m => { if (m.roles?.includes(old)) { m.roles = m.roles.map(x => x === old ? n : x); m.role = m.roles.find(x => x !== 'Membro') || 'Membro'; } }); persist(); closeModal(); rerender(); })); }));
-      root.querySelectorAll('[data-rdel]').forEach(b => b.addEventListener('click', () => { const r = b.dataset.rdel; confirmDialog(openModal, closeModal, 'Apagar cargo', `Apagar o cargo ${r}? Quem tem esse cargo perde as permissões dele.`, () => { delete state.rolePerms[r]; state.members.forEach(m => { if (m.roles?.includes(r)) { m.roles = m.roles.filter(x => x !== r); if (!m.roles.length) m.roles = ['Membro']; m.role = m.roles.find(x => x !== 'Membro') || 'Membro'; } }); persist(); rerender(); }, 'Apagar'); }));
+      root.querySelectorAll('[data-perm]').forEach(c => c.addEventListener('change', () => { const [r, k] = c.dataset.perm.split('::'); state.rolePerms[r][k] = c.checked; if(persist()===false)return; toast(`${r}: ${c.checked ? 'liberado' : 'bloqueado'}.`); }));
+      root.querySelector('#roleNew')?.addEventListener('click', () => openModal('Novo cargo', `<form id="nr"><div class="form-group"><label class="form-label">Nome do cargo</label><input class="input" name="n" required placeholder="Ex.: Comunicação"/></div><div class="form-group"><label class="form-label">Copiar permissões de</label><select class="select" name="from"><option value="">Começar só com Início e Agenda</option>${Object.keys(state.rolePerms).map(r => `<option>${esc(r)}</option>`).join('')}</select></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Criar</button></div></form>`, (r) => r.querySelector('#nr').addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); const n = String(fd.get('n')).trim(); if (!n || state.rolePerms[n]) { toast('Nome vazio ou já existe.'); return; } state.rolePerms[n] = fd.get('from') ? { ...state.rolePerms[fd.get('from')] } : Object.fromEntries(MODULES.map(([k]) => [k, k === 'dashboard' || k === 'agenda'])); if(persist()===false)return; closeModal(); toast('Cargo criado.'); rerender(); })));
+      root.querySelectorAll('[data-rren]').forEach(b => b.addEventListener('click', () => { const old = b.dataset.rren; openModal('Renomear cargo', `<form id="rn"><input class="input" name="n" value="${esc(old)}" required/><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Salvar</button></div></form>`, (r) => r.querySelector('#rn').addEventListener('submit', (e) => { e.preventDefault(); const n = String(new FormData(e.target).get('n')).trim(); if (!n || (n !== old && state.rolePerms[n])) return; const v = state.rolePerms[old]; delete state.rolePerms[old]; state.rolePerms[n] = v; state.members.forEach(m => { if (m.roles?.includes(old)) { m.roles = m.roles.map(x => x === old ? n : x); m.role = m.roles.find(x => x !== 'Membro') || 'Membro'; } }); if(persist()===false)return; closeModal(); rerender(); })); }));
+      root.querySelectorAll('[data-rdel]').forEach(b => b.addEventListener('click', () => { const r = b.dataset.rdel; confirmDialog(openModal, closeModal, 'Apagar cargo', `Apagar o cargo ${r}? Quem tem esse cargo perde as permissões dele.`, () => { delete state.rolePerms[r]; state.members.forEach(m => { if (m.roles?.includes(r)) { m.roles = m.roles.filter(x => x !== r); if (!m.roles.length) m.roles = ['Membro']; m.role = m.roles.find(x => x !== 'Membro') || 'Membro'; } }); if(persist()===false)return; rerender(); }, 'Apagar'); }));
     }
   };
 }

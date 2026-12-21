@@ -1,5 +1,5 @@
 // Local prototype transaction: preserves object references and restores the graph on failure.
-export function commitLocal(state, persist, mutate) {
+export function stateCheckpoint(state) {
  const seen=new Map();
  const visit=o=>{
   if(!o||typeof o!=='object'||seen.has(o))return;
@@ -7,18 +7,24 @@ export function commitLocal(state, persist, mutate) {
   for(const [,v] of entries)visit(v);
  };
  visit(state);
- try {
-  const result=mutate();
-  if(result&&typeof result.then==='function')throw Error('Operação precisa ser síncrona.');
-  if(persist()!==true)throw Error('Não foi possível salvar. Confira o armazenamento e tente novamente.');
-  return result;
- } catch(error) {
+ return ()=>{
   for(const [o,{entries,length}] of seen){
    const keys=new Set(entries.map(([k])=>k));
    for(const k of Object.keys(o))if(!keys.has(k))delete o[k];
    for(const [k,v] of entries)o[k]=v;
    if(length!==null)o.length=length;
   }
+ };
+}
+export function commitLocal(state, persist, mutate) {
+ const restore=stateCheckpoint(state);
+ try {
+  const result=mutate();
+  if(result&&typeof result.then==='function')throw Error('Operação precisa ser síncrona.');
+  if(persist()!==true)throw Error('Não foi possível salvar. Confira o armazenamento e tente novamente.');
+  return result;
+ } catch(error) {
+  restore();
   throw error;
  }
 }

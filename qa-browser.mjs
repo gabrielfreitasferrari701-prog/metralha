@@ -8,40 +8,43 @@ const routeMap={
 };
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const descr=b=>[b.id?'#'+b.id:'',[...b.attributes].filter(x=>x.name.startsWith('data-')).map(x=>x.name).join(','),(b.getAttribute('aria-label')||b.title||b.textContent).trim().replace(/\s+/g,' ').slice(0,65)].filter(Boolean).join(' ');
-const visible=b=>!!(b.getClientRects().length&&!b.closest('[hidden],.hidden'));
+const visible=b=>!!(b.getClientRects().length&&!b.closest('[hidden],.hidden')&&b.ownerDocument.defaultView.getComputedStyle(b).visibility==='visible');
 document.querySelector('#run').onclick=async()=>{
- document.querySelector('#run').disabled=true;
+ document.querySelector('#run').disabled=true;const full=document.querySelector('#all').checked;frame.style.width=document.querySelector('#width').value+'px';
  localStorage.clear();sessionStorage.clear();
  frame.src='/admin.html';
  for(let n=0;n<80&&!frame.contentWindow?.qaApi;n++)await pause(50);
  let w=frame.contentWindow,d=w.document; if(!w.qaApi){out.textContent='FALHA: app não iniciou';return;}
- const api=w.qaApi;
+ let api=w.qaApi;
  // Grant admin only to fixture member for complete menu visibility; this state stays local.
  const me=api.state.members?.find(m=>String(m.email).toLowerCase()===String(api.state.user.email).toLowerCase());if(me)me.isAdmin=true;
  for(const t of api.state.trips||[]) t.manageLodging=true;
- const base=structuredClone(api.state);let screens=0,controls=0,disabled=0,unbound=[],routeErrors=[],forms=[],noEffect=[],actionErrors=[],exports=0,actions=0,filesChecked=[],fileErrors=[],scenarios=[];
+ const base=structuredClone(api.state);let screens=0,controls=0,disabled=0,unbound=[],routeErrors=[],forms=[],noEffect=[],actionErrors=[],exports=0,actions=0,filesChecked=[],fileErrors=[],scenarios=[],nested=0,nestedUnbound=[],nestedErrors=[],nestedSeen=new Set(),formInventory=new Set(),guarded=[],skipped=[],stateChanges=0,unpersisted=[];
  const issue=(list,x)=>{if(list.length<1000)list.push(x)};
- const reset=(r,s)=>{api.closeModal();d.querySelector('#drawerRoot')?.remove();for(const k of Object.keys(api.state))delete api.state[k];Object.assign(api.state,structuredClone(base));api.navigate(r,s||null);};
+ const reset=(r,s)=>{api.closeModal();d.querySelector('#drawerRoot')?.remove();api.resetFixture(base);api.navigate(r,s||null);};
  const active=()=>d.querySelector('#mainContent');
+ const overlay=()=>d.querySelector('#modalRoot:not(.hidden)')||d.querySelector('#drawerRoot');
+ const detail=b=>[b.id,...[...b.attributes].filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value),b.textContent.trim().replace(/\s+/g,' ')].join('|');
  const bindings=b=>{if(b.onclick||w.qaListeners.get(b)?.has('click'))return 'direct';if(b.closest('form')&&(b.type==='submit'||!b.getAttribute('type')))return 'submit';if(b.closest('summary'))return 'native';for(let p=b.parentElement;p&&p!==d.body;p=p.parentElement)if(p.onclick||w.qaListeners.get(p)?.has('click'))return 'delegated';return 'none'};
  const capture=()=>[active()?.innerHTML,d.querySelector('#modalRoot')?.innerHTML,d.querySelector('#drawerRoot')?.innerHTML,d.querySelector('#toastRoot')?.textContent,w.location.hash,JSON.stringify(api.state),w.qaDownloads.length,w.qaExternal.length,[...d.querySelectorAll('input,select,textarea')].map(e=>[e.id,e.name,e.value,e.checked,e.disabled]).flat().join('|')].join('\n');
- for(const [r,subs] of Object.entries(routeMap))for(const s of subs){
+ if(!document.querySelector('#onlyForms').checked)for(const [r,subs] of Object.entries(routeMap))for(const s of subs){
   const route=r+(s?'/'+s:'');reset(r,s);await pause(0);screens++;
   const errStart=w.qaErrors.length;const main=active();
   if(main?.textContent.includes('Sem acesso a este módulo'))issue(routeErrors,route+': bloqueado na fixture');
   const bs=[...main.querySelectorAll('button')].filter(visible);controls+=bs.length;disabled+=bs.filter(b=>b.disabled).length;
   for(const b of bs.filter(b=>!b.disabled&&!b.closest('form')))if(bindings(b)==='none')issue(unbound,route+': '+descr(b));
   // Exercise one representative of every action signature; avoid actions with external side effects (also blocked by mock/CSP).
-  const signatures=new Set();const candidates=bs.filter(b=>!b.disabled&&!b.closest('form')&&!b.closest('.subtabs,.fin-navigation')&&!b.closest('details:not([open])')&&b.id!=='btnLogout');
+  const signatures=new Set();const candidates=bs.filter(b=>!b.disabled&&(!b.closest('form')||b.type==='button')&&!b.closest('details:not([open])')&&!['btnLogout','btnResetDemo','btnDeleteAccount','btnTour'].includes(b.id)&&(full||!b.closest('.subtabs,.fin-navigation')));
+  for(const f of main.querySelectorAll('form'))if(visible(f))formInventory.add(route+' / '+(f.id||'sem ID'));
   for(const first of candidates){
    let sig=first.id||[...first.attributes].filter(x=>x.name.startsWith('data-')).map(x=>x.name).join(':')||descr(first);
-   if(signatures.has(sig))continue;signatures.add(sig);
+   if(!full&&signatures.has(sig))continue;signatures.add(sig);
    // Reset the fixture per action (no Supabase or production writes).
-   reset(r,s);await pause(20);
+   reset(r,s);await pause(full?0:20);
    const now=[...active().querySelectorAll('button')].filter(visible);
-   let b=first.id?d.getElementById(first.id):now.find(x=>descr(x)===descr(first));
-   if(!b||b.disabled)continue;
-   let before=capture(),start=w.qaErrors.length,dl=w.qaDownloads.length;
+   let b=first.id?d.getElementById(first.id):now.find(x=>detail(x)===detail(first))||now.find(x=>descr(x)===descr(first));
+   if(!b||b.disabled){skipped.push(route+': '+detail(first));continue;}
+   let before=capture(),start=w.qaErrors.length,dl=w.qaDownloads.length,oldState=JSON.stringify(api.state),writes=w.qaWrites;
    try{b.click();await pause(2);actions++;const after=capture();
     if(w.qaDownloads.length>dl){exports++;for(const f of w.qaDownloads.slice(dl)){try{
      const blob=w.qaBlobs.get(f.url);if(!blob||!blob.size)throw Error('Arquivo vazio ou não capturado');
@@ -53,12 +56,26 @@ document.querySelector('#run').onclick=async()=>{
     }catch(e){fileErrors.push(route+': '+f.name+' '+e.message);}}}
     if(d.querySelector('#modalRoot:not(.hidden) form')||d.querySelector('#drawerRoot form'))forms.push(route+': '+descr(b));
     if(before===after)issue(noEffect,route+': '+descr(b));
+    if(oldState!==JSON.stringify(api.state)){stateChanges++;if(w.qaWrites===writes)issue(unpersisted,route+': '+descr(b));}
+    const layer=overlay();if(layer){for(const f of layer.querySelectorAll('form'))if(visible(f))formInventory.add(route+' / '+(f.id||'sem ID'));
+      const inner=[...layer.querySelectorAll('button')].filter(x=>visible(x)&&!x.disabled&&!x.closest('details:not([open])'));
+      for(const sub of inner){if(bindings(sub)==='none')issue(nestedUnbound,route+': '+descr(b)+' → '+descr(sub));
+       const key=route+'|'+sig+'|'+(sub.id||descr(sub));if(!full||nestedSeen.has(key)||['btnLogout','btnResetDemo','btnDeleteAccount','btnTour'].includes(sub.id)||sub.closest('form')&&(sub.type==='submit'||!sub.getAttribute('type'))||sub.id==='dlgYes'&&/Excluir minha conta/.test(layer.textContent))continue;
+       nestedSeen.add(key);reset(r,s);await pause(0);const top=[...active().querySelectorAll('button')].find(x=>detail(x)===detail(first))||d.getElementById(first.id);
+       if(!top||top.disabled)continue;top.click();await pause(0);const area=overlay();const target=area&&[...area.querySelectorAll('button')].find(x=>detail(x)===detail(sub)||descr(x)===descr(sub));
+       if(!target||target.disabled||target.id==='dlgYes'&&/Excluir conta|Apagar tudo e restaurar/i.test(target.textContent))continue;const ne=w.qaErrors.length;target.click();await pause(0);nested++;if(w.qaErrors.length>ne)issue(nestedErrors,route+': '+descr(b)+' → '+descr(target)+' '+w.qaErrors.slice(ne).join(' | '));
+      }
+    }
     if(w.qaErrors.length>start)issue(actionErrors,route+': '+descr(b)+' → '+w.qaErrors.slice(start).join(' | '));
    }catch(e){issue(actionErrors,route+': '+descr(b)+' → '+e.message)}
   }
   if(w.qaErrors.length>errStart)for(const e of w.qaErrors.slice(errStart))issue(routeErrors,route+': '+e);
-  out.textContent=JSON.stringify({screens,controls,disabled,actions,exports,formsOpened:forms.length,filesChecked:filesChecked.length,fileErrors,scenarios,unbound,noEffect,actionErrors,routeErrors},null,2);
+  out.textContent=JSON.stringify({screens,controls,disabled,actions,exports,formsOpened:forms.length,filesChecked:filesChecked.length,fileErrors,scenarios,unbound,nested,nestedUnbound,nestedErrors,formsInventoried:formInventory.size,formInventory:[...formInventory],stateChanges,unpersisted,skipped,noEffect,actionErrors,routeErrors},null,2);
  }
+ if(w.document!==d){routeErrors.push('A varredura navegou para outra página; cenários reiniciados em fixture limpa.');}
+ frame.src='/admin.html?qaScenarios=1';await pause(100);
+ for(let n=0;n<80&&(!frame.contentWindow.qaApi||frame.contentWindow.document===d);n++)await pause(50);
+ w=frame.contentWindow;d=w.document;api=w.qaApi;api.resetFixture(base);
  const scenario=async(name,fn)=>{try{await fn();scenarios.push({name,ok:true});}catch(e){scenarios.push({name,ok:false,error:e.message});}finally{w.qaFailSave=false;}};
  const check=(ok,msg)=>{if(!ok)throw Error(msg);};
  const click=async sel=>{const el=d.querySelector(sel);check(el,'Controle ausente: '+sel);el.click();await pause(20);};
@@ -84,5 +101,34 @@ document.querySelector('#run').onclick=async()=>{
  await scenario('Agenda: erro de gravação preserva formulário',async()=>{
   reset('agenda','');await pause(30);const n=api.state.agenda.length;await click('#addAgendaBtn');const form=d.querySelector('#agendaForm');fill(form,{title:'QA agenda falha'});w.qaFailSave=true;form.requestSubmit();check(api.state.agenda.length===n,'Compromisso fantasma');check(d.querySelector('#agendaForm')===form,'Perdeu formulário');
  });
- out.textContent='CONCLUÍDO\n'+JSON.stringify({screens,controls,disabled,actions,exports,formsOpened:forms.length,filesChecked:filesChecked.length,fileErrors,scenarios,unbound,noEffect,actionErrors,routeErrors},null,2);document.querySelector('#run').disabled=false;
+ const createCases=[
+  ['Produto','lojinha','produtos','#pNew','#prodForm',{name:'QA Produto',price:'12.50'},s=>s.products.find(x=>x.name==='QA Produto')],
+  ['Cupom','lojinha','cupons','#cpNew','#cpForm',{code:'QA2026'},s=>s.coupons.find(x=>x.code==='QA2026')],
+  ['Formulário','formularios','','#fNew','#fbForm',{title:'QA Formulário'},s=>s.forms.find(x=>x.title==='QA Formulário')],
+  ['Membro','membros','lista','#mAdd','#memForm',{name:'QA Membro',phone:'65900001112',email:'qa@example.test'},s=>s.members.find(x=>x.email==='qa@example.test')],
+  ['Plano','membros','planos','#plNew','#plf',{name:'QA Plano',price:'123.45'},s=>s.plans.find(x=>x.name==='QA Plano')],
+  ['Atleta','esportes','atletas','#athNew','#athForm',{name:'QA Atleta',email:'qa-ath@example.test'},s=>s.athletes.find(x=>x.name==='QA Atleta')],
+  ['Time','esportes','times','#btnNewTeam','#teamForm',{name:'QA Time'},s=>s.sports.find(x=>x.name==='QA Time')],
+  ['Conta','financeiro','contas','#accNew','#af',{name:'QA Conta',balance:'10.00'},s=>s.accounts.find(x=>x.name==='QA Conta')],
+  ['Link Pix','financeiro','receber','#finNewLink','#plForm',{title:'QA Cobrança',amount:'19.50'},s=>s.paymentLinks?.find(x=>x.title==='QA Cobrança')],
+  ['Patrimônio','institucional','patrimonio','#instNew','#instForm',{name:'QA Equipamento',code:'QA-123',qty:'2',value:'10'},s=>s.institution?.assets?.find(x=>x.code==='QA-123')],
+  ['Patrocinador','institucional','patrocinadores','#instNew','#instForm',{name:'QA Patrocinador'},s=>s.institution?.sponsors?.find(x=>x.name==='QA Patrocinador')],
+  ['Documento','institucional','documentos','#instNew','#instForm',{name:'QA Documento'},s=>s.institution?.documents?.find(x=>x.name==='QA Documento')],
+  ['Comunicado','institucional','comunicados','#instNew','#instForm',{name:'QA Comunicado',text:'Mensagem fictícia'},s=>s.institution?.notices?.find(x=>x.name==='QA Comunicado')],
+  ['Inscrição de viagem','viagens','inscricoes','#rgAdd','#mrForm',{name:'QA Viajante',cpf:'11122233344',email:'qa-trip@example.test'},s=>s.trips.flatMap(x=>x.registrations||[]).find(x=>x.name==='QA Viajante')],
+ ];
+ for(const [name,route,tab,button,formSel,fields,find] of createCases){
+  await scenario(name+': salvar de verdade',async()=>{reset(route,tab);await pause(10);await click(button);const form=d.querySelector(formSel);fill(form,fields);if(!form.checkValidity())throw Error('Campos inválidos: '+[...form.elements].filter(e=>!e.validity?.valid).map(e=>e.name).join(', '));form.requestSubmit();await pause(30);check(find(api.state),'Não criou o registro');check(find(saved()),'Registro não persistiu');});
+  await scenario(name+': rollback em falha de gravação',async()=>{reset(route,tab);await pause(10);await click(button);const form=d.querySelector(formSel);fill(form,fields);w.qaFailSave=true;form.requestSubmit();await pause(30);check(!find(api.state),'Registro fantasma na memória');check(!find(saved()),'Registro persistiu apesar da falha');check(d.querySelector(formSel)===form,'Formulário fechou sem gravar');});
+ }
+ await scenario('Cancelamento de evento com ingresso usado: bloqueado sem efeito parcial',async()=>{
+  reset('eventos','financeiro');await pause(10);const ev=api.state.events.find(e=>e.id===api.state.activeEventId)||api.state.events[0];const order=ev.orders.find(o=>o.status==='Aprovado');check(order?.tickets?.length,'Fixture sem ingresso ativo');order.tickets[0].checkedInAt=new Date().toISOString();api.persist();const old=JSON.stringify(ev);await click('#fnCancel');check(!d.querySelector('#dlgYes'),'Permitiu estorno geral indevido');check(JSON.stringify(ev)===old,'Evento alterado parcialmente');
+ });
+ await scenario('Evento novo: grava registro e navega',async()=>{
+  reset('eventos','lista');const n=api.state.events.length;await click('#evNew');check(api.state.events.length===n+1&&saved().events.length===n+1,'Não criou evento');
+ });
+ await scenario('Viagem nova: grava registro e navega',async()=>{
+  reset('viagens','lista');const n=api.state.trips.length;await click('#tpNew');check(api.state.trips.length===n+1&&saved().trips.length===n+1,'Não criou viagem');
+ });
+ const report={screens,controls,disabled,actions,exports,formsOpened:forms.length,filesChecked:filesChecked.length,fileErrors,scenarios,unbound,nested,nestedUnbound,nestedErrors,formsInventoried:formInventory.size,formInventory:[...formInventory],stateChanges,unpersisted,skipped,noEffect,actionErrors,routeErrors};report.width=frame.contentWindow.innerWidth;out.textContent='CONCLUÍDO\n'+JSON.stringify(report,null,2);await fetch('/qa-result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});document.querySelector('#run').disabled=false;
 };

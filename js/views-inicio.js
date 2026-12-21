@@ -1,3 +1,4 @@
+import {copyText} from './ui.js';
 import {commitLocal} from './local-commit.js';
 import {financeRoutine} from './views-financeiro.js';
 import {renderWorkOps} from './views-diretoria.js';
@@ -306,7 +307,7 @@ export function renderDashboard(ctx) {
             (state.dashboardTasks ||= {})[p.id] = next;
             (state.dashboardTaskLog ||= []).unshift({ ...next, id:p.id, at:new Date().toISOString(), by:state.user.name });
             state.dashboardTaskLog = state.dashboardTaskLog.slice(0,200);
-            persist(); closeModal(); toast('Acompanhamento salvo.'); ctx.rerender();
+            if(persist()===false)return; closeModal(); toast('Acompanhamento salvo.'); ctx.rerender();
           });
         });
       }));
@@ -321,12 +322,12 @@ export function renderDashboard(ctx) {
             const next={...goals};
             if(finance) next.sales=Math.max(0,Number(fd.get('sales'))||0);
             if(members) next.members=Math.max(0,Math.floor(Number(fd.get('members'))||0));
-            (state.dashboardGoals ||= {})[key]=next; persist(); closeModal(); toast('Metas salvas.'); ctx.rerender();
+            (state.dashboardGoals ||= {})[key]=next; if(persist()===false)return; closeModal(); toast('Metas salvas.'); ctx.rerender();
           });
         });
       });
       root.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => {
-        if (b.dataset.sc === 'copy') { const url = location.origin + '/'; navigator.clipboard?.writeText(url).catch(() => {}); toast('Link do site copiado: ' + url); return; }
+        if (b.dataset.sc === 'copy') { const url = location.origin + '/'; copyText(url,toast); return; }
         const [r, s] = b.dataset.sc.split('|'); go(r, s);
       }));
       root.querySelectorAll('[data-ag-open]').forEach(el => el.addEventListener('click', () => {
@@ -347,7 +348,7 @@ export function renderDashboard(ctx) {
           if (pollChoice !== 'branco' && !opt) { toast('Opção inválida.'); return; }
           if (opt) { opt.votes += 1; poll.votedOptionId = opt.id; } else { poll.blank = Number(poll.blank || 0) + 1; poll.votedOptionId = 'branco'; }
           (poll.log = poll.log || []).unshift({ at: new Date().toISOString(), by: state.user.name, option: opt ? opt.label : 'Branco' });
-          pollChoice = ''; persist();
+          pollChoice = ''; if(persist()===false)return;
           const w = root.querySelector('#urnaWrap'); w.innerHTML = '<div class="vote-done"><div class="vote-done-ico">✓</div><strong>Voto registrado!</strong></div>'; setTimeout(() => { urnaShowResult = true; redrawUrna(); urnaShowResult = false; }, 900);
           toast('Voto registrado!');
         });
@@ -373,21 +374,21 @@ export function renderDashboard(ctx) {
             const data = { question: String(fd.get('q')).trim(), audience: fd.get('aud'), endsAt: fd.get('ends') || '' };
             if (existing) { Object.assign(existing, data); existing.options = lines.map((l, i) => ({ id: existing.options[i]?.id || 'o-' + Date.now() + i, label: l, votes: existing.options[i]?.votes || 0 })); }
             else state.polls.unshift({ id: 'poll-' + Date.now(), ...data, createdAt: new Date().toISOString(), votedOptionId: null, blank: 0, closed: false, options: lines.map((l, i) => ({ id: 'o-' + i, label: l, votes: 0 })) });
-            pollChoice = ''; persist(); closeModal(); toast(existing ? 'Votação atualizada!' : 'Votação publicada!'); ctx.rerender();
+            pollChoice = ''; if(persist()===false)return; closeModal(); toast(existing ? 'Votação atualizada!' : 'Votação publicada!'); ctx.rerender();
           });
         });
       };
       bindUrna();
       root.querySelector('#btnNewPoll')?.addEventListener('click', () => { if (state.polls.some(pollOpen)) { toast('Já existe uma votação ativa. Encerre ela para criar outra: assim ninguém se perde entre duas urnas.'); return; } openPollForm(null); });
       root.querySelector('#btnEditPoll')?.addEventListener('click', () => poll && openPollForm(poll));
-      root.querySelector('#btnClosePoll')?.addEventListener('click', () => { poll.closed = true; poll.closedAt = new Date().toISOString(); persist(); toast('Votação encerrada. Resultado final na tela.'); ctx.rerender(); });
+      root.querySelector('#btnClosePoll')?.addEventListener('click', () => { poll.closed = true; poll.closedAt = new Date().toISOString(); if(persist()===false)return; toast('Votação encerrada. Resultado final na tela.'); ctx.rerender(); });
       root.querySelector('#btnDelPoll')?.addEventListener('click', () => {
-        openModal('Apagar votação', `<p>Apagar "<strong>${esc(poll.question)}</strong>" e os ${pollTotal(poll)} votos? Não dá para desfazer.</p><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger" id="okDelPoll">Apagar</button></div>`, (m) => m.querySelector('#okDelPoll').addEventListener('click', () => { state.polls = state.polls.filter(p => p.id !== poll.id); persist(); closeModal(); toast('Votação apagada.'); ctx.rerender(); }));
+        openModal('Apagar votação', `<p>Apagar "<strong>${esc(poll.question)}</strong>" e os ${pollTotal(poll)} votos? Não dá para desfazer.</p><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-danger" id="okDelPoll">Apagar</button></div>`, (m) => m.querySelector('#okDelPoll').addEventListener('click', () => { state.polls = state.polls.filter(p => p.id !== poll.id); if(persist()===false)return; closeModal(); toast('Votação apagada.'); ctx.rerender(); }));
       });
       root.querySelector('#btnPollHistory')?.addEventListener('click', () => {
         openModal('Histórico de votações', `<div class="stack-16">${state.polls.length ? state.polls.map(pl => { const tot = pollTotal(pl); const win = [...pl.options].sort((a, b) => b.votes - a.votes)[0]; return `<div class="card" style="background:var(--bg-elevated);padding:14px;"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"><div><strong>${esc(pl.question)}</strong><div class="text-dim" style="font-size:12px;">${tot} votos • ${pollOpen(pl) ? 'aberta' : 'encerrada'}${win && tot ? ` • ${pollOpen(pl) ? 'liderando' : 'venceu'}: <strong>${esc(win.label)}</strong>` : ''}</div></div><div style="display:flex;gap:6px;">${!pollOpen(pl) ? `<button class="btn btn-secondary btn-xs" data-reopen="${pl.id}">Reabrir</button>` : ''}<button class="btn btn-ghost btn-xs" data-csv="${pl.id}">CSV</button><button class="btn btn-danger btn-xs" data-del-hist-poll="${pl.id}">Apagar</button></div></div></div>`; }).join('') : '<p class="text-dim">Nenhuma votação.</p>'}</div><div class="modal-footer"><button class="btn btn-primary" data-close-modal>Fechar</button></div>`, (m) => {
-          m.querySelectorAll('[data-del-hist-poll]').forEach(b => b.addEventListener('click', () => { state.polls = state.polls.filter(x => x.id !== b.dataset.delHistPoll); persist(); closeModal(); toast('Votação apagada.'); ctx.rerender(); }));
-          m.querySelectorAll('[data-reopen]').forEach(b => b.addEventListener('click', () => { const pl = state.polls.find(x => x.id === b.dataset.reopen); pl.closed = false; pl.endsAt = ''; state.polls = [pl, ...state.polls.filter(x => x !== pl)]; persist(); closeModal(); ctx.rerender(); }));
+          m.querySelectorAll('[data-del-hist-poll]').forEach(b => b.addEventListener('click', () => { state.polls = state.polls.filter(x => x.id !== b.dataset.delHistPoll); if(persist()===false)return; closeModal(); toast('Votação apagada.'); ctx.rerender(); }));
+          m.querySelectorAll('[data-reopen]').forEach(b => b.addEventListener('click', () => { const pl = state.polls.find(x => x.id === b.dataset.reopen); pl.closed = false; pl.endsAt = ''; state.polls = [pl, ...state.polls.filter(x => x !== pl)]; if(persist()===false)return; closeModal(); ctx.rerender(); }));
           m.querySelectorAll('[data-csv]').forEach(b => b.addEventListener('click', () => { const pl = state.polls.find(x => x.id === b.dataset.csv); const rows = [['Número', 'Opção', 'Votos'], ...pl.options.map((o, i) => [i + 1, o.label, o.votes]), ['', 'Branco', pl.blank || 0]]; downloadText(`votacao-${pl.id}.csv`, rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv;charset=utf-8'); }));
         });
       });

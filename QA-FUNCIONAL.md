@@ -36,3 +36,26 @@ Cada ação precisa de evidência de: abertura, validação, cancelamento, salva
 - Cinco fluxos completos aprovados: lançamento/cancelamento/validação/persistência; falha de armazenamento e reversão do saldo; transferência válida e inválida; recorrência da agenda; falha de gravação da agenda. Mais 43 testes integrados, suíte de gestão e build de 66 arquivos passaram.
 - Corrigido falso sucesso quando a gravação falha em lançamento, edição, exclusão, classificação em lote, transferência, importação de extrato, criação/edição/exclusão de link Pix, recusa de comprovante, revisão e resolução de conciliação e compromissos repetidos ou avulsos. O formulário de edição permanece aberto em caso de falha.
 - Limitações: varredura de um representante por assinatura de botão, não cada combinação de permissões, registro, filtros, modal interno ou dispositivo. Ações sem alteração visível incluem filtros já ativos, buscas vazias, controles do carrinho vazio e clipboard assíncrono. Ainda pendem ensaios de submissão dos demais formulários, ações aninhadas, área pública, integrações e verificação cruzada desktop/mobile. Nenhuma funcionalidade nova deve entrar antes da aprovação dos fluxos existentes.
+
+## Segunda rodada de 20/12/2026 — controles, persistência e site público
+Foram corrigidos 17 módulos: salvamento global com restauração do último estado confirmado quando o armazenamento falha; interrupção das ações que antes continuavam exibindo sucesso; estorno de evento atômico (não cancela parcialmente pedidos com ingresso utilizado); validação de cupom e plano; cópia de links sem confirmação falsa; tratamento de envio de comprovante com cache local indisponível.
+
+| Evidência | PC (1366 px) | Celular (390 px) |
+|---|---:|---:|
+| Telas administrativas | 97 | 97 |
+| Controles de botão visíveis | 2.237 | 2.038 |
+| Ações principais clicadas | 1.942 | 1.743 |
+| Ações aninhadas acionadas | 511 | 511 |
+| Formulários distintos inventariados | 141 | 141 |
+| Cenários completos aprovados | 36/36 | 36/36 |
+| Arquivos verificados estruturalmente | 51/51 | 51/51 |
+| Telas públicas | 8 | 8 |
+| Botões públicos acionados | 288 | 280 |
+| Ações internas públicas | 229 | 245 |
+| Cenários públicos aprovados | 3/3 | 3/3 |
+
+Nenhuma exceção de rota, ação, controle sem vínculo ou arquivo inválido foi detectada nessas execuções administrativas; nenhum erro capturado na varredura pública. Testes completos incluem gravação e rollback de cadastros, financeiro, evento, viagem, agenda e checkout simulado. Ações sem efeito visível ainda foram registradas (188 PC / 150 mobile), incluindo filtros já selecionados e decrementos de carrinho vazio. As 55 alterações de estado sem gravação incluem principalmente navegação e normalização de telas. Esses indicadores não equivalem a uma prova de aprovação funcional individual de todos os controles.
+
+Reprodução: `node qa-local.cjs`, abrir `http://127.0.0.1:8766/qa.html` e `http://127.0.0.1:8766/qa-public.html`, escolher cada largura e executar sequencialmente. Os JSON de resultados são locais e não entram no deploy. A fixture bloqueia rede externa, usa Supabase simulado, não grava dados em produção e não faz pagamentos.
+
+**Ainda não é certificação de 100%:** nem todos os 141 formulários tiveram todas as combinações de submissão verificadas; ações dependentes de terceiros, arquivos variados, diferentes perfis, navegadores, conta/logout e integrações reais precisam de testes específicos. Arquivos PDF/CSV foram validados estruturalmente, não conferidos linha a linha com todos os filtros possíveis.
