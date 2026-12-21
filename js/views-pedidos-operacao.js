@@ -7,7 +7,8 @@ let query='',filter='Todos',productionQuery='',productionFilter='Em aberto';
 export function focusPickup(code){query=String(code);filter='Todos';}
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 export function matchesOrder(o,q){
- q=norm(q).replace(/^metralha-retirada:/,'').replace(/^#/,'');
+ q=norm(q);
+ if(q.startsWith('metralha-retirada:')||q.startsWith('#')){const code=q.replace(/^metralha-retirada:/,'').replace(/^#/,'').trim();return !!code&&norm(o.code)===code;}
  return !q||norm([o.code,o.buyer,o.customer,o.whatsapp,o.phone,o.items,...(o.lineItems||[]).map(li=>li.name)].join(' ')).includes(q)||
  (/^\d{4,}$/.test(q)&&String(o.whatsapp||o.phone||'').replace(/\D/g,'').includes(q));
 }
@@ -49,7 +50,7 @@ export function renderPickup(ctx){
  bind(root){
  root.querySelector('#pkSearch').onsubmit=e=>{e.preventDefault();query=root.querySelector('#pkQ').value;filter='Todos';const hit=all.filter(o=>matchesOrder(o,query));if(hit.length===1)openPick=hit[0].id;rerender();};
  root.querySelector('#pkClear')?.addEventListener('click',()=>{query='';filter='Todos';rerender();});
- root.querySelector('#pkReadQr').onclick=()=>openQrReader(ctx,code=>{query=String(code||'').trim();filter='Todos';const hit=all.filter(o=>matchesOrder(o,query));if(hit.length===1)openPick=hit[0].id;else if(!hit.length)toast('Nenhum pedido aprovado com esse código.');rerender();});
+ root.querySelector('#pkReadQr').onclick=()=>openQrReader(ctx,code=>{const raw=String(code||'').trim();if(!raw){toast('Informe um código de retirada.');return;}query=/^metralha-retirada:/i.test(raw)?raw:'METRALHA-RETIRADA:'+raw.replace(/^#/,'');filter='Todos';const hit=all.filter(o=>matchesOrder(o,query));if(hit.length===1)openPick=hit[0].id;else if(!hit.length)toast('Nenhum pedido aprovado com esse código.');rerender();});
  root.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;rerender();});
  root.querySelectorAll('[data-pick-open]').forEach(b=>b.onclick=()=>{openPick=openPick===b.dataset.pickOpen?'':b.dataset.pickOpen;rerender();});
  root.querySelectorAll('[data-pick-card]').forEach(card=>{const o=all.find(o=>o.id===card.dataset.pickCard);card.querySelector('[data-qr]').onclick=()=>{
