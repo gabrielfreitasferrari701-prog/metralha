@@ -75,6 +75,21 @@ try{
   const done=pdv.resolvePdvCharge(next,charge.id,'Aprovado');assert.equal(done.sale.received,95);assert.equal(done.next.accounts[0].balance,195);assert.equal(pdv.shiftSummary(done.next,'QA').card,100);
   const parcel=pdv.createPdvCharge(s,{...draft,pay:'Pix parcelado',rate:0,instN:2});assert.equal(parcel.charge.amount,50);const paid=pdv.resolvePdvCharge(parcel.next,parcel.charge.id,'Aprovado');assert.equal(paid.sale.received,50);assert.equal(paid.next.orders[0].installments.length,2);
  });
+ test('PDV Metralha: valor avulso, conta fixada, cobrador, vendedor, pagador, tentativa e conciliação exata',()=>{
+  const s=state();s.accounts.push({id:'met',name:'Conta da Atlética Metralha',balance:1000,active:true});s.storeConfig.receivingAccountId='met';
+  s.members=[{id:'c',name:'Cobrador QA',role:'Tesouraria'},{id:'v',name:'Vendedor QA',role:'Eventos'},{id:'f',name:'Conferente QA',role:'Tesouraria'}];s.pdvOperatorId='c';
+  const draft={items:[],extra:12.34,customDesc:'Contribuição de teste',expectedTotal:12.34,pay:'Pix',buyer:'Comprador QA',seller:{id:'v',name:'Vendedor QA'}};
+  const a=pdv.createPdvCharge(s,draft),b=pdv.createPdvCharge(a.next,draft);assert.equal(a.charge.operator,'Cobrador QA');assert.equal(a.charge.sellerName,'Vendedor QA');assert.equal(a.charge.accountId,'met');assert.equal(b.next.accounts[2].balance,1000);
+  let next=b.next;next.pdvOperatorId='f';next.storeConfig.receivingAccountId='acc-1';
+  const processing=pdv.resolvePdvCharge(next,a.charge.id,'Processando');assert.equal(processing.next.transactions.length,0);
+  const analysis=pdv.resolvePdvCharge(processing.next,a.charge.id,'Em análise');assert.equal(analysis.next.accounts[2].balance,1000);
+  const paid=pdv.resolvePdvCharge(JSON.parse(JSON.stringify(analysis.next)),a.charge.id,'Aprovado',Date.now(),{payer:'Pagador terceiro'});assert.equal(paid.charge.payerName,'Pagador terceiro');assert.equal(paid.charge.confirmedBy,'Conferente QA');assert.equal(paid.sale.operator,'Cobrador QA');assert.equal(paid.next.accounts[2].balance,1012.34);assert.equal(paid.next.accounts[0].balance,100);
+  const refused=pdv.resolvePdvCharge(paid.next,b.charge.id,'Recusado'),retry=pdv.retryPdvCharge(refused.next,b.charge.id);assert.equal(retry.charge.attempt,2);assert.notEqual(retry.charge.code,b.charge.code);assert.equal(retry.charge.requestId,b.charge.id);assert.throws(()=>pdv.retryPdvCharge(retry.next,b.charge.id));assert.throws(()=>pdv.resolvePdvCharge(retry.next,b.charge.id,'Aprovado'));
+  const paid2=pdv.resolvePdvCharge(retry.next,retry.charge.id,'Aprovado');assert.equal(paid2.next.accounts[2].balance,1024.68);assert.equal(paid2.next.transactions.length,2);assert.notEqual(paid.charge.paymentReference,paid2.charge.paymentReference);
+  const meta={reference:paid.charge.paymentReference,amount:12.34,accountId:'met'};
+  for(const wrong of [{reference:paid2.charge.paymentReference},{amount:12.33},{accountId:'acc-1'}])assert.throws(()=>pdv.reconcilePdvCharge(paid2.next,a.charge.id,{...meta,...wrong}));
+  const matched=pdv.reconcilePdvCharge(paid2.next,a.charge.id,meta);assert.equal(matched.charge.reconciledBy,'Conferente QA');assert.equal(matched.next.accounts[2].balance,1024.68);assert.equal(matched.next.transactions.length,2);assert.throws(()=>pdv.reconcilePdvCharge(matched.next,a.charge.id,meta));assert.throws(()=>pdv.retryPdvCharge(matched.next,b.charge.id));
+ });
  test('Viagens: vagas, CPF duplicado, fila, parcelas, assentos, documentos e comissão',()=>{
   const t={id:'t',kind:'Intermed',packages:[{id:'p',price:100,capacity:2,includesBus:true}],registrations:[],requiredDocs:[{id:'d',required:true}],buses:[{id:'b',seats:2}],addons:[]};
   const reg=cpf=>trips.buildRegistration(t,{name:'QA',cpf,packageId:'p'});const a=reg('11111111111');t.registrations.push(a);assert.throws(()=>reg('11111111111'));const b=reg('22222222222');t.registrations.push(b);const w=reg('33333333333');t.registrations.push(w);assert.equal(w.status,'Lista de espera');assert.throws(()=>trips.addPayment(w,{amount:20}));assert.throws(()=>trips.addPayment(a,{amount:101}));trips.addPayment(a,{amount:30});trips.addPayment(a,{amount:70});assert.equal(a.status,'Confirmada');
