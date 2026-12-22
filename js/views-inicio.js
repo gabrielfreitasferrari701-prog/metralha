@@ -6,7 +6,7 @@ import {renderWorkOps} from './views-diretoria.js';
    Início: cabeçalho, indicadores, pendências e próximos 14 dias, votação e lojinha.
    Agenda: navegação real por mês, visão mês/semana/lista, filtros por categoria, eventos e viagens juntos,
    treinos opcionais, detalhes do dia e exportação .ics para Google Agenda / iPhone. */
-import { fmtBRL, totalBalance, esc } from './store.js';
+import { fmtBRL, totalBalance, esc, siteUrl } from './store.js';
 import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, parseDate, todayIso, downloadText, sum } from './ui.js';
 import { eventStatus, eventDateLabel, orderFinance } from './events-core.js';
 import { tripStatus, tripDateLabel, docStatus } from './trips-core.js';
@@ -243,7 +243,7 @@ export function renderDashboard(ctx) {
       root.querySelector('[data-go-next]')?.addEventListener('click', () => go(...nextThing.go));
       root.querySelectorAll('[data-pend]').forEach(b => b.addEventListener('click', () => go(...pend[+b.dataset.pend].go)));
       root.querySelector('#dashShowAll')?.addEventListener('click', () => { dashShowAll = !dashShowAll; ctx.rerender(); document.getElementById('dashShowAll')?.focus({ preventScroll: true }); });
-      root.querySelector('#dashCopyStore')?.addEventListener('click', () => copyText(location.origin + '/?aba=loja', toast));
+      root.querySelector('#dashCopyStore')?.addEventListener('click', () => copyText(siteUrl() + '/?aba=loja', toast));
       root.querySelectorAll('[data-ag-open]').forEach(el => el.addEventListener('click', () => {
         const [src, ref] = el.dataset.agOpen.split('|');
         if (src === 'event') go('eventos', 'geral', { activeEventId: ref });

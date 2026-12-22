@@ -10,7 +10,7 @@ import {postTx} from './members-core.js';
 import {renderEstoque} from './views-estoque.js';
 /* Lojinha: produtos (até 6 fotos, desconto de sócio, estoque por opção, promoção agendada, kits, ordem), pedidos com painel,
    retirada parcial ou por terceiro, PDV, cupons, formulários (construtor), prévia da página e configurações. */
-import { fmtBRL, esc, renderQrSvg } from './store.js';
+import { fmtBRL, esc, renderQrSvg, siteUrl } from './store.js';
 import { uid, todayIso, fmtDate, kpi, badge, statusBadge, toggleRow, emptyState, filterChips, waLink, downloadCsvRows, downloadText, printDocument, pct, compressImage, readFileAsDataUrl, confirmDialog, openDrawer, closeDrawer, discountInput, bindSegs, readDiscount, discountLabel, imageGrid, bindImageGrid, bindDragSort, copyText, toInputDateTime, sum, money, openProofModal } from './ui.js';
 import { orderStage, orderBalance, orderLog, pickedQty, readyQty, isMadeToOrder, priceInfo, promoActive, optionList, stockOf, totalStock, buildShopOrder, commitShopOrder, pickupStatus, stockRows, stockMin, lowStock, unitCost, hasVariantStock, stockLog, reservedQty, pendingDemand, isCommitted, changeStock, FIELD_TYPES, hasOptions, formFieldsHtml, readFormAnswers, formOpen, bindFormLogic, realResponses } from './shop-core.js';
 import { proofBoxHtml, bindProof, installmentsHtml, bindInstallments, paidSoFar, recordSalePayment } from './sales-extras.js';
@@ -208,7 +208,7 @@ export function openProductModal(ctx, p, isKit) {
   };
   const bindAll = (m) => {
     m.querySelector('#prodForm [data-close-modal]')?.addEventListener('click', closeModal);
-    m.querySelector('#prodLink')?.addEventListener('click', () => copyText(`${location.origin}/?produto=${p.id}`, toast));
+    m.querySelector('#prodLink')?.addEventListener('click', () => copyText(`${siteUrl()}/?produto=${p.id}`, toast));
     m.querySelector('#prodDup')?.addEventListener('click', () => { const c = JSON.parse(JSON.stringify(p)); c.id = uid('p'); c.name += ' (cópia)'; c.published = false; c.featured = false; c.sold = 0; c.sku='';if(c.variants)c.variants.forEach(v=>{v.qty=0;v.sku='';});c.stockByOption=Object.fromEntries(optionList(c).map(o=>[o,0]));c.stock=0;c.sortOrder = -1; state.products.unshift(c); if(persist()===false){state.products.shift();return;} closeModal(); toast('Produto duplicado como oculto.'); rerender(); });
     bindSegs(m);
     bindImageGrid(m, d.images, () => draw(m), 6, toast);
@@ -384,7 +384,7 @@ function viewForms(ctx) {
     bind(root) {
       root.querySelector('#fNew').addEventListener('click', () => openFormBuilder(ctx, null));
       root.querySelectorAll('[data-f-edit]').forEach(b => b.addEventListener('click', () => openFormBuilder(ctx, state.forms.find(f => f.id === b.dataset.fEdit))));
-      root.querySelectorAll('[data-f-link]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?form=${b.dataset.fLink}`, toast)));
+      root.querySelectorAll('[data-f-link]').forEach(b => b.addEventListener('click', () => copyText(`${siteUrl()}/?form=${b.dataset.fLink}`, toast)));
       root.querySelectorAll('[data-f-dup]').forEach(b => b.addEventListener('click', () => { const s = state.forms.find(f => f.id === b.dataset.fDup); const c = JSON.parse(JSON.stringify(s)); c.id = uid('frm'); delete c.slug; c.title += ' (cópia)'; c.responses = []; c.responsesCount = 0; c.active = false; state.forms.unshift(c); if(persist()===false)return; rerender(); }));
       root.querySelectorAll('[data-f-del]').forEach(b => b.addEventListener('click', () => { const f = state.forms.find(x => x.id === b.dataset.fDel); confirmDialog(openModal, closeModal, 'Apagar formulário', `Apagar "${f.title}" e ${(f.responses || []).length} respostas?`, () => { state.forms = state.forms.filter(x => x !== f); if(persist()===false)return; rerender(); }, 'Apagar'); }));
       root.querySelectorAll('[data-f-test]').forEach(b => b.addEventListener('click', () => { const f = state.forms.find(x => x.id === b.dataset.fTest); openModal(esc(f.title), `<form id="ft"><p class="text-muted" style="font-size:13px;margin-bottom:12px;">${esc(f.description)}</p>${formFieldsHtml(f, 'input')}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Enviar teste</button></div></form>`, (m) => {const form=m.querySelector('#ft');bindFormLogic(f,form);form.addEventListener('submit', async (e) => { e.preventDefault();const button=form.querySelector('.btn-primary');button.disabled=true;let answers;try{answers=await readFormAnswers(f,e.target,compressImage);}catch(err){button.disabled=false;return toast(err.message,'error');} f.responses.unshift({ id: uid('r'), date: new Date().toLocaleString('pt-BR').slice(0, 17), answers, test: true }); f.responsesCount = realResponses(f).length; if(persist()===false)return; closeModal(); toast('Resposta de teste registrada.'); rerender(); });}, true); }));
@@ -449,7 +449,7 @@ function viewPage(ctx) {
   const { state, persist, toast, rerender } = ctx;
   const sc = state.storeConfig;
   const pubList = shopOrder(state).filter(p => p.published);
-  const storeUrl = location.origin + '/?aba=loja';
+  const storeUrl = siteUrl() + '/?aba=loja';
   const sw = ['#C01A1A', '#1F125A', '#9e1b24', '#1e3a8a', '#0f766e', '#7c3aed', '#ea580c'];
   const prev = (c) => `<div class="store-prev"><div class="store-prev-banner" style="background:${c.bannerImg ? `url('${esc(c.bannerImg)}') center/cover` : `linear-gradient(135deg,#1F125A,${c.primaryColor})`};"><div class="store-prev-crest">${c.logoImg ? `<img src="${esc(c.logoImg)}"/>` : '🦁'}</div></div><div style="padding:12px 14px;"><strong style="font-size:16px;">Atlética Metralha</strong><div style="font-size:12px;color:${c.primaryColor};font-weight:700;">${esc(c.slogan || '')}</div><p style="font-size:12px;opacity:.75;margin-top:4px;">${esc(c.tagline || '')}</p><div class="store-prev-grid">${state.products.filter(p => p.published).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).slice(0, 4).map(p => { const pi = priceInfo(p); return `<div><div class="sp-img" style="${p.images?.[0] ? `background-image:url('${esc(p.images[0])}')` : ''}"></div><div style="font-size:11px;font-weight:600;">${esc(p.name)}</div><div style="font-size:11px;font-weight:800;color:${c.primaryColor};">${pi.struck ? `<s style="opacity:.6;font-weight:400;">${fmtBRL(pi.base)}</s> ` : ''}${fmtBRL(pi.final)}</div></div>`; }).join('')}</div><div class="store-prev-btn" style="background:${c.primaryColor};">Ver produtos</div></div></div>`;
   return {
@@ -473,7 +473,7 @@ function viewPage(ctx) {
       root.querySelector('#pgBannerDel')?.addEventListener('click', () => { d.bannerImg = '';root.querySelector('#pgBanner').value=''; upd(); });
       root.querySelector('#pgLogoDel')?.addEventListener('click', () => { d.logoImg = '';root.querySelector('#pgLogo').value=''; upd(); });
       f.addEventListener('submit', (e) => { e.preventDefault(); upd(); Object.assign(sc, { primaryColor: d.primaryColor, slogan: d.slogan, tagline: d.tagline, bannerImg: d.bannerImg, logoImg: d.logoImg }); if(persist()===false)return; toast('Visual da loja salvo!'); rerender(); });
-      root.querySelector('#lkCopyBio')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.origin + '/?aba=links'); ctx.toast('Link da bio copiado: ' + location.host + '/?aba=links'); } catch { ctx.toast(location.origin + '/?aba=links'); } });
+      root.querySelector('#lkCopyBio')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(siteUrl() + '/?aba=links'); ctx.toast('Link da bio copiado: ' + siteUrl().replace(/^https?:\/\//,'') + '/?aba=links'); } catch { ctx.toast(siteUrl() + '/?aba=links'); } });
       root.querySelector('#pgCopyLink').addEventListener('click', () => copyText(storeUrl, toast));
       const saveOrder = (ids) => { const before = state.products.map(p => [p, p.sortOrder, p.featured]); applyOrder(state, ids); if (persist() === false) { before.forEach(([p, so, f]) => { p.sortOrder = so; p.featured = f; }); return; } toast('Ordem da vitrine salva.'); rerender(); };
       bindDragSort(root.querySelector('#pgOrder'),saveOrder);root.querySelectorAll('[data-pg-move]').forEach(b=>b.onclick=()=>{const [i,d]=b.dataset.pgMove.split('|').map(Number),ids=pubList.map(p=>p.id),j=i+d;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];saveOrder(ids);});
@@ -498,7 +498,7 @@ function viewConfig(ctx) {
       <div class="form-group"><label class="form-label">CNPJ</label><input class="input" name="cnpj" value="${esc(sc.cnpj || '')}"/></div>
       <div class="form-group"><label class="form-label">E-mail</label><input class="input" type="email" name="sellerEmail" value="${esc(sc.sellerEmail || '')}"/></div>
       <div class="form-group"><label class="form-label">WhatsApp de atendimento</label><input class="input" name="sellerPhone" value="${esc(sc.sellerPhone || '')}"/></div></section>
-    <section class="card shop-cfg"><div class="card-title">Link público</div><div class="form-group"><label class="form-label">Endereço da loja</label><input class="input" name="slug" value="${esc(sc.slug)}"/><p class="form-help">${esc(location.origin)}/?aba=loja</p></div></section>
+    <section class="card shop-cfg"><div class="card-title">Link público</div><div class="form-group"><label class="form-label">Endereço da loja</label><input class="input" name="slug" value="${esc(sc.slug)}"/><p class="form-help">${esc(siteUrl())}/?aba=loja</p></div></section>
     <section class="card shop-cfg"><div class="card-title">Retirada</div><div class="form-group"><label class="form-label">Instruções de retirada</label><textarea class="textarea" name="pickupInstructions" rows="3">${esc(sc.pickupInstructions || '')}</textarea><p class="form-help">Aparecem no checkout e no comprovante.</p></div></section>
     <section class="card shop-cfg"><div class="card-title">Pagamento</div>
       <div class="form-group"><label class="form-label">Conta que recebe as vendas</label><select class="select" name="receivingAccountId">${state.accounts.map(a => `<option value="${a.id}" ${a.id === sc.receivingAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>

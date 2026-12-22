@@ -1,5 +1,5 @@
 import {renderMemberOps} from './views-operacao.js';
-import { fmtBRL, esc, renderQrSvg } from './store.js';
+import { fmtBRL, esc, renderQrSvg, siteUrl } from './store.js';
 import { uid, todayIso, fmtDate, badge, statusBadge, kpi, filterChips, emptyState, avatar, waLink, openDrawer, closeDrawer, confirmDialog, compressImage, downloadCsvRows, printDocument, copyText, bindDragSort, toggle, onlyDigits } from './ui.js';
 import { memberStatus, memberRoles, isBoard, activateMembership, membershipPlanIssue, logMember, planEndDate, planLabel, planPrice, isExemptPlan, MEMBER_KINDS, KIND_MONTHS, membershipKind, perksList, MODULES, BASE_ROLES, newCardCode, findMemberByCard, postTx, currentMember, addMonths, daysBetween } from './members-core.js';
 
@@ -87,7 +87,7 @@ function viewList(ctx) {
       });
       root.querySelector('#mRemind')?.addEventListener('click', () => {
         const targets = state.members.filter(m => (memberStatus(m) === 'Vencido' || (memberStatus(m) === 'Ativo' && m.validUntil && daysBetween(today, m.validUntil) <= 30)) && m.phone);
-        ctx.openModal('Lembrar renovação', `<p class="text-muted" style="margin-bottom:12px;">Clique em cada nome para abrir o WhatsApp com a mensagem pronta. O envio é feito por você.</p><div class="stack-16" style="gap:8px;">${targets.map(m => `<a class="product-item" style="justify-content:space-between;text-decoration:none;" target="_blank" rel="noopener" href="${waLink(m.phone, `Oi, ${m.name.split(' ')[0]}! Sua associação Metralha ${memberStatus(m) === 'Vencido' ? 'venceu' : 'vence'} em ${fmtDate(m.validUntil)}. Renove pelo site: ${location.origin}/?aba=associado 🦁`)}"><span><strong>${esc(m.name)}</strong> <span class="text-dim">${esc(m.phone)}</span></span>${statusBadge(memberStatus(m))}</a>`).join('') || '<p class="text-dim">Ninguém com WhatsApp cadastrado.</p>'}</div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Fechar</button></div>`);
+        ctx.openModal('Lembrar renovação', `<p class="text-muted" style="margin-bottom:12px;">Clique em cada nome para abrir o WhatsApp com a mensagem pronta. O envio é feito por você.</p><div class="stack-16" style="gap:8px;">${targets.map(m => `<a class="product-item" style="justify-content:space-between;text-decoration:none;" target="_blank" rel="noopener" href="${waLink(m.phone, `Oi, ${m.name.split(' ')[0]}! Sua associação Metralha ${memberStatus(m) === 'Vencido' ? 'venceu' : 'vence'} em ${fmtDate(m.validUntil)}. Renove pelo site: ${siteUrl()}/?aba=associado 🦁`)}"><span><strong>${esc(m.name)}</strong> <span class="text-dim">${esc(m.phone)}</span></span>${statusBadge(memberStatus(m))}</a>`).join('') || '<p class="text-dim">Ninguém com WhatsApp cadastrado.</p>'}</div><div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Fechar</button></div>`);
       });
     }
   };
@@ -184,7 +184,7 @@ export function openMemberDrawer(ctx, id) {
   }, 480);
 }
 
-export const validationUrl = (code) => `${location.origin}/?validar=${encodeURIComponent(code)}`;
+export const validationUrl = (code) => `${siteUrl()}/?validar=${encodeURIComponent(code)}`;
 export function cardHtml(state, m, print = false) {
   const s = memberStatus(m);
   return `<div style="max-width:360px;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#7a0d16,#c41624);color:#fff;padding:18px;font-family:Inter,Arial,sans-serif;${print ? '' : 'box-shadow:0 10px 30px rgba(0,0,0,.35);'}">
@@ -254,7 +254,7 @@ function viewPlans(ctx) {
       bindDragSort(root.querySelector('#plList'), (ids) => { ids.forEach((id, i) => { const p = state.plans.find(x => x.id === id); if (p) p.sortOrder = i; }); state.plans.sort((a, b) => a.sortOrder - b.sortOrder); if(persist()===false)return; toast('Ordem salva.'); });
       root.querySelector('#plNew')?.addEventListener('click', () => planForm(ctx, null));
       root.querySelectorAll('[data-pledit]').forEach(b => b.addEventListener('click', () => planForm(ctx, state.plans.find(x => x.id === b.dataset.pledit))));
-      root.querySelectorAll('[data-plcopy]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?aba=associado&plano=${b.dataset.plcopy}`, toast)));
+      root.querySelectorAll('[data-plcopy]').forEach(b => b.addEventListener('click', () => copyText(`${siteUrl()}/?aba=associado&plano=${b.dataset.plcopy}`, toast)));
       root.querySelectorAll('[data-pldup]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldup); const c = JSON.parse(JSON.stringify(p)); c.id = uid('pl'); c.name += ' (cópia)'; c.showOnStore = false; c.published = false; c.sortOrder = state.plans.length; state.plans.push(c); if(persist()===false)return; toast('Plano duplicado (escondido do site).'); rerender(); }));
       root.querySelectorAll('[data-plpub]').forEach(c => c.addEventListener('change', () => { const p = state.plans.find(x => x.id === c.dataset.plpub); p.showOnStore = c.checked; p.published = c.checked; if(persist()===false)return; toast(c.checked ? 'Plano visível no site.' : 'Plano escondido do site.'); }));
       root.querySelectorAll('[data-pldel]').forEach(b => b.addEventListener('click', () => { const p = state.plans.find(x => x.id === b.dataset.pldel); if (cnt(p)) { toast('Há sócios ativos neste plano. Desative-o em vez de apagar.'); return; } confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar plano', `Apagar o plano ${p.name}?`, () => { state.plans = state.plans.filter(x => x.id !== p.id); if(persist()===false)return; rerender(); }, 'Apagar'); }));
@@ -310,7 +310,7 @@ function viewPartners(ctx) {
       bindDragSort(root.querySelector('#parList'), (ids) => { state.partners.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); if(persist()===false)return; toast('Ordem salva.'); });
       root.querySelector('#parNew')?.addEventListener('click', () => partnerForm(ctx, null));
       root.querySelectorAll('[data-paredit]').forEach(b => b.addEventListener('click', () => partnerForm(ctx, state.partners.find(x => x.id === b.dataset.paredit))));
-      root.querySelectorAll('[data-parlink]').forEach(b => b.addEventListener('click', () => copyText(`${location.origin}/?validar=&parceiro=${b.dataset.parlink}`, toast)));
+      root.querySelectorAll('[data-parlink]').forEach(b => b.addEventListener('click', () => copyText(`${siteUrl()}/?validar=&parceiro=${b.dataset.parlink}`, toast)));
       root.querySelectorAll('[data-parpub]').forEach(c => c.addEventListener('change', () => { const p = state.partners.find(x => x.id === c.dataset.parpub); p.showOnStore = c.checked; if(persist()===false)return; toast('Atualizado.'); }));
       root.querySelectorAll('[data-pardel]').forEach(b => b.addEventListener('click', () => confirmDialog(ctx.openModal, ctx.closeModal, 'Apagar parceiro', 'Apagar este parceiro?', () => { state.partners = state.partners.filter(x => x.id !== b.dataset.pardel); if(persist()===false)return; rerender(); }, 'Apagar')));
     }

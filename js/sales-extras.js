@@ -2,7 +2,7 @@ import { uploadProofFile } from './supabase.js';
 import {openReceiptReview} from './receipt-review.js';
 /* Venda presencial, externa, motor Pix EMV BRCode oficial do Banco Central, links de cobrança e controle bancário de parcelas.
    Usado pelo PDV, Venda externa, Pedidos, Gestão Financeira e página pública (?parcela= / ?pagar=). */
-import { esc, fmtBRL, renderQrSvg } from './store.js';
+import { esc, fmtBRL, renderQrSvg, siteUrl } from './store.js';
 import { waLink, printDocument, compressImage, readFileAsDataUrl, copyText, fmtDate, todayIso, badge, openProofModal } from './ui.js';
 import { eventDateLabel, ticketUrl, ticketState, orderFinance, commitOrder } from './events-core.js';
 import { addMonths, postTx, round2 } from './members-core.js';
@@ -128,8 +128,8 @@ export function makePlan(total, n, entryProof = '', firstPaid = true) {
   return out;
 }
 export const paidSoFar = (o) => (o.installments?.length ? round2(o.installments.filter(i => i.status === 'Pago').reduce((s, i) => s + Number(i.amount || 0), 0)) : (o.status === 'Aprovado' ? Number(o.total || 0) : 0));
-export const installmentLink = (ev, o, n) => `${location.origin}/?parcela=${encodeURIComponent(ev.id)}.${encodeURIComponent(o.id)}.${n}`;
-export const paymentLinkUrl = (code) => `${location.origin}/?pagar=${encodeURIComponent(code)}`;
+export const installmentLink = (ev, o, n) => `${siteUrl()}/?parcela=${encodeURIComponent(ev.id)}.${encodeURIComponent(o.id)}.${n}`;
+export const paymentLinkUrl = (code) => `${siteUrl()}/?pagar=${encodeURIComponent(code)}`;
 
 /* ---------- Livro-Razão Bancário Único (credita conta E grava transação real no Extrato sem duplicar) ---------- */
 export function recordSalePayment(state, { pay = 'Pix', amount = 0, desc = 'Recebimento de venda', category = 'Eventos', origin = '', proof = '', date = todayIso(), notes = '', accountId = '' } = {}) {

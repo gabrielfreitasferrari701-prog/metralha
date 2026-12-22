@@ -539,6 +539,8 @@ export function resetState() {
   readFailed = false;
   return initial;
 }
+/* Endereço da loja. No endereço da diretoria a raiz "/" volta para o painel, por isso os links públicos usam este. */
+export const siteUrl = () => typeof location !== 'undefined' && /^(localhost|127\.|\[::1\])/.test(location.hostname) ? location.origin : 'https://metralha.vercel.app';
 export function fmtBRL(val) { return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
 export function totalBalance(state) { return state.accounts.filter(a => a.active).reduce((s, a) => s + Number(a.balance || 0), 0); }
 export function esc(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }

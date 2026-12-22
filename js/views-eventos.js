@@ -9,7 +9,7 @@ import {duplicateEvent,validateEventReservation,doorEligibility,doorHistory,tran
 /* Eventos: tipos de ingresso com lotes em ordem e virada automática, combos, pedidos com comprovante e titulares,
    portaria por ingresso, PDV em 3 passos, promoters, financeiro do evento e configurações com prévia. */
 import { visibleEvents, eventScope } from './members-core.js';
-import { fmtBRL, esc, renderQrSvg } from './store.js';
+import { fmtBRL, esc, renderQrSvg, siteUrl } from './store.js';
 import { uid, todayIso, fmtDate, kpi, badge, statusBadge, toggleRow, emptyState, filterChips, waLink, downloadCsvRows, printDocument, pct, compressImage, readFileAsDataUrl, confirmDialog, openDrawer, closeDrawer, discountInput, bindSegs, readDiscount, discountLabel, applyDiscount, barChart, hbars, donutChart, copyText, toInputDateTime, parseDate, bindDragSort, sum, money, photoManagerHtml, bindPhotoManager, openProofModal, bindLiveSearch } from './ui.js';
 import { attachProof, makePlan, creditAccount, recordSalePayment, buildPixBrCode, resolveReceivingPixAccount, proofBoxHtml, bindProof, needsProof, ticketKitHtml, bindTicketKit, installmentsHtml, bindInstallments, paidSoFar, installmentLink, MAX_INSTALLMENTS } from './sales-extras.js';
 import { eventStatus, eventDateLabel, currentLot, lotState, lotPrice, eventStats, promoterStats, buildOrder, commitOrder, EVENT_FIN_CATEGORIES, eventDre, newEvent, comboAvailable, ticketUrl, ticketSig, parseTicketScan, ticketState, orderFinance, orderPayBadgesHtml } from './events-core.js';
@@ -127,7 +127,7 @@ function viewTickets(ctx, ev) {
   const stats=eventStats(ev);
   const { state, persist, toast, openModal, closeModal, rerender } = ctx;
   return {
-    html: `<div class="event-stack"><div class="grid-4 event-kpis">${kpi('Faturamento',fmtBRL(stats.revenue),stats.receivable?'A receber: '+fmtBRL(stats.receivable):'Recebido em caixa','success')}${kpi('Ingressos vendidos',stats.paidTickets)}${kpi('Pendentes',stats.pending,stats.openOrders+' pedidos parcelados')}${kpi('Ticket médio',fmtBRL(stats.avg))}</div><div class="card"><div class="card-header"><div class="card-title">Vendas por tipo</div></div>${Object.keys(stats.byType).length?hbars(Object.entries(stats.byType).map(([label,value])=>({label,value})),{fmt:v=>String(v)}):'<p class="text-dim">Nenhum ingresso vendido.</p>'}</div><div class="card"><div class="card-header"><div class="card-title">Venda de ingressos</div></div><div class="event-public-link"><input class="input" readonly value="${esc(location.origin+'/?evento='+encodeURIComponent(ev.id))}" aria-label="Link público"/><button class="btn btn-secondary" id="evCopyLink">Copiar</button><a class="btn btn-secondary" href="/?evento=${encodeURIComponent(ev.id)}" target="_blank" rel="noopener">Abrir</a></div>
+    html: `<div class="event-stack"><div class="grid-4 event-kpis">${kpi('Faturamento',fmtBRL(stats.revenue),stats.receivable?'A receber: '+fmtBRL(stats.receivable):'Recebido em caixa','success')}${kpi('Ingressos vendidos',stats.paidTickets)}${kpi('Pendentes',stats.pending,stats.openOrders+' pedidos parcelados')}${kpi('Ticket médio',fmtBRL(stats.avg))}</div><div class="card"><div class="card-header"><div class="card-title">Vendas por tipo</div></div>${Object.keys(stats.byType).length?hbars(Object.entries(stats.byType).map(([label,value])=>({label,value})),{fmt:v=>String(v)}):'<p class="text-dim">Nenhum ingresso vendido.</p>'}</div><div class="card"><div class="card-header"><div class="card-title">Venda de ingressos</div></div><div class="event-public-link"><input class="input" readonly value="${esc(siteUrl()+'/?evento='+encodeURIComponent(ev.id))}" aria-label="Link público"/><button class="btn btn-secondary" id="evCopyLink">Copiar</button><a class="btn btn-secondary" href="/?evento=${encodeURIComponent(ev.id)}" target="_blank" rel="noopener">Abrir</a></div>
         ${toggleRow('salesEnabled', 'Venda ativa', 'Fechar pausa o site, o PDV e os promoters.', ev.salesEnabled, 'data-evflag="salesEnabled"')}
         ${toggleRow('showInStore', 'Mostrar na lojinha', 'Aparece na aba Eventos.', ev.showInStore, 'data-evflag="showInStore"')}
       </div><div class="card"><div class="card-header"><div><div class="card-title">Combos (${ev.combos.length})</div><div class="card-subtitle">Pacotes com vários ingressos e limite de vendas</div></div><button class="btn btn-secondary btn-sm" id="cbNew">+ Novo combo</button></div>
@@ -139,7 +139,7 @@ function viewTickets(ctx, ev) {
       </div>`).join('') : emptyState('', 'Nenhum tipo de ingresso', 'Crie Pista, Camarote, Open Bar…')}
     </div></div>`,
     bind(root) {
-      root.querySelector('#evCopyLink')?.addEventListener('click',()=>copyText(location.origin+'/?evento='+encodeURIComponent(ev.id),toast));
+      root.querySelector('#evCopyLink')?.addEventListener('click',()=>copyText(siteUrl()+'/?evento='+encodeURIComponent(ev.id),toast));
       root.querySelectorAll('[data-lot-move]').forEach(b=>b.addEventListener('click',()=>{const [tid,lid,dir]=b.dataset.lotMove.split('|');const t=ev.ticketTypes.find(x=>x.id===tid);const i=t.lots.findIndex(l=>l.id===lid),j=i+Number(dir);if(i<0||j<0||j>=t.lots.length)return;[t.lots[i],t.lots[j]]=[t.lots[j],t.lots[i]];if(persist()===false)return;toast('Ordem dos lotes salva.');rerender();}));
       root.querySelectorAll('[data-evflag]').forEach(i => i.addEventListener('change', () => { ev[i.dataset.evflag] = i.checked; if(persist()===false)return; toast('Salvo!'); }));
       root.querySelectorAll('[data-lots-of]').forEach(list => bindDragSort(list, (ids) => { const t = ev.ticketTypes.find(x => x.id === list.dataset.lotsOf); t.lots.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); if(persist()===false)return; toast('Ordem dos lotes salva.'); rerender(); }));
@@ -278,7 +278,7 @@ function refundOrder(state, ev, o, reason) {
 
 /* ---------------- Portaria ---------------- */
 export function staffStatus(s, now = new Date()) { if (s.status === 'Revogado' || s.active === false) return 'Revogado'; if (s.expiresAt && new Date(s.expiresAt) < now) return 'Expirado'; return 'Ativo'; }
-const doorLink = (ev, s) => `${location.origin}/?porta=${ev.id}.${s.token}`;
+const doorLink = (ev, s) => `${siteUrl()}/?porta=${ev.id}.${s.token}`;
 function doorTeamHtml(state, ev, tickets) {
   const st = ev.doorStaff.map(s => ({ s, status: staffStatus(s) }));
   const active = st.filter(x => x.status === 'Ativo').length;
@@ -448,7 +448,7 @@ function viewPromoters(ctx, ev) {
   const s = eventStats(ev);
   const rows = ev.promoters.map(p => ({ p, st: promoterStats(ev, p) })).sort((a, b) => b.st.revenue - a.st.revenue);
   const totRev = sum(rows, r => r.st.revenue), totTk = sum(rows, r => r.st.tickets);
-  const base = `${location.origin}/?evento=${encodeURIComponent(ev.id)}&promo=`;
+  const base = `${siteUrl()}/?evento=${encodeURIComponent(ev.id)}&promo=`;
   return {
     html: `<div class="event-stack"><div class="event-section-head"><div><h2>Promoters do evento</h2><p class="text-dim">Acompanhe vendas e links individuais.</p></div><div class="event-export-actions"><button class="btn btn-secondary btn-sm" id="prCopyFrom">Copiar de outro evento</button><button class="btn btn-primary btn-sm" id="prNew">+ Adicionar promoter</button></div></div><div class="grid-4 event-kpis">${kpi('Vendido por promoters',fmtBRL(totRev),'','success')}${kpi('Ingressos',totTk)}${kpi('% das vendas',pct(totTk,s.tickets)+'%')}${kpi('Promoters ativos',ev.promoters.filter(p=>p.active).length)}</div>
     <div class="card promoter-list">${rows.length?rows.map(({p,st},i)=>`<article class="promoter-row"><span class="promoter-rank">#${i+1}</span><div class="promoter-person"><div class="event-title"><strong>${esc(p.name)}</strong>${badge(p.kind||'Externo','neutral')}${p.active?'':badge('Inativo','neutral')}</div><div class="event-list-stats">Código ${esc(p.code)}${p.whatsapp?' • '+esc(p.whatsapp):''}</div></div><div class="promoter-metrics"><strong class="tabular text-success">${fmtBRL(st.revenue)}</strong><span class="text-dim">${st.tickets} ingressos • ${st.orders} pedidos</span></div><div class="promoter-actions"><button class="btn btn-secondary btn-sm" data-link="${esc(p.code)}">Copiar link</button>${p.whatsapp?`<a class="event-text-action" target="_blank" rel="noopener" href="${waLink(p.whatsapp,`Oi ${p.name.split(' ')[0]}! Seu link de promoter do ${ev.name}: ${base}${p.code}`)}">WhatsApp</a>`:''}<button class="event-text-action" data-edit-pr="${p.id}">Editar</button><button class="event-text-action event-danger-action" data-del-pr="${p.id}">Excluir</button></div></article>`).join(''):emptyState('','Nenhum promoter','Adicione membros ou pessoas de fora para vender com link próprio.')}</div></div>`,
