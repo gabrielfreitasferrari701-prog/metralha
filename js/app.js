@@ -31,6 +31,26 @@ let restoreSavedState=stateCheckpoint(state);
 const checkpointSaved=()=>{restoreSavedState=stateCheckpoint(state);};
 let currentRoute = 'dashboard';
 let currentSubtab = null;
+
+/* Outra aba do painel salvou: atualiza esta sozinha, senão tudo que for salvar aqui é recusado.
+   Com janela aberta ou campo sendo digitado, mantém o aviso e atualiza quando terminar. */
+function syncOtherTab() {
+  if (!document.getElementById('storageWarning')?.textContent.includes('outra aba')
+    && !document.getElementById('storageWarning')?.textContent.startsWith('Outra aba')) return;
+  const busy = !document.getElementById('modalRoot')?.classList.contains('hidden')
+    || document.getElementById('drawerRoot')?.children.length
+    || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (busy) return;
+  const fresh = loadState();
+  Object.keys(state).forEach(key => { if (!(key in fresh)) delete state[key]; });
+  Object.assign(state, fresh);
+  auditBaseline(state); checkpointSaved();
+  document.getElementById('storageWarning')?.remove();
+  render();
+}
+window.addEventListener('storage', () => setTimeout(syncOtherTab, 0));
+window.addEventListener('focus', syncOtherTab);
+document.addEventListener('click', () => setTimeout(syncOtherTab, 0), true);
 /* A página atual fica no endereço (#/modulo/aba): recarregar volta para o mesmo lugar e o "voltar" do celular funciona. */
 function readHash() {
   const [route, tab] = location.hash.replace(/^#\/?/, '').split('/');
