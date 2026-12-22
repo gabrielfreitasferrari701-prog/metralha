@@ -136,7 +136,7 @@ export function partnershipSources(state,today=todayIso()){
  const purchases=(state.purchaseOrders||[]).map(p=>{
   const supplier=(state.suppliers||[]).find(s=>s.id===p.supplierId);
   const complete=p.items?.length&&p.items.every(i=>i.cost!==null&&i.cost!==undefined&&i.cost!==''&&Number.isFinite(Number(i.cost))&&Number(i.cost)>=0&&Number.isFinite(Number(i.qty))&&Number(i.qty)>0);
-  return {type:'purchase',id:p.id,title:'Pedido '+(p.code||p.id),party:supplier?.name||p.supplierName||'',department:'Produtos',status:p.status,due:p.due||p.expectedAt||'',reference:complete?money(p.items.reduce((n,i)=>n+amountCents(Number(i.cost)*Number(i.qty)),0)):null,detail:'Fornecedor',eligible:!['Cancelado','Rascunho'].includes(p.status)};
+  return {type:'purchase',id:p.id,title:'Pedido '+(p.code||p.id),party:supplier?.name||p.supplierName||'',department:'Produtos',status:p.status,due:p.due||p.expectedAt||'',reference:complete?money(p.items.reduce((n,i)=>n+amountCents(Number(i.cost)*Number(i.qty)),0)+amountCents(Number(p.freightCost)||0)):null,detail:'Fornecedor',eligible:!['Cancelado','Rascunho'].includes(p.status)};
  });
  return [...contracts,...purchases].map(x=>{
   const linked=obs.filter(o=>!o.cancelled&&o.sourceLink?.type===x.type&&o.sourceLink?.id===x.id);

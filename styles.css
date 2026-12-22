@@ -2578,3 +2578,31 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
 .proof-links{display:flex;gap:8px;flex-wrap:wrap}
 .rcv-kpis .kpi-card{min-width:0;padding:14px}
 .rcv-kpis .kpi-value{font-size:clamp(18px,1.9vw,26px)}
+
+/* Tesouraria etapa 2 */
+.spc-header{margin-bottom:12px}
+.spc-subnav{margin-bottom:14px}
+.spc-card{container-type:inline-size;min-width:0}
+.spc-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.spc-tools .input{flex:1 1 220px;min-width:0;width:auto}
+.spc-tools .select{width:auto;max-width:100%}
+.spc-card .chip-row{flex-wrap:wrap;overflow:visible;margin-bottom:12px}
+.spc-list{display:grid;gap:8px}
+.spc-row{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,.9fr) minmax(0,1fr) auto minmax(90px,auto);gap:10px;align-items:center;text-align:left;width:100%;font:inherit;font-size:13px;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;cursor:pointer}
+.spc-row:hover{border-color:var(--navy)}
+.spc-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.spc-main{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.spc-value{text-align:right}
+@container (max-width:620px){.spc-row{grid-template-columns:minmax(0,1fr) auto}.spc-main{grid-column:1/-1}.spc-value{text-align:right}}
+.member-periods{display:grid;gap:6px;font-size:12.5px}
+.member-period{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--border-subtle);border-radius:8px;padding:8px 10px}
+.dre-card{max-width:560px}
+.dre-line{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px;color:var(--text-muted)}
+.dre-line strong{color:var(--text-primary);white-space:nowrap}
+.dre-total{border-top:1px solid var(--border-subtle);font-weight:700}
+.dre-result{border-top:2px solid var(--border-subtle);font-size:15px;font-weight:800;padding-top:8px}
+.dre-result strong{color:inherit}
+.import-list{display:grid;gap:6px;max-height:320px;overflow:auto}
+.import-row{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--border-subtle);border-radius:8px;padding:8px 10px;font-size:12.5px}
+.import-row>div{min-width:0;overflow-wrap:anywhere}
+#plf input[name="imgUrl"]{min-width:0;width:100%}

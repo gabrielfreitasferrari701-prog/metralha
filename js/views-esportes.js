@@ -1,4 +1,5 @@
 import {renderSportOps} from './views-diretoria.js';
+import {renderSportCosts} from './views-esportes-custos.js';
 /* Esportes: times, modalidades, atletas em vários times, treinos fixos e avulsos, chamada, frequência e inscrições. */
 import { esc } from './store.js';
 import { scheduleLabel } from './migrate.js';
@@ -40,8 +41,8 @@ function upcomingSlots(team, count = 6) {
 }
 
 function subnav(active, pending) {
-  const items = [['times', 'Times'], ['atletas', 'Atletas'], ['calendario', 'Calendário semanal'], ['operacao','Competições e materiais'], ['solicitacoes', `Solicitações${pending ? ` (${pending})` : ''}`]];
-  return `<div class="subtabs">${items.map(([id, l]) => `<button class="subtab-btn ${active === id ? 'active' : ''}" data-subtab="${id}">${l}</button>`).join('')}</div>`;
+  const items = [['times', 'Times'], ['atletas', 'Atletas'], ['calendario', 'Calendário semanal'], ['operacao','Competições e materiais'], ['custos', 'Custos e Materiais'], ['solicitacoes', `Solicitações${pending ? ` (${pending})` : ''}`]];
+  return `<nav class="trip-subnav spc-subnav" aria-label="Esportes">${items.map(([id, l]) => `<button class="trip-tab ${active === id ? 'active' : ''}" data-subtab="${id}">${l}</button>`).join('')}</nav>`;
 }
 
 export function renderEsportes(ctx) {
@@ -54,9 +55,9 @@ export function renderEsportes(ctx) {
     if (team) return renderTeam(ctx, team);
     activeTeamId = null;
   }
-  const view = subtab === 'operacao' ? renderSportOps(ctx) : subtab === 'atletas' ? renderAthletes(ctx) : subtab === 'calendario' ? renderCalendar(ctx) : subtab === 'solicitacoes' ? renderRequests(ctx) : renderTeams(ctx);
+  const view = subtab === 'custos' ? renderSportCosts(ctx) : subtab === 'operacao' ? renderSportOps(ctx) : subtab === 'atletas' ? renderAthletes(ctx) : subtab === 'calendario' ? renderCalendar(ctx) : subtab === 'solicitacoes' ? renderRequests(ctx) : renderTeams(ctx);
   return {
-    html: `<div class="page-hero"><div><h1>Esportes</h1><p>${state.sports.length} times e modalidades • ${(state.athletes || []).length} atletas • horários oficiais da Metralha</p></div><div class="hero-actions"><button class="btn btn-white" id="btnNewTeam">+ Novo time</button></div></div>${subnav(subtab, pending)}${view.html}`,
+    html: `<div class="trip-header spc-header"><div><h1>Esportes</h1><p>${state.sports.length} times e modalidades • ${(state.athletes || []).length} atletas</p></div><div class="trip-actions"><button class="btn btn-secondary btn-sm" id="btnNewTeam">+ Novo time</button></div></div>${subnav(subtab, pending)}${view.html}`,
     bind(root) {
       root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => { activeTeamId = null; navigate('esportes', b.dataset.subtab); }));
       root.querySelector('#btnNewTeam')?.addEventListener('click', () => openTeamModal(ctx));

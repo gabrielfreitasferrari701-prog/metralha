@@ -4,6 +4,7 @@ import {stockRows,stockMin,unitCost,pendingDemand,hasVariantStock,variantOf,opti
 import {todayIso} from './ui.js';
 const validQty=n=>Number.isSafeInteger(n)&&n>=0;
 const costCents=v=>v===null||v===undefined||String(v).trim()===''?null:Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=999999999?Math.round(Number(v)*100):null;
+export const freightOf=po=>(costCents(po?.freightCost)??0)/100;
 const open=po=>['Rascunho','Solicitado','Parcial'].includes(po.status);
 const key=(id,o,c='')=>JSON.stringify([id,o,c||'']);
 const sum=(xs,f)=>xs.reduce((n,x)=>n+f(x),0);
@@ -11,7 +12,7 @@ export function purchaseSummary(po){
  const items=po.items||[],ordered=sum(items,i=>Number(i.qty)||0),received=sum(items,i=>Number(i.received)||0);
  const knownOrder=sum(items,i=>(costCents(i.cost)??0)*(Number(i.qty)||0)),knownReceived=sum(items,i=>(costCents(i.cost)??0)*(Number(i.received)||0));
  const unknownOrder=sum(items,i=>costCents(i.cost)===null?Number(i.qty)||0:0),unknownReceived=sum(items,i=>costCents(i.cost)===null?Number(i.received)||0:0);
- return {ordered,received,pending:Math.max(0,ordered-received),knownOrder:knownOrder/100,knownReceived:knownReceived/100,unknownOrder,unknownReceived};
+ return {ordered,received,pending:Math.max(0,ordered-received),freight:freightOf(po),totalCost:(knownOrder+(costCents(po.freightCost)??0))/100,knownOrder:knownOrder/100,knownReceived:knownReceived/100,unknownOrder,unknownReceived};
 }
 export function reorderPlan(s){
  const incoming=new Map(),produced=new Map(),byOption=new Map();
@@ -41,11 +42,11 @@ export function acquisitionHistory(s){
 }
 const find=(s,id)=>{const list=(s.purchaseOrders||[]).filter(p=>p.id===id);if(list.length!==1)throw Error('Pedido indisponível.');return list[0];};
 const history=(s,po,entry)=>{(po.history||=[]).push({at:new Date().toISOString(),by:s.user?.name||'Diretoria',...entry});};
-export function editPurchaseCosts(s,id,values){
+export function editPurchaseCosts(s,id,values,freight){
  const po=find(s,id);if(po.status!=='Rascunho'||po.items.some(i=>Number(i.received)>0)||(s.finObligations||[]).some(o=>(!o.cancelled||(o.payments||[]).length)&&o.sourceLink?.type==='purchase'&&o.sourceLink.id===id))throw Error('Somente rascunhos sem recebimentos ou vínculos permitem alterar custos.');
  if(!Array.isArray(values)||values.length!==po.items.length)throw Error('Custos inválidos.');
  const costs=values.map(v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const n=costCents(v);if(n===null)throw Error('Custo unitário inválido.');return n/100;});
- po.items.forEach((i,n)=>i.cost=costs[n]);history(s,po,{type:'costs',text:'Custos revisados no rascunho.'});return po;
+ if(freight!==undefined){const f=String(freight??'').trim()===''?0:costCents(freight);if(f===null)throw Error('Frete inválido.');po.freightCost=String(freight??'').trim()===''?0:f/100;}po.items.forEach((i,n)=>i.cost=costs[n]);history(s,po,{type:'costs',text:'Custos revisados no rascunho.'});return po;
 }
 export function transitionPurchase(s,id,action){
  const po=find(s,id);

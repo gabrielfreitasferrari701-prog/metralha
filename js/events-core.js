@@ -262,7 +262,22 @@ export function migrateEvent(ev) {
 }
 function toInputDay(d) { return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''; }
 
-export const EVENT_FIN_CATEGORIES = { in: ['Bilheteria', 'Bar', 'Patrocínio', 'Combos', 'Outros'], out: ['Estrutura', 'Atrações', 'Bar', 'Segurança', 'Divulgação', 'Taxas', 'Estornos', 'Outros'] };
+export const EVENT_FIN_CATEGORIES = { in: ['Bilheteria', 'Bar', 'Patrocínio', 'Combos', 'Outros'], out: ['Casa / local', 'Equipe', 'Taxas de maquininha (POS)', 'Avarias', 'Estrutura', 'Atrações', 'Bar', 'Segurança', 'Divulgação', 'Taxas', 'Estornos', 'Outros'] };
+
+/* Fechamento do evento: receitas em caixa menos custos agrupados. A soma bate com o extrato do evento. */
+const DRE_GROUPS = [['Casa / local', /casa|local|estrutura/i], ['Equipe', /equipe|seguran|staff/i], ['Maquininha e taxas', /maquininha|\bpos\b|taxa/i], ['Avarias', /avaria|dano/i]];
+export function eventDre(ev) {
+  const cents = (v) => Math.round(Number(v || 0) * 100);
+  const txs = ev.transactions || [];
+  const tickets = cents(eventStats(ev).revenue), extra = txs.filter(t => t.kind === 'in').reduce((s, t) => s + cents(t.amount), 0);
+  const groups = new Map([...DRE_GROUPS.map(([label]) => [label, 0]), ['Outros custos', 0]]);
+  for (const t of txs.filter(t => t.kind === 'out')) {
+    const label = DRE_GROUPS.find(([, re]) => re.test(t.category || ''))?.[0] || 'Outros custos';
+    groups.set(label, groups.get(label) + cents(t.amount));
+  }
+  const costs = [...groups.values()].reduce((s, v) => s + v, 0), revenue = tickets + extra, profit = revenue - costs;
+  return { tickets: tickets / 100, extra: extra / 100, revenue: revenue / 100, groups: [...groups].map(([label, v]) => ({ label, value: v / 100 })), costs: costs / 100, profit: profit / 100, margin: revenue ? Math.round(profit / revenue * 1000) / 10 : null };
+}
 
 export function newEvent(userName) {
   const start = new Date(Date.now() + 30 * 86400e3); start.setHours(22, 0, 0, 0);

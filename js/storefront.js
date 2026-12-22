@@ -13,7 +13,7 @@ import { tripsHtml, bindTrips, getTripFromUrl } from './public-trips.js';
 import { eventStatus, eventDateLabel, currentLot, ticketUrl, ticketSig, ticketState, parseTicketScan, findTicket, orderFinance } from './events-core.js';
 import { pixCheckoutCardHtml, bindPixCheckoutCard, recordSalePayment } from './sales-extras.js';
 import { tripStatus, tripDateLabel, salesOpen, pkgPrice } from './trips-core.js';
-import { memberStatus, findMemberByCard, planLabel, perksList, isBanned, membershipPlanIssue, activateMembership, postTx } from './members-core.js';
+import { memberStatus, findMemberByCard, planLabel, planPrice, perksList, isBanned, membershipPlanIssue, activateMembership, postTx } from './members-core.js';
 import { navItems, findPage, homeOrder, extraOf, blocksHtml, isBuiltinTab } from './site-pages.js';
 import { sc as SCV, applySiteContent, IS_PREVIEW, mk, stext, slist, lmk, emk, fxImg, fxKey } from './site-content.js';
 import { sessionMember, discountActive, openAccount, openLogin, loginAs } from './public-account.js';
@@ -485,7 +485,7 @@ const blockFn = () => ({
   products: (b) => { const n = Math.max(1, Math.min(12, Number(b.n) || 4)); const l = state.products.filter(p => p.published && (!b.cat || p.category === b.cat)).sort((a, c) => (c.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (c.sortOrder ?? 0)).slice(0, n); return l.length ? `<div class="sf-prod-grid">${l.map(renderProductCard).join('')}</div>` : '<div class="blk-empty">🛍️ Nenhum produto publicado nessa categoria</div>'; },
   events: (b) => { const n = Math.max(1, Math.min(9, Number(b.n) || 3)); const l = (state.events || []).filter(e => e.published !== false && !e.cancelled && eventStatus(e) === 'Próximo').sort((a, c) => new Date(a.startAt) - new Date(c.startAt)).slice(0, n); return l.length ? `<div class="sf-grid-3">${l.map(e => `<article class="sf-card home-ev" data-home-ev="${esc(e.id)}"><div class="home-ev-img ${e.image ? '' : 'ph-stripes'}" style="${e.image ? `background-image:url('${esc(e.image)}')` : ''}">${e.image ? '' : `<span class="ph-name">${esc(e.name)}</span>`}</div><div style="padding:12px 14px;"><strong>${esc(e.name)}</strong><div class="sf-small">${esc(eventDateLabel(e))}</div></div></article>`).join('')}</div>` : '<div class="blk-empty">🎟️ Nenhum evento próximo no momento</div>'; },
   trips: (b) => { const n = Math.max(1, Math.min(9, Number(b.n) || 3)); const l = (state.trips || []).filter(t => t.published !== false && !t.cancelled && tripStatus(t) === 'Próxima').sort((a, c) => String(a.startDate).localeCompare(String(c.startDate))).slice(0, n); return l.length ? `<div class="sf-grid-3">${l.map(t => `<article class="sf-card home-ev" data-home-trip="${esc(t.id)}"><div class="home-ev-img ${t.image ? '' : 'ph-stripes'}" style="${t.image ? `background-image:url('${esc(t.image)}')` : ''}">${t.image ? '' : `<span class="ph-name">${esc(t.name)}</span>`}</div><div style="padding:12px 14px;"><strong>${esc(t.name)}</strong><div class="sf-small">${esc(tripDateLabel(t))}</div></div></article>`).join('')}</div>` : '<div class="blk-empty">🚌 Nenhuma viagem próxima no momento</div>'; },
-  plans: () => { const l = (state.plans || []).filter(pl => pl.active !== false && pl.showOnStore !== false && pl.published !== false).sort((a, c) => (a.sortOrder ?? 0) - (c.sortOrder ?? 0)); return `<div class="sf-grid-3">${l.map(pl => `<div class="sf-card" style="padding:16px;"><h3 style="font-family:var(--font-display);color:var(--navy);">${esc(pl.name)}</h3><div class="sf-plan-price tabular">${fmtBRL(pl.price)}</div><button class="sf-btn sf-btn-primary" style="width:100%;margin-top:10px;" data-join-plan="${pl.id}">Quero me associar</button></div>`).join('')}</div>`; }
+  plans: () => { const l = (state.plans || []).filter(pl => pl.active !== false && pl.showOnStore !== false && pl.published !== false).sort((a, c) => (a.sortOrder ?? 0) - (c.sortOrder ?? 0)); return `<div class="sf-grid-3">${l.map(pl => `<div class="sf-card" style="padding:16px;"><h3 style="font-family:var(--font-display);color:var(--navy);">${esc(pl.name)}</h3><div class="sf-plan-price tabular">${fmtBRL(planPrice(pl))}</div><button class="sf-btn sf-btn-primary" style="width:100%;margin-top:10px;" data-join-plan="${pl.id}">Quero me associar</button></div>`).join('')}</div>`; }
 });
 function layoutHome(main) {
   const order = homeOrder(state), hidden = state.siteHome?.hidden || {}; const els = {};
@@ -639,7 +639,7 @@ function render() {
                 <div class="sf-plan-body">
                   <span style="font-size:11px;font-weight:700;color:var(--red);text-transform:uppercase;">${esc(pl.category || 'Associado')}${pl.recurring ? ' • recorrente' : ''}</span>
                   <h3 style="font-family:var(--font-display);font-size:17px;color:var(--navy);">${esc(pl.name)}</h3>
-                  <div class="sf-plan-price tabular">${fmtBRL(pl.price)}</div>
+                  <div class="sf-plan-price tabular">${fmtBRL(planPrice(pl))}</div>
                   <div style="font-size:12px;color:var(--text-light);margin-bottom:8px;">${esc(planLabel(pl))}</div>
                   <ul class="sf-perks">${perksList(pl).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
                   ${pl.refund ? `<p style="font-size:11.5px;color:var(--text-light);">Reembolso: ${esc(pl.refund)}</p>` : ''}
@@ -701,7 +701,7 @@ function render() {
     const pl = state.plans.find(x => x.id === b.dataset.joinPlan); if (!pl) return;
     openModal(`Associação — ${pl.name}`, `
       <form id="sfJoinPlanForm">
-        <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;"><strong style="color:var(--red);">${fmtBRL(pl.price)}</strong> • ${esc(planLabel(pl))}</p>
+        <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;"><strong style="color:var(--red);">${fmtBRL(planPrice(pl))}</strong> • ${esc(planLabel(pl))}</p>
         <div class="sf-form-group"><label>Nome completo *</label><input class="sf-input" name="name" required /></div>
         <div class="sf-grid-2">
           <div class="sf-form-group"><label>WhatsApp *</label><input class="sf-input" name="phone" required placeholder="(65) 99999-9999" /></div>
@@ -731,7 +731,7 @@ function render() {
         try{commitLocal(state,()=>saveState(state),()=>{if (!m) { m = { id: 'm-' + Date.now(), roles: ['Membro'], role: 'Membro', socio: false, history: [], isAdmin: false, ...base }; state.members.unshift(m); } else Object.assign(m, base);
         Object.assign(m, { planId: pl.id, plan: pl.name, requestedAt: new Date().toISOString().slice(0, 10), payMethod: fd.get('pay'), paid: true, proof, rejectReason: '' });
         const acc = state.storeConfig?.receivingAccountId || state.accounts?.[0]?.id;
-        if(pl.price>0) postTx(state, { desc: `Associação ${pl.name} — ${m.name} (site)`, category: 'Sócios', accountId: acc, amount: pl.price, origin: 'socio:' + m.id });
+        if(planPrice(pl)>0) postTx(state, { desc: `Associação ${pl.name} — ${m.name} (site)`, category: 'Sócios', accountId: acc, amount: planPrice(pl), origin: 'socio:' + m.id });
         if (pl.requireApproval === false) { activateMembership(state, m, pl, { by: 'site' });  }
         else { m.status = 'Pendente'; (m.history = m.history || []).unshift({ at: new Date().toISOString(), text: `Pedido de associação pelo site (${pl.name})`, by: 'site' }); }
         });}catch(err){return toast(err.message,'error');} if(!loginAs(m))toast('Cadastro realizado, mas não foi possível manter a sessão neste navegador.');refreshMember();updateHeaderUI();

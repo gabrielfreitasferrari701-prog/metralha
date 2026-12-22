@@ -51,6 +51,21 @@ export function planEndDate(plan, startIso = todayIso()) {
   if (plan.validityMode === 'fixed' && plan.fixedEnd) return plan.fixedEnd;
   return addMonths(startIso, Math.max(1, Number(plan.durationMonths) || 12));
 }
+export const MEMBER_KINDS = ['Associação', 'Reassociação', 'Formando', 'Calouro', 'Egresso Mensal', 'Egresso Anual', 'Bônus 6 anos (isento)'];
+export const KIND_MONTHS = { 'Egresso Mensal': 1, 'Egresso Anual': 12, 'Bônus 6 anos (isento)': 72 };
+export const isExemptPlan = (plan) => plan?.kind === 'Bônus 6 anos (isento)';
+/* Virada de preço: a partir de nextPriceFrom o plano passa a custar nextPrice. */
+export function planPrice(plan, date = todayIso()) {
+  if (!plan || isExemptPlan(plan)) return 0;
+  const next = plan.nextPrice;
+  return plan.nextPriceFrom && next !== '' && next !== null && next !== undefined && date >= plan.nextPriceFrom ? Number(next) : Number(plan.price || 0);
+}
+/* Quem já foi sócio e volta a um plano comum entra como Reassociação. */
+export function membershipKind(m, plan) {
+  const had = !!(m?.memberships?.length || m?.since);
+  if (plan?.kind && plan.kind !== 'Associação') return plan.kind;
+  return had ? 'Reassociação' : 'Associação';
+}
 export function planLabel(plan) {
   if (!plan) return '';
   if (plan.recurring) return `${plan.durationMonths === 1 ? 'mensal' : `a cada ${plan.durationMonths} meses`}, renovação automática no cartão`;
@@ -90,12 +105,15 @@ export function membershipPlanIssue(state,m,plan){
   if(cap>0 && !same && (state.members||[]).filter(x=>x!==m && x.planId===plan.id && memberStatus(x)==='Ativo').length>=cap) return 'Plano sem vagas disponíveis.';
   return '';
 }
-export function activateMembership(state, m, plan, { startIso = todayIso(), by = '' } = {}) {
+export function activateMembership(state, m, plan, { startIso = todayIso(), by = '', kind = '' } = {}) {
+  const type = kind || membershipKind(m, plan);
   m.socio = true; m.planId = plan?.id || m.planId; m.plan = plan?.name || m.plan;
   const base = m.validUntil && m.validUntil > startIso ? m.validUntil : startIso;
   m.validUntil = planEndDate(plan, base);
   m.since = m.since || startIso; m.status = 'Ativo'; m.cardRevoked = false; m.rejectReason = '';
   if (!m.cardCode) m.cardCode = newCardCode(state, m);
+  /* Histórico de períodos: a mesma pessoa acumula as renovações, sem novo cadastro. */
+  (m.memberships ||= []).unshift({ id: uid('mb'), kind: type, planId: m.planId, planName: m.plan, start: base, end: m.validUntil, amount: type === 'Bônus 6 anos (isento)' ? 0 : planPrice(plan, m.requestedAt || startIso), at: new Date().toISOString(), by });
   logMember(m, `Associação ativa no plano ${m.plan} até ${m.validUntil.split('-').reverse().join('/')}`, by);
 }
 export function isBanned(state, email, phone) {

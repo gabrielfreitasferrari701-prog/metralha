@@ -2,7 +2,7 @@
    Nada é copiado: cada cobrança aponta para o registro original (pedido, inscrição, link, sócio ou combo). */
 import { uid, todayIso, parseDate, fmtDate } from './ui.js';
 import { fmtBRL } from './store.js';
-import { addMonths, activateMembership } from './members-core.js';
+import { addMonths, activateMembership, planPrice } from './members-core.js';
 import { commitOrder } from './events-core.js';
 import { commitShopOrder } from './shop-core.js';
 import { regPaid, addPayment } from './trips-core.js';
@@ -155,13 +155,14 @@ function tripCharges(today, trip, r) {
 function memberCharges(state, today, m) {
   const out = [];
   const plan = (state.plans || []).find(p => p.id === m.planId) || (state.plans || []).find(p => p.name === m.plan) || null;
-  const waiting = /^(pendente|renova)/i.test(String(m.status || '')) && plan && toCents(plan.price) > 0 && !m.paid;
+  const price = planPrice(plan, day(m.requestedAt) || today);
+  const waiting = /^(pendente|renova)/i.test(String(m.status || '')) && plan && toCents(price) > 0 && !m.paid;
   const open = waiting ? `${plan.id}:${m.validUntil || 'novo'}` : '';
   const keys = new Set(Object.keys(m.charges || {}).filter(k => m.charges[k].paidAt));
   if (open) keys.add(open);
   for (const key of keys) {
     const saved = m.charges?.[key], paid = !!saved?.paidAt;
-    const full = toCents(saved?.amount ?? plan?.price);
+    const full = toCents(saved?.amount ?? price);
     const slot = () => { const t = ((m.charges ||= {})[key] ||= {}); t.amount ??= money(full); return t; };
     out.push(charge(today, { kind: 'member', source: 'Associação', category: 'Sócios', key: `socio.${m.id}.${key}`, origin: `socio:${m.id}:${key}`, member: m, existing: saved, target: slot,
       item: 'Associação ' + (saved?.plan || plan?.name || ''), payer: m.name, phone: m.phone || m.whatsapp || '', turma: m.turma || '', due: saved?.due || day(m.requestedAt || m.createdAt) || today,

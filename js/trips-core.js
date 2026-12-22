@@ -8,6 +8,15 @@ export const SHIRT_SIZES = ['PP', 'P', 'M', 'G', 'GG', 'XGG'];
 export const TRIP_FIN_CATEGORIES = ['Inscrições', 'Ônibus / transporte', 'Taxa da comissão', 'Alimentação', 'Uniformes e kits', 'Seguro', 'Outros'];
 export const COMMITTEE = ['Não enviado', 'Enviado', 'Confirmado pela comissão', 'Pendência'];
 
+export const REG_LOTS = ['Promocional', '1º lote', '2º lote', '3º lote', 'Extra'];
+export const REG_CATEGORIES = ['Poliatleta', 'Atleta', 'Ritmista', 'Associado', 'Convidado', 'Egresso'];
+export const REBATE_TYPES = [['', 'Sem abatimento'], ['Desconto', 'Desconto no valor'], ['Reembolso', 'Reembolso a devolver']];
+/* CPF guardado sempre como texto de 11 dígitos (preserva zeros à esquerda). */
+export const cpfDigits = (v) => String(v ?? '').replace(/\D/g, '');
+export const formatCpf = (v) => { const d = cpfDigits(v); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : String(v || ''); };
+export const cpfDuplicate = (trip, cpf, exceptId = '') => { const d = cpfDigits(cpf); return d ? activeRegs(trip).find(r => r.id !== exceptId && cpfDigits(r.cpf) === d) || null : null; };
+export const rebateOff = (r) => r.rebateType === 'Desconto' ? Math.max(0, Number(r.rebateAmount) || 0) : 0;
+export const paymentFee = (pkg, method, amount) => { const pct = Number(method === 'Pix' ? pkg?.pixFeePct : method === 'Cartão' ? pkg?.cardFeePct : 0) || 0; return Math.round(Number(amount) * pct) / 100; };
 export const regPaid = (r) => (r.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
 export const regDue = (r) => Math.max(0, Math.round((Number(r.amount || 0) - regPaid(r)) * 100) / 100);
 export const pkgOf = (trip, r) => (trip.packages || []).find(p => p.id === r.packageId) || null;
@@ -96,15 +105,16 @@ export function newRegCode(trip) { return `${(trip.slug || 'VG').slice(0, 4).toU
 export function buildRegistration(trip, data, { isSocio = false, channel = 'Site' } = {}) {
   const pkg = (trip.packages || []).find(p => p.id === data.packageId);
   if(!pkg || pkg.active===false) throw new Error('Pacote indisponível.');
-  const cpf=String(data.cpf||'').replace(/\D/g,'');
-  if(cpf && activeRegs(trip).some(r=>String(r.cpf||'').replace(/\D/g,'')===cpf)) throw new Error('CPF já inscrito nesta viagem.');
+  const cpf=cpfDigits(data.cpf);
+  if(cpf && cpf.length!==11) throw new Error('CPF precisa ter 11 dígitos.');
+  if(cpfDuplicate(trip,cpf)) throw new Error('CPF já inscrito nesta viagem.');
   if(pkgLeft(trip,pkg)<=0 && trip.allowWaitlist===false) throw new Error('Pacote lotado.');
   const full = pkg && pkgLeft(trip, pkg) <= 0;
   const amount = pkg ? pkgPrice(pkg, isSocio) + addonPrice(trip, data.addons || []) : 0;
   return {
     id: uid('reg'), code: newRegCode(trip), createdAt: new Date().toISOString(), channel,
     name: '', cpf: '', rg: '', birth: '', email: '', whatsapp: '', turma: '', gender: '', shirtSize: '', emergencyName: '', emergencyPhone: '', healthNotes: '', modalities: [],
-    ...data, packageId: pkg?.id || '', addons: data.addons || [], socio: !!isSocio, amount: Math.round(amount * 100) / 100,
+    ...data, cpf, packageId: pkg?.id || '', addons: data.addons || [], socio: !!isSocio, amount: Math.round(amount * 100) / 100,
     installments: Math.min(Math.max(1,Number(trip.maxInstallments)||1), Math.max(1, Math.floor(Number(data.installments)||1))), payments: data.payments || [], docs: data.docs || {},
     status: full ? 'Lista de espera' : (data.status || 'Pendente'), committeeStatus: 'Não enviado', busId: '', seat: '', roomId: '', checkin: {}, notes: data.notes || '', history: []
   };
