@@ -1616,8 +1616,8 @@ details.act-menu .act-menu-pop .btn {
 .pdv-shift-row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--border)}
 .pdv-mobile-checkout{display:none!important}
 @media(max-width:768px){
- .pdv-unified{padding-bottom:68px}
- .pdv-mobile-checkout{display:flex!important;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:14px;right:14px;width:calc(100% - 28px);z-index:30;justify-content:center;min-height:44px;box-shadow:0 4px 14px #0005}
+ .pdv-unified{padding-bottom:128px}
+ .pdv-mobile-checkout{display:flex!important;position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));left:14px;right:14px;width:calc(100% - 28px);z-index:30;justify-content:center;min-height:44px;box-shadow:0 4px 14px #0005}
  .pdv-unified .qty-ctrl button{min-width:36px;min-height:36px}
  .pdv-unified .seg{flex-wrap:wrap}
  .pdv-unified .seg button{flex:1;min-height:40px}
