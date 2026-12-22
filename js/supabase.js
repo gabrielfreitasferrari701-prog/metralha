@@ -99,9 +99,7 @@ export async function submitPaymentProof({ targetKey, scope = 'evento', eventId 
         proof_name: String(proofName || '').slice(0, 140) || null,
         notes: String(notes || '').slice(0, 400) || null,
         status: 'Em análise'
-      })
-      .select('id, target_key, status, created_at, proof_data_url, proof_name, notes')
-      .single();
+      });
     return { data, error };
   } catch (error) {
     return { data: null, error };
@@ -110,12 +108,8 @@ export async function submitPaymentProof({ targetKey, scope = 'evento', eventId 
 
 export async function fetchPaymentProofsByKey(targetKey) {
   try {
-    const { data, error } = await supabase
-      .from('payment_proofs')
-      .select('id, target_key, status, amount, payer_name, proof_data_url, proof_name, notes, created_at, reviewed_at')
-      .eq('target_key', String(targetKey))
-      .order('created_at', { ascending: false })
-      .limit(5);
+    // O visitante só recebe os comprovantes do próprio link; a tabela é restrita à equipe.
+    const { data, error } = await supabase.rpc('comprovantes_do_link', { p_key: String(targetKey) });
     return { data: data || [], error };
   } catch (error) {
     return { data: [], error };

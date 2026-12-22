@@ -5,7 +5,7 @@ import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
 import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen, bindFormLogic, realResponses } from './shop-core.js';
-import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
+import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey } from './supabase.js';
 import { modalidadesHtml, atleticaHtml, policyHtml, POLICY_TITLES } from './public-pages.js';
 import { compressImage, readFileAsDataUrl, fmtDate, copyText } from './ui.js';
 import { eventsHtml, bindEvents, getPromoFromUrl } from './public-events.js';
@@ -795,14 +795,10 @@ document.getElementById('sfFooterOrdersBtn').addEventListener('click',()=>openAc
 document.getElementById('stripSocioToggle').addEventListener('click', openMemberAreaModal);
 
 async function bootCloud() {
-  const [{ data }, { data: proofs }] = await Promise.all([
-    fetchCloudWorkspace('org-metralha'),
-    fetchPendingPaymentProofs()
-  ]);
+  const { data } = await fetchCloudWorkspace('org-metralha');
   if (data && typeof data === 'object' && Array.isArray(data.products) && data.products.length >= 20) {
     Object.assign(state, data); if (!data._mig) state._mig = {}; migrateState(state);
   }
-  if (proofs?.length) hydrateIncomingProofs(state, proofs);
   saveState(state);
   refreshMember(); render();
 }
