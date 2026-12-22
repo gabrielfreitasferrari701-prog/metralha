@@ -4,7 +4,7 @@ import { ORG, parseCents, money, today, brDate, friendlyError } from './fin-core
 const root = document.getElementById('app');
 const PAGE = 50;
 const CENTERS = [['geral', 'Geral'], ['bateria', 'Bateria'], ['esportes', 'Esportes'], ['eventos', 'Eventos'], ['lojinha', 'Lojinha'], ['viagens', 'Viagens'], ['associacao', 'Associação']];
-const TABS = [['resumo', 'Visão geral'], ['extrato', 'Extrato'], ['lancar', 'Lançar'], ['transferir', 'Transferir'], ['contas', 'Contas'], ['fechamento', 'Fechar mês']];
+const TABS = [['resumo', 'Visão geral'], ['extrato', 'Extrato'], ['lancar', 'Lançar'], ['transferir', 'Transferir'], ['comprovantes', 'Comprovantes'], ['contas', 'Contas'], ['fechamento', 'Fechar mês']];
 const view = { tab: 'resumo', account: '', from: today().slice(0, 8) + '01', to: today(), search: '', offset: 0 };
 let accounts = [];
 let turn = 0;
@@ -73,6 +73,12 @@ function cents(text, { zero = false, negative = false } = {}) {
 }
 
 const rpc = async (name, args) => unwrap(await supabase.rpc(name, args));
+async function receiptsApi(body) {
+  const { data, error } = await supabase.functions.invoke('comprovantes', { body });
+  if (!error) return data;
+  const detail = await error.context?.json?.().catch(() => null);
+  throw new Error(detail?.error || error.message);
+}
 const loadAccounts = async () => {
   accounts = unwrap(await supabase.from('account_balances').select('*').eq('org_id', ORG).order('name'));
 };
@@ -164,6 +170,31 @@ const screens = {
     }, 'Transferência gravada.'))];
   },
 
+  async comprovantes() {
+    const pending = unwrap(await supabase.from('receipts').select('id, module, file_name, payer_name, amount_cents, bank_reference, created_at').eq('org_id', ORG).eq('status', 'pending').order('created_at', { ascending: false }).limit(100));
+    return [
+      card('Aguardando conferência', pending.length ? table(['Enviado em', 'Quem pagou', 'Área', 'Valor', 'Ação'], pending.map(r => [
+        brDate(r.created_at), r.payer_name || r.file_name, CENTERS.find(c => c[0] === r.module)?.[1] || r.module, money(r.amount_cents),
+        h('button', { class: 'btn btn-secondary btn-xs', type: 'button', onclick: () => review(r) }, 'Conferir')
+      ])) : h('p', { class: 'text-muted' }, 'Nenhum comprovante pendente.')),
+      card('Enviar comprovante', h('p', { class: 'text-muted' }, 'Enviar não aprova nada: o valor só entra no caixa depois da conferência.'), form([
+        field('Arquivo (imagem ou PDF, até 10 MB)', input('file', 'file', { required: true, accept: 'image/jpeg,image/png,image/webp,application/pdf' })),
+        field('Área', select('module', [['financeiro', 'Financeiro'], ...CENTERS.filter(c => c[0] !== 'geral'), ['pdv', 'Maquininha']])),
+        field('Valor', input('value', 'text', { inputmode: 'decimal', required: true, placeholder: '0,00' })),
+        field('Quem pagou', input('payer', 'text', { required: true, maxlength: 120 })),
+        field('Identificador do banco (opcional)', input('reference', 'text', { maxlength: 120 }))
+      ], 'Enviar', d => {
+        const body = new FormData();
+        body.append('file', d.file);
+        body.append('module', d.module);
+        body.append('amount_cents', String(cents(d.value)));
+        body.append('payer_name', d.payer.trim());
+        body.append('bank_reference', d.reference.trim());
+        return receiptsApi(body);
+      }, 'Comprovante enviado para conferência.'))
+    ];
+  },
+
   async contas() {
     return [
       accounts.length ? card('Contas', table(['Nome', 'Tipo', 'Saldo inicial', 'Saldo atual'], accounts.map(a => [
@@ -223,6 +254,42 @@ function askRefund(row) {
       dialog.close();
     }, 'Estorno gravado.'),
     h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => dialog.close() }, 'Cancelar'));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function review(receipt) {
+  let file;
+  try { file = await receiptsApi({ id: receipt.id }); } catch (error) { return say(friendlyError(error), 'bad'); }
+  const dialog = h('dialog', { class: 'fin-dialog card' });
+  const problem = h('p', { class: 'fin-dialog-error' });
+  const decide = (approve, extra, done) => async () => {
+    await rpc('fin_revisar_comprovante', { p_org: ORG, p_receipt: receipt.id, p_approve: approve, ...extra() });
+    dialog.close();
+    await show();
+    say(done);
+  };
+  const run = action => async event => {
+    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    problem.textContent = '';
+    try { await action(); } catch (error) { problem.textContent = friendlyError(error); button.disabled = false; }
+  };
+  const account = select('account', accountOptions());
+  const reason = input('reason', 'text', { maxlength: 160, placeholder: 'Obrigatório para recusar' });
+  dialog.append(
+    h('h2', { class: 'card-title' }, 'Conferir comprovante'),
+    h('p', { class: 'text-muted' }, `${receipt.payer_name || receipt.file_name} · ${money(receipt.amount_cents)}${receipt.bank_reference ? ' · ' + receipt.bank_reference : ''}`),
+    file.mime === 'application/pdf' ? h('iframe', { class: 'fin-proof', src: file.url, title: 'Comprovante' }) : h('img', { class: 'fin-proof', src: file.url, alt: 'Comprovante' }),
+    h('a', { href: file.url, target: '_blank', rel: 'noopener' }, 'Abrir em outra aba'),
+    accounts.length ? field('Entrar na conta', account) : h('p', { class: 'text-muted' }, 'Cadastre uma conta antes de aprovar.'),
+    field('Motivo da recusa', reason),
+    problem,
+    h('div', { class: 'fin-pages' },
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => dialog.close() }, 'Fechar'),
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: run(decide(false, () => ({ p_reason: reason.value.trim() }), 'Comprovante recusado.')) }, 'Recusar'),
+      accounts.length ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: run(decide(true, () => ({ p_account: account.value }), 'Aprovado e lançado no caixa.')) }, 'Aprovar') : null));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();

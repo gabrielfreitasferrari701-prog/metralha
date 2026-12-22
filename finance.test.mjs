@@ -6,3 +6,10 @@ const cases = [['0,00', 0], ['10', 1000], ['10,5', 1050], ['1.234,56', 123456], 
 for (const [text, expected] of cases) assert.equal(parseCents(text), expected, `parseCents(${text})`);
 assert.match(friendlyError(new Error('TypeError: Failed to fetch')), /Sem conexão/);
 console.log('finance.test.mjs: ok');
+
+const { sniff } = await import('./supabase/functions/comprovantes/validar.js');
+assert.equal(sniff(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]))?.ext, 'pdf');
+assert.equal(sniff(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))?.ext, 'jpg');
+assert.equal(sniff(new TextEncoder().encode('<svg onload=x>')), null);
+assert.equal(sniff(new Uint8Array(0)), null);
+console.log('comprovantes: ok');
