@@ -2287,3 +2287,209 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
  .event-pdv-layout .shop-line-qty .icon-btn {min-width:40px;min-height:40px}
  .event-pdv-layout .pdv-cart-value {flex-wrap:wrap;justify-content:flex-end}
 }
+
+/* Minhas Viagens: componentes semânticos de telas, modais e gavetas. */
+.trip-section-gap { margin-bottom:18px; }
+.trip-alert-row { justify-content:space-between;gap:10px; }
+.trip-alert-content { display:flex;gap:10px;align-items:center; }
+.trip-all-clear { margin-bottom:18px;border-color:var(--success, #10b981); }
+.trip-package-stock { display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px; }
+.trip-meta-small { font-size:11.5px; }
+.trip-split-row { justify-content:space-between; }
+.trip-meta { font-size:12px; }
+.trip-note-small { font-size:11px; }
+.trip-modal-actions { display:flex;gap:8px;justify-content:flex-end;margin-top:12px; }
+.trip-plain-link { text-decoration:none; }
+.trip-full-field { grid-column:1/-1; }
+.trip-action-wrap { display:flex;gap:8px;flex-wrap:wrap; }
+.trip-form-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:14px; }
+.trip-detail-row { display:flex;gap:12px;align-items:center; }
+.trip-text-large { font-size:16px; }
+.trip-gap-16 { gap:16px; }
+.trip-compact-actions { display:flex;gap:6px;flex-wrap:wrap; }
+.trip-panel-padding { padding:14px; }
+.trip-summary-row { display:flex;justify-content:space-between; }
+.trip-payment-summary { display:flex;justify-content:space-between;font-size:12.5px; }
+.trip-drawer-caption { margin-top:10px;font-size:12px; }
+.trip-full-action { margin-top:10px;width:100%; }
+.trip-space-bottom-8 { margin-bottom:8px; }
+.trip-split-gap { justify-content:space-between;gap:8px; }
+.trip-body-text { font-size:13px; }
+.trip-inline-controls { display:flex;gap:4px;align-items:center; }
+.trip-clickable { cursor:pointer; }
+.trip-gap-10 { gap:10px; }
+.trip-action-group { display:flex;gap:6px; }
+.trip-narrow-field { width:70px; }
+.trip-detail-panel { padding:14px;font-size:13px; }
+.trip-qr-header { display:flex;justify-content:space-between;align-items:center;margin-bottom:8px; }
+.trip-qr-surface { background:#fff;padding:6px;border-radius:8px; }
+.trip-space-bottom-6 { margin-bottom:6px; }
+.trip-dialog-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:12px; }
+.trip-proof-image { max-width:100%;border-radius:8px; }
+.trip-modal-footer { display:flex;justify-content:flex-end;margin-top:12px; }
+.trip-toolbar-wrap { display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px; }
+.trip-doc-actions { display:flex;gap:6px;margin-top:8px; }
+.trip-grow { flex:1; }
+.trip-nowrap { white-space:nowrap; }
+.trip-wrap-header { flex-wrap:wrap;gap:10px; }
+.trip-filter-actions { display:flex;gap:8px; }
+.trip-space-bottom-12 { margin-bottom:12px; }
+.trip-space-top-14 { margin-top:14px; }
+.trip-align-start { align-items:start; }
+.trip-compact-header { flex-wrap:wrap;gap:8px; }
+.trip-auto-width { width:auto; }
+.trip-bus-legend { display:flex;gap:14px;font-size:12px;margin-top:10px; }
+.trip-compact-note { font-size:12.5px;margin:0; }
+.trip-seat-picker { max-height:320px;overflow:auto; }
+.trip-seat-option { width:100%;justify-content:space-between;cursor:pointer;background:none;border:1px solid var(--border); }
+.trip-print-signature { margin-top:30px; }
+.trip-progress-summary { display:flex;align-items:center;gap:8px; }
+.trip-room-heading { display:flex;justify-content:space-between;align-items:center; }
+.trip-room-meta { font-size:11.5px;margin-bottom:8px; }
+.trip-room-actions { display:flex;gap:4px;margin-top:8px; }
+.trip-notice-templates { display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px; }
+.trip-submit-row { display:flex;justify-content:flex-end; }
+.trip-space-bottom-10 { margin-bottom:10px; }
+.trip-notice-list { max-height:360px;overflow:auto; }
+.trip-task-form { display:flex;gap:8px;flex-wrap:wrap;margin:14px 0; }
+.trip-task-text { flex:2;min-width:200px; }
+.trip-task-owner { flex:1;min-width:120px; }
+.trip-task-date { width:160px; }
+.trip-task-suggestions { display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px; }
+.trip-suggestion-label { font-size:12px;align-self:center; }
+.trip-finance-summary { margin-top:14px;font-size:13px; }
+.trip-package-options { display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:6px; }
+.trip-push-right { margin-left:auto; }
+.trip-addon-row { display:flex;gap:8px;align-items:end; }
+.trip-grow-wide { flex:2; }
+.trip-cover-controls { display:flex;gap:8px;align-items:center; }
+.trip-cover-thumb { width:120px;height:68px;object-fit:cover;border-radius:8px; }
+.trip-cover-fit { width:auto;margin-left:auto; }
+.trip-cover-framing { display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:12px;align-items:center;margin-top:10px; }
+.trip-range-label { font-weight:500; }
+.trip-full-range { width:100%; }
+.trip-space-top-12 { margin-top:12px; }
+.trip-config-footer { display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;position:sticky;bottom:0;padding:12px 0;background:var(--bg); }
+/* Cabeçalho e navegação */
+.trips-admin,.trip-stack,.trip-list,.trip-config-section {display:grid;min-width:0;gap:14px}
+.trip-header,.trip-title,.trip-actions,.trip-secondary-actions {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.trip-header {justify-content:space-between;padding:2px 0 4px}
+.trip-header>div,.trip-title {min-width:0}
+.trip-header h1 {font-size:clamp(20px,2vw,28px);line-height:1.25;margin:0;overflow-wrap:anywhere}
+.trip-header p {color:var(--text-muted);margin:6px 0 0;font-size:13px}
+.trip-actions {justify-content:flex-end}
+.trip-nav {margin:0;max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.trip-nav .subtab-btn {flex-shrink:0;white-space:nowrap}
+.trip-subnav {display:inline-flex;justify-self:start;max-width:100%;gap:3px;flex-wrap:wrap;padding:3px;border:1px solid var(--border-subtle);background:var(--bg-elevated);border-radius:10px}
+.trip-tab {appearance:none;border:0;border-radius:7px;font:inherit;font-weight:600;font-size:12.5px;line-height:1.25;padding:7px 12px;min-height:34px;color:var(--text-muted);background:transparent;cursor:pointer}
+.trip-tab.active {background:var(--bg-card);color:var(--text-primary);box-shadow:0 0 0 1px var(--border-subtle)}
+.trip-tab:hover,.trip-text-action:hover {color:var(--text-primary)}
+.trip-tab:focus-visible,.trip-text-action:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.trip-text-action {border:0;background:transparent;color:var(--text-muted);font:inherit;font-size:12px;font-weight:600;min-height:34px;padding:7px 9px;border-radius:6px;cursor:pointer;text-decoration:none;white-space:normal}
+.trip-text-action:hover {background:var(--bg-elevated)}
+.trip-danger-action:hover {color:var(--danger)}
+.trip-list-row {display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:16px;align-items:center}
+.trip-list-cover {width:78px;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background-color:var(--bg-elevated)}
+.trip-list-cover img {width:100%;height:100%;object-fit:cover}
+.trip-list-cover img.trip-image-contain {object-fit:contain}
+.trip-list-info,.trip-list-stats {min-width:0;overflow-wrap:anywhere}
+.trip-list-stats {font-size:12px;color:var(--text-muted);margin:6px 0}
+.trip-list .trip-progress {max-width:200px}
+.trip-progress {display:block;width:100%;height:6px;border:0;border-radius:10px;overflow:hidden;appearance:none;background:var(--bg-elevated);color:var(--success)}
+.trip-progress::-webkit-progress-bar {background:var(--bg-elevated);border-radius:10px}
+.trip-progress::-webkit-progress-value {background:var(--success);border-radius:10px}
+.trip-progress::-moz-progress-bar {background:var(--success);border-radius:10px}
+.trip-progress-danger::-webkit-progress-value {background:var(--danger)}
+.trip-progress-danger::-moz-progress-bar {background:var(--danger)}
+.trip-progress-mini {width:80px;flex-shrink:0}
+.trip-stack>.card {margin-bottom:0}
+.trips-admin .card,.trips-admin .grid-2>*,.trips-admin .grid-4>* {min-width:0}
+.trips-admin .card-header {flex-wrap:wrap}
+.trips-admin .table-wrap {max-width:100%;overflow-x:auto}
+.trips-admin .empty-icon:empty {display:none}
+.trip-debt-filter {display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);margin:6px 0}
+.trip-bulk-bar {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px;border-radius:10px;background:var(--bg-elevated)}
+.trip-bulk-bar[hidden] {display:none!important}
+.trip-bulk-bar>strong {flex-basis:100%}
+.trip-doc-list,.trip-fin-list {display:grid;gap:0;min-width:0}
+.trip-doc-row,.trip-fin-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--border-subtle);overflow-wrap:anywhere}
+.trip-fin-row {grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto auto}
+.trip-doc-row:last-child,.trip-fin-row:last-child {border-bottom:0}
+.trip-doc-statuses {display:flex;flex-wrap:wrap;gap:8px}
+.trip-doc-statuses>div {display:grid;gap:4px;min-width:0}
+.trip-doc-statuses .badge {white-space:normal;justify-self:start}
+.trip-bus-tabs {margin-bottom:4px}
+.trip-checkin-row {justify-content:space-between;gap:10px}
+.trip-checkin-row.trip-checked {opacity:.7}
+.trip-checkin-row>div {min-width:0;overflow-wrap:anywhere}
+.trip-checkin-row .btn {flex-shrink:0;min-height:40px}
+.trip-config {max-width:920px}
+.trip-config-section h2 {font-size:17px;margin:4px 0 0}
+.trip-config .form-grid {grid-template-columns:minmax(0,1fr)}
+.trip-config .grid-2 {grid-template-columns:minmax(0,1fr)}
+.trip-config .cfg-row {min-width:0}
+.trip-config .cfg-row[data-ad],.trip-config .cfg-row[data-dc] {display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.trip-config .cover-controls,.trip-cover-controls {flex-wrap:wrap}
+.trip-cover-preview {width:100%;height:100px;border-radius:10px;object-fit:cover}
+.trip-config-footer {position:static}
+.modal-box:has(#tripNewForm) {max-width:540px}
+.trip-form {min-width:0}
+.trip-form .trip-modal-actions {margin-top:12px}
+.trip-modal-actions,.trip-action-group,.trip-doc-actions,.trip-secondary-actions {flex-wrap:wrap}
+.trip-title>.badge {flex-shrink:0}
+@media(max-width:1023px) {
+ .trip-fin-row {grid-template-columns:minmax(0,1fr) auto auto}
+ .trip-fin-row>div:first-child {grid-column:1/-1}
+}
+@media(max-width:767px) {
+ .trips-admin,.trip-stack {gap:12px}
+ .trip-header {align-items:flex-start}
+ .trip-header .trip-actions {justify-content:flex-start}
+ .trip-nav {scrollbar-width:thin}
+ .trip-tab {font-size:12px;min-height:38px;padding:7px 9px}
+ .trip-subnav {width:fit-content}
+ .trip-list-row {grid-template-columns:56px minmax(0,1fr);gap:10px}
+ .trip-list-cover {width:56px}
+ .trip-list-row .trip-actions {grid-column:1/-1;justify-content:space-between}
+ .trip-list-row .trip-actions>.btn {flex:1}
+ .trip-text-action,.trip-actions .btn,.trip-doc-row .btn,.trip-bulk-bar .btn {min-height:40px}
+ .trip-doc-row,.trip-fin-row {grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .trip-doc-row>div:first-child,.trip-doc-statuses,.trip-fin-row>div:first-child {grid-column:1/-1}
+ .trip-doc-row>a {grid-column:1/-1;justify-self:start}
+ .trip-fin-row>.trip-text-action {grid-column:1/-1;justify-self:end}
+ .trip-checkin-row {flex-wrap:wrap}
+ .trip-checkin-row>.btn {width:100%}
+ .trips-admin .grid-4 {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .trips-admin .grid-2 {grid-template-columns:minmax(0,1fr)}
+ .trips-admin .kpi-value {font-size:clamp(15px,4.3vw,22px)}
+ .trips-admin .trip-task-form {display:grid;grid-template-columns:minmax(0,1fr)}
+ .trip-task-form .input,.trip-cover-fit {width:100%;min-width:0;margin-left:0}
+ .trip-config .trip-cover-framing {grid-template-columns:minmax(0,1fr)}
+ .trip-config .trip-config-footer>.btn {flex:1 1 auto}
+ .trip-split-row,.trip-alert-row,.trip-alert-content,.trip-detail-row,.trip-qr-header {flex-wrap:wrap}
+ .trip-alert-row>.btn {flex-shrink:0}
+ .trip-notice-templates,.trip-task-suggestions,.trip-package-options,.trip-bus-legend {flex-wrap:wrap}
+ .trip-config .trip-addon-row,.trip-config .trip-cover-controls {flex-wrap:wrap}
+ .trips-admin .sched-item {flex-wrap:wrap;gap:8px}
+ .trips-admin .sched-item>.trip-grow {flex-basis:calc(100% - 70px)}
+ .trips-admin .task-row {min-width:0}
+ .trips-admin .task-row .trip-grow {min-width:0;overflow-wrap:anywhere}
+ .trips-admin .doc-grid,.trips-admin .room-grid {grid-template-columns:minmax(0,1fr)}
+ .trips-admin input:not([type=checkbox]):not([type=radio]),.trips-admin select,.trips-admin textarea,.modal-box:has(.trip-form) input,.modal-box:has(.trip-form) select {font-size:16px}
+}
+.trip-pay-progress {margin:10px 0 6px}
+.trip-board-progress {margin-bottom:14px}
+.trip-fleet-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-subtle)}
+.trip-fleet-row:last-child {border-bottom:0}
+.trip-fleet-row>div:first-child {min-width:0;overflow-wrap:anywhere}
+.trip-doc-actions {flex-wrap:wrap}
+.trip-doc-actions .btn {min-height:40px;flex:1 1 auto}
+@media(max-width:767px) {
+ .trip-fleet-row {grid-template-columns:minmax(0,1fr) auto}
+ .trip-fleet-row .trip-secondary-actions {grid-column:1/-1;justify-content:flex-end}
+ .drawer-body .trip-inline-controls {flex-wrap:wrap;justify-content:flex-end}
+ .drawer-body .trip-split-gap {flex-wrap:wrap}
+ .drawer-body .trip-summary-row {gap:8px;flex-wrap:wrap}
+}
+/* Checklist é renderizado pelo módulo operacional compartilhado; mantenha o conteúdo e retire a decoração. */
+.trips-admin .empty-icon {display:none}
