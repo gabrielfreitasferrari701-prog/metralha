@@ -454,7 +454,13 @@ try{
   assert.equal(m({cpf:'52998224725',name:'Outro'}).matchType,'cpf');assert.equal(m({email:'maria@X.test'}).athlete.id,'a2');
   assert.equal(m({name:'  joao   ANTONIO '}).athlete.id,'a1');assert.equal(m({athleteId:'a2',cpf:'52998224725'}).matchType,'manual');
   assert.equal(m({name:'João Antônio',cpf:'11144477735'}).athlete,null);
-  s.athletes.push({id:'a3',name:'Maria Souza',teamIds:[]});assert.equal(m({name:'maria souza'}).ambiguous,true);assert.equal(m({name:'Ninguém'}).matchType,'none');
+  s.athletes.push({id:'a3',name:'Maria Souza',teamIds:['fut']});assert.equal(m({name:'maria souza'}).ambiguous,true);assert.equal(m({name:'Ninguém'}).matchType,'none');
+ });
+ test('Restituição: um cadastro por modalidade soma como a mesma pessoa; homônimos não',()=>{
+  const s=sportState();s.athletes=[{id:'a1',name:'João Antônio',turma:'T79',teamIds:['fut']},{id:'a9',name:'joao antonio',teamIds:['bat']}];s.sports[1].trainings.forEach(t=>{if(t.presentIds.length)t.presentIds=['a9'];});
+  const m=rest.matchAthleteToRegistration(s,{name:'João Antônio'});assert.equal(m.ambiguous,false);assert.equal(m.records.length,2);
+  assert.equal(rest.calcAthleteEligibility(s,'a1',{...rest.DEFAULT_CONFIG,tripDate:'2026-12-18'},'2026-12-22').earnedTier,'Poliatleta');
+  s.athletes[1].turma='T82';assert.equal(rest.matchAthleteToRegistration(s,{name:'João Antônio'}).ambiguous,true);assert.equal(rest.calcAthleteEligibility(s,'a1',{...rest.DEFAULT_CONFIG,tripDate:'2026-12-18'},'2026-12-22').earnedTier,'Atleta/Ritmista');
  });
  test('Restituição: elegibilidade por percentual e por contagem',()=>{
   const s=sportState(),el=(id,c)=>rest.calcAthleteEligibility(s,id,{...rest.DEFAULT_CONFIG,tripDate:'2026-12-18',...c},'2026-12-22');

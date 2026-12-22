@@ -14,21 +14,39 @@ export const normalizeCpf = v => { const d = cpfDigits(v); return d.length === 1
 export const normalizeName = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export const normalizeEmail = v => String(v || '').trim().toLowerCase();
 
-/* Vínculo salvo > CPF > e-mail > nome. Em dúvida (repetido ou CPF divergente) não vincula. */
+const phoneOf = a => String(a.phone || a.whatsapp || '').replace(/\D/g, '').slice(-8);
+const IDENTITY = [a => normalizeCpf(a.cpf), a => normalizeEmail(a.email), a => normalizeName(a.turma), phoneOf];
+const conflicts = (a, b) => IDENTITY.some(f => f(a) && f(b) && f(a) !== f(b));
+const sharesId = (a, b) => { const c = normalizeCpf(a.cpf), e = normalizeEmail(a.email), other = normalizeCpf(b.cpf); return (c && c === other) || (!!e && e === normalizeEmail(b.email) && !(c && other && c !== other)); };
+const sharesTeam = (a, b) => (a.teamIds || []).some(id => (b.teamIds || []).includes(id));
+
+/* A mesma pessoa pode ter um cadastro por modalidade: junta os cadastros quando é seguro.
+   Mesmo CPF ou e-mail junta; só o nome junta se nada diverge e as equipes não se repetem. */
+export function personRecords(state, athlete) {
+  const list = state.athletes || [], name = normalizeName(athlete.name);
+  const group = [athlete, ...list.filter(a => a !== athlete && sharesId(a, athlete))];
+  const namesakes = list.filter(a => normalizeName(a.name) === name);
+  if (namesakes.some(a => namesakes.some(b => conflicts(a, b)))) return group;
+  for (const a of namesakes) if (!group.includes(a) && !group.some(g => conflicts(g, a) || sharesTeam(g, a))) group.push(a);
+  return group;
+}
+
+/* Vínculo salvo > CPF > e-mail > nome. Em dúvida (homônimos ou CPF divergente) não vincula. */
 export function matchAthleteToRegistration(state, reg) {
   const list = state.athletes || [];
   const linked = reg.athleteId && list.find(a => a.id === reg.athleteId);
-  if (linked) return { athlete: linked, matchType: 'manual', ambiguous: false };
+  if (linked) return { athlete: linked, records: personRecords(state, linked), matchType: 'manual', ambiguous: false };
   const cpf = normalizeCpf(reg.cpf);
   for (const [matchType, norm, mine] of [['cpf', a => normalizeCpf(a.cpf), cpf], ['email', a => normalizeEmail(a.email), normalizeEmail(reg.email)], ['name', a => normalizeName(a.name), normalizeName(reg.name)]]) {
     if (!mine) continue;
     const found = list.filter(a => norm(a) === mine);
     if (!found.length) continue;
-    const other = found.length === 1 && cpf && normalizeCpf(found[0].cpf) && normalizeCpf(found[0].cpf) !== cpf;
-    if (found.length > 1 || other) return { athlete: null, matchType, ambiguous: true };
-    return { athlete: found[0], matchType, ambiguous: false };
+    const records = personRecords(state, found[0]);
+    const other = cpf && records.some(a => normalizeCpf(a.cpf) && normalizeCpf(a.cpf) !== cpf);
+    if (other || !found.every(a => records.includes(a))) return { athlete: null, records: [], matchType, ambiguous: true };
+    return { athlete: found[0], records, matchType, ambiguous: false };
   }
-  return { athlete: null, matchType: 'none', ambiguous: false };
+  return { athlete: null, records: [], matchType: 'none', ambiguous: false };
 }
 
 export function period(cfg, today = todayIso()) {
@@ -41,11 +59,13 @@ export const countedTrainings = (team, from, to, today = todayIso()) => (team.tr
 
 export function calcAthleteEligibility(state, athleteId, cfg = DEFAULT_CONFIG, today = todayIso()) {
   const athlete = (state.athletes || []).find(a => a.id === athleteId);
+  const records = athlete ? personRecords(state, athlete) : [];
+  const ids = records.map(a => a.id), teamIds = records.flatMap(a => a.teamIds || []);
   const { from, to } = period(cfg, today);
-  const teams = (state.sports || []).filter(t => athlete?.teamIds?.includes(t.id) && (!cfg.teamIds?.length || cfg.teamIds.includes(t.id)));
+  const teams = (state.sports || []).filter(t => teamIds.includes(t.id) && (!cfg.teamIds?.length || cfg.teamIds.includes(t.id)));
   const teamsSummary = teams.map(team => {
     const trainings = countedTrainings(team, from, to, today), total = trainings.length;
-    const present = trainings.filter(t => (t.presentIds || []).includes(athleteId)).length;
+    const present = trainings.filter(t => (t.presentIds || []).some(id => ids.includes(id))).length;
     const qualified = cfg.freqMode === 'count'
       ? present >= Math.max(1, Number(cfg.minCount) || 1)
       : total >= Math.max(1, Number(cfg.minTrainingsOccurred) || 1) && present * 100 >= (Number(cfg.minPct) || 0) * total && present > 0;
@@ -101,7 +121,7 @@ export function calcRegistrationRestitution(state, trip, reg, today = todayIso()
   const reimbursement = liveReimbursement(state, trip, reg);
   if (alreadyApplied) { abatimentoAmount = Number(saved.abatimentoApplied || 0); estornoAmount = Number(saved.estornoAmount || 0); amount = (cents(abatimentoAmount) + cents(estornoAmount)) / 100; }
   /* O mesmo atleta em duas inscrições da viagem pagaria a restituição em dobro. */
-  const twice = !!match.athlete && (trip.registrations || []).some(r => r !== reg && r.id !== reg.id && r.status !== 'Cancelada' && matchAthleteToRegistration(state, r).athlete === match.athlete);
+  const twice = !!match.athlete && (trip.registrations || []).some(r => r !== reg && r.id !== reg.id && r.status !== 'Cancelada' && matchAthleteToRegistration(state, r).records.some(a => match.records.includes(a)));
   if (twice && !alreadyApplied) notes.push('Este atleta está em outra inscrição da viagem: confira');
   const linked = !!match.athlete;
   let status;
@@ -115,7 +135,8 @@ export function calcRegistrationRestitution(state, trip, reg, today = todayIso()
   if (alreadyApplied && saved.reimbursementId && !reimbursement) notes.push('O reembolso foi cancelado ou recusado no Financeiro');
   if (blocked && !alreadyApplied) notes.push(blocked);
   if (match.ambiguous) notes.push('Mais de um atleta possível: vincule manualmente');
-  return { reg, matchType: match.matchType, ambiguous: match.ambiguous, athlete: match.athlete, teamsSummary: elig.teamsSummary, qualifiedTeamsCount: elig.qualifiedTeamsCount, from: elig.from, to: elig.to, autoTier, finalTier, purchasedTier, lote, amount, abatimentoAmount, estornoAmount, status, alreadyApplied, reimbursement, notes, paid: regPaid(reg) };
+  if (match.records.length > 1 && !alreadyApplied) notes.push(`${match.records.length} cadastros desta pessoa somados`);
+  return { reg, matchType: match.matchType, ambiguous: match.ambiguous, athlete: match.athlete, records: match.records, teamsSummary: elig.teamsSummary, qualifiedTeamsCount: elig.qualifiedTeamsCount, from: elig.from, to: elig.to, autoTier, finalTier, purchasedTier, lote, amount, abatimentoAmount, estornoAmount, status, alreadyApplied, reimbursement, notes, paid: regPaid(reg) };
 }
 
 export const frequencyText = calc => calc.teamsSummary.map(t => `${t.teamName} ${t.present}/${t.total} (${t.pct}%)`).join(', ');

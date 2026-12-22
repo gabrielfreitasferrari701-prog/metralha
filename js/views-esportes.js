@@ -219,13 +219,17 @@ function openRollCall(ctx, team, training, isNew) {
       const name = m.querySelector('#qaName').value.trim(), turma = m.querySelector('#qaTurma').value.trim(), raw = m.querySelector('#qaCpf').value.trim(), cpf = normalizeCpf(raw);
       if (!name) return toast('Informe o nome.');
       if (raw && !cpf) return toast('CPF precisa ter 11 dígitos.');
-      if ((state.athletes || []).some(a => (cpf && normalizeCpf(a.cpf) === cpf) || normalizeName(a.name) === normalizeName(name))) return toast('Já existe atleta com esse nome ou CPF. Use "Adicionar atleta existente".');
-      const a = { id: uid('at'), name, turma, cpf, phone: '', email: '', teamIds: [team.id], joinedAt: todayIso() };
-      (state.athletes ||= []).push(a);
+      /* Quem já joga em outra modalidade ganha este time no mesmo cadastro. */
+      const same = (state.athletes || []).filter(a => (cpf && normalizeCpf(a.cpf) === cpf) || (normalizeName(a.name) === normalizeName(name) && !(cpf && normalizeCpf(a.cpf)) && !(turma && a.turma && normalizeName(a.turma) !== normalizeName(turma))));
+      if (same.some(a => a.teamIds.includes(team.id))) return toast('Essa pessoa já está neste time. Se for outra com o mesmo nome, informe a turma ou o CPF.');
+      if (same.length > 1) return toast('Há mais de um cadastro com esse nome. Informe a turma ou o CPF.');
+      let a = same[0];
+      if (a) { a.teamIds.push(team.id); a.cpf ||= cpf; a.turma ||= turma; }
+      else { a = { id: uid('at'), name, turma, cpf, phone: '', email: '', teamIds: [team.id], joinedAt: todayIso() }; (state.athletes ||= []).push(a); }
       if (persist() === false) return closeModal();
       const label = document.createElement('label');
       label.className = 'product-item roll-item att-item'; label.dataset.q = normalizeName(name + ' ' + turma);
-      label.innerHTML = `<span><strong>${esc(name)}</strong> <span class="text-dim att-turma">${esc(turma)}</span></span><input type="checkbox" value="${a.id}" checked/>`;
+      label.innerHTML = `<span><strong>${esc(a.name)}</strong> <span class="text-dim att-turma">${esc(a.turma || '')}</span></span><input type="checkbox" value="${a.id}" checked/>`;
       label.querySelector('input').addEventListener('change', upd);
       m.querySelector('#rcList').prepend(label);
       ['#qaName', '#qaTurma', '#qaCpf'].forEach(s => { m.querySelector(s).value = ''; });
