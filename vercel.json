@@ -25,6 +25,7 @@
     ]
   },
   "rewrites": [
+    { "source": "/financeiro", "destination": "/financeiro.html" },
     {
       "source": "/admin",
       "destination": "/admin.html"
@@ -87,6 +88,8 @@
     }
   ],
   "redirects": [
+    { "source": "/financeiro", "has": [{ "type": "host", "value": "metralha.vercel.app" }], "destination": "https://metralha-publico.vercel.app/financeiro", "permanent": false },
+    { "source": "/financeiro.html", "has": [{ "type": "host", "value": "metralha.vercel.app" }], "destination": "https://metralha-publico.vercel.app/financeiro", "permanent": false },
     {
       "source": "/admin",
       "has": [
