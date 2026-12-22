@@ -353,7 +353,45 @@ async function initDirectorGate() {
   const form = document.getElementById('directorGateForm');
   const errEl = document.getElementById('gateErr');
   const btn = document.getElementById('gateSubmitBtn');
-  const lock = message => { errEl.textContent = message || ''; gate.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar no Painel'; };
+  const okEl = document.getElementById('gateOk');
+  const modeBtn = document.getElementById('gateModeBtn');
+  let creating = false;
+  const setMode = create => {
+    creating = create;
+    for (const [group, field] of [['gateNameGroup', 'name'], ['gateRepeatGroup', 'repeat']]) {
+      document.getElementById(group).classList.toggle('hidden', !create);
+      form.elements[field].required = create;
+    }
+    form.elements.password.minLength = create ? 8 : 6;
+    form.elements.password.autocomplete = create ? 'new-password' : 'current-password';
+    btn.disabled = false; btn.textContent = create ? 'Criar minha conta' : 'Entrar no Painel';
+    modeBtn.textContent = create ? 'Já tenho conta' : 'Criar conta';
+    errEl.textContent = ''; okEl.textContent = '';
+  };
+  const lock = message => { errEl.textContent = message || ''; gate.classList.remove('hidden'); btn.disabled = false; btn.textContent = creating ? 'Criar minha conta' : 'Entrar no Painel'; };
+  modeBtn.addEventListener('click', () => setMode(!creating));
+
+  // A conta nasce sem nenhum acesso: o administrador libera as áreas em Acessos.
+  async function createAccount(fd) {
+    const password = String(fd.get('password'));
+    if (password !== String(fd.get('repeat'))) return lock('As duas senhas não são iguais.');
+    btn.disabled = true; btn.textContent = 'Criando...'; errEl.textContent = ''; okEl.textContent = '';
+    const { data, error } = await supabase.auth.signUp({
+      email: String(fd.get('email')).trim(), password,
+      options: { data: { full_name: String(fd.get('name')).trim() }, emailRedirectTo: location.origin + location.pathname }
+    });
+    if (error) {
+      const text = `${error.code || ''} ${error.message || ''}`;
+      return lock(/not.authorized|sending confirmation|rate.limit/i.test(text) ? 'Não foi possível enviar o e-mail de confirmação. Avise o administrador.'
+        : /already/i.test(text) ? 'Este e-mail já tem conta. Use "Já tenho conta".'
+        : /password/i.test(text) ? 'Senha fraca. Use pelo menos 8 caracteres, com letras e números.'
+        : 'Não foi possível criar a conta. Tente de novo.');
+    }
+    if (data?.session) await supabase.auth.signOut();
+    form.reset(); setMode(false);
+    okEl.textContent = data?.session ? 'Conta criada. Falta o administrador liberar seu acesso.'
+      : 'Confira seu e-mail para confirmar a conta. Depois o administrador libera seu acesso.';
+  }
   async function enter() {
     try {
       const { data: sess } = await supabase.auth.getSession();
@@ -375,6 +413,8 @@ async function initDirectorGate() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    if (creating) return createAccount(fd).catch(() => lock('Não foi possível criar a conta. Verifique a internet.'));
+    okEl.textContent = '';
     btn.disabled = true; btn.textContent = 'Entrando...'; errEl.textContent = '';
     const { error } = await supabase.auth.signInWithPassword({ email: String(fd.get('email')).trim(), password: String(fd.get('password')) });
     if (error) return lock(/invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : error.message);

@@ -47,9 +47,8 @@ function personCard(person, reload) {
 export function renderAcessos() {
   return {
     html: `<div class="page-header"><h1>Acessos</h1><p class="text-muted">Quem pode entrar no painel e quais áreas cada pessoa vê.</p></div>
-      <div class="card" style="margin-bottom:12px"><h3 class="card-title">Adicionar uma pessoa</h3>
-        <p class="text-muted">1. No Supabase, abra Authentication, Users, Add user, Create new user. Informe o e-mail e uma senha, com "Auto Confirm User" marcado.<br>2. Volte aqui, marque as áreas dela e salve.</p>
-        <a class="btn btn-secondary btn-sm" href="https://supabase.com/dashboard/project/vakrcuhpxkscvvqpqbvt/auth/users" target="_blank" rel="noopener" style="text-decoration:none">Abrir usuários no Supabase</a></div>
+      <div class="card" style="margin-bottom:12px"><h3 class="card-title">Liberar uma pessoa</h3>
+        <p class="text-muted">1. A pessoa abre o painel, toca em "Criar conta" e preenche o e-mail e a senha dela.<br>2. Ela aparece no começo desta lista, sem acesso. Confirme que é ela mesma, marque as áreas e salve.<br>Quem recebe qualquer área consegue ler os dados do painel, então libere só quem é da diretoria.</p></div>
       <div id="acessoList"></div>`,
     bind: root => {
       const list = root.querySelector('#acessoList');
@@ -64,7 +63,8 @@ export function renderAcessos() {
           return;
         }
         const note = message ? [el('p', '', message)] : [];
-        list.replaceChildren(...note, ...data.map(person => personCard(person, load)));
+        const waiting = [...data].sort((a, b) => a.roles.length - b.roles.length);
+        list.replaceChildren(...note, ...waiting.map(person => personCard(person, load)));
       };
       load();
     }
