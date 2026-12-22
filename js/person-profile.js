@@ -1,7 +1,8 @@
+import { plansOf, cachedPlans } from './especial-core.js';
 // Ficha da pessoa: qualquer nome no painel vira um atalho para ela.
 import { esc, fmtBRL } from './store.js';
 import { personIndex, personRecord, phoneIndex, dialable } from './person-core.js';
-import { fmtDate, badge, statusBadge, kpi, sum, avatar, openDrawer, closeDrawer, openProofModal } from './ui.js';
+import { todayIso, fmtDate, badge, statusBadge, kpi, sum, avatar, openDrawer, closeDrawer, openProofModal } from './ui.js';
 import { personKey } from './comprovantes-core.js';
 
 const SKIP = 'a,input,textarea,select,option,label,svg,script,style,h1,.person-head,.person-link,.sheet-table,.subtabs,[contenteditable],.person-phone,.acc-list';
@@ -10,6 +11,21 @@ const SPLIT = /(\s+[•·|—–-]\s+|\s*[,;()]\s*)/;
 const WA_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
 
 const waAnchor = (name, phone, className, label = '', from = '') => `<a class="${className}" href="https://wa.me/${phone}" target="_blank" rel="noopener" title="Conversar no WhatsApp${from ? `: número cadastrado como ${esc(from)}` : ''}" aria-label="WhatsApp de ${esc(name)}">${WA_ICON}${label}</a>`;
+
+/* Quem só existe no parcelamento especial também tem ficha (a lista vem vazia para quem não é do financeiro). */
+function index(state) {
+  const names = personIndex(state);
+  for (const p of cachedPlans()) if (!names.has(personKey(p.person_name))) names.set(personKey(p.person_name), p.person_name);
+  return names;
+}
+function phones_(state, can) {
+  const phones = phoneIndex(state, can);
+  if (can('financeiro')) for (const p of cachedPlans()) {
+    const key = personKey(p.person_name), phone = dialable(p.phone);
+    if (phone && !phones.has(key)) phones.set(key, phone);
+  }
+  return phones;
+}
 
 /* O botão fica fora do nome (e fora do botão do nome, quando houver). */
 function addWhatsApp(root, phones) {
@@ -79,6 +95,7 @@ function profileHtml(name, data, can, hasOriginal, phone, phoneFrom) {
     can('lojinha') || money ? section('Pedidos da loja', list(data.orders, ['Itens', 'Data', 'Total', 'Situação'], o => [esc(Array.isArray(o.items) ? o.items.map(i => `${i.qty || 1}x ${i.name}`).join(', ') : o.items || o.code || '—'), date(o.date || o.createdAt), fmtBRL(o.total), statusBadge(o.status || '—')])) : '',
     can('eventos') || money ? section('Eventos e ingressos', list(data.eventOrders, ['Evento', 'Ingressos', 'Total', 'Situação'], ({ event, order }) => [esc(event.name), String((order.tickets || []).length), fmtBRL(order.total), statusBadge(order.status || '—')])) : '',
     can('esportes') ? section('Esportes', list(data.athletes, ['Atleta', 'Times'], a => [esc(a.name), String((a.teamIds || []).length)])) : '',
+    money ? specialSection(name) : '',
     money ? section('Extrato', list(data.transactions, ['Lançamento', 'Data', 'Valor'], t => [esc(t.desc || '—'), date(t.date), fmtBRL(t.amount)])) : '',
     money ? section('Reembolsos', list(data.reimbursements, ['Descrição', 'Valor', 'Situação'], r => [esc(r.desc || '—'), fmtBRL(r.amount), statusBadge(r.status || '—')])) : '',
     money ? section('Comprovantes', list(proofs.map((p, i) => ({ p, i })), ['Referente a', 'Valor', 'Arquivo'], ({ p, i }) => [esc(p.title), fmtBRL(p.amount), `<button type="button" class="btn btn-secondary btn-xs" data-proof="${i}">Ver comprovante</button>`])
@@ -98,14 +115,24 @@ function profileHtml(name, data, can, hasOriginal, phone, phoneFrom) {
     ${data.similar.length ? section('Nomes parecidos', `<p class="text-dim fin-small">Pode ser a mesma pessoa escrita de outro jeito.</p><div class="pill-btns">${data.similar.map(([key, other]) => `<button type="button" class="btn btn-ghost btn-xs" data-similar="${esc(key)}">${esc(other)}</button>`).join('')}</div>`) : ''}`;
 }
 
+/* Parcelamento especial: só aparece para admin e tesouraria (o banco não entrega para outras contas). */
+function specialSection(name) {
+  const rows = plansOf(name, personKey).flatMap(plan => plan.parcels.map(part => ({ plan, part })));
+  if (!rows.length) return '';
+  const day = iso => String(iso).split('-').reverse().join('/');
+  const status = ({ plan, part }) => part.status === 'pago' ? 'Pago' : plan.status === 'cancelado' ? 'Cancelado' : part.status === 'em_analise' ? 'Conferir' : part.due_date < todayIso() ? 'Atrasado' : 'A vencer';
+  return section('Parcelamento especial (Pix)', list(rows, ['Referente a', 'Vencimento', 'Valor', 'Situação'], row => [
+    esc(`${row.plan.description} • ${row.part.number ? 'parcela ' + row.part.number : 'entrada'}`), day(row.part.due_date), fmtBRL(row.part.amount_cents / 100), statusBadge(status(row))]));
+}
+
 /* getState e getContext vêm do painel; allowed diz quais áreas a pessoa logada pode ver. */
 export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
   let queued = false;
   const scan = () => {
     queued = false;
     if (!document.body || document.body.classList.contains('locked')) return;
-    const state = getState(), names = personIndex(state), areas = allowed();
-    const phones = phoneIndex(state, area => areas.has(area));
+    const state = getState(), names = index(state), areas = allowed();
+    const phones = phones_(state, area => areas.has(area));
     for (const id of ['mainContent', 'modalRoot', 'drawerRoot']) { const root = document.getElementById(id); if (root) { decorate(root, names); addWhatsApp(root, phones); } }
   };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
@@ -113,11 +140,11 @@ export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
 
   let passing = false;
   function show(key, original = null) {
-    const state = getState(), name = personIndex(state).get(key);
+    const state = getState(), name = index(state).get(key);
     if (!name) return;
     const data = personRecord(state, key), areas = allowed(), can = area => areas.has(area);
     document.getElementById('modalRoot').classList.remove('over-drawer');
-    const phones = phoneIndex(state, can);
+    const phones = phones_(state, can);
     openDrawer(profileHtml(name, data, can, !!original, phones.get(key) || '', phones.from.get(key)), root => {
       root.classList.add('person-drawer');
       root.dataset.person = key;

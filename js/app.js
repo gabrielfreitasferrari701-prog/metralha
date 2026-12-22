@@ -1,3 +1,4 @@
+import { loadPlans } from './especial-core.js';
 import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
@@ -457,6 +458,8 @@ async function initCloud() {
     if (authUser.user_metadata?.full_name) state.user.name = authUser.user_metadata.full_name;
     render();
     mirrorToSheet();
+    // Deixa o histórico da ficha pronto; para quem não é do financeiro o banco devolve vazio.
+    loadPlans().catch(() => {});
   }
 
   supabase.auth.onAuthStateChange(async (_event, session) => {

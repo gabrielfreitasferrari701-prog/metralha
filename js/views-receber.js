@@ -1,3 +1,6 @@
+import { viewEspecial } from './views-especial.js';
+import { cachedPlans } from './especial-core.js';
+const specialToReview = () => cachedPlans().filter(p => p.status === 'ativo').flatMap(p => p.parcels).filter(i => i.status === 'em_analise').length;
 /* A receber: cobranças de todas as origens, compromissos a receber e comprovantes. */
 import { esc, fmtBRL } from './store.js';
 import { todayIso, fmtDate, badge, kpi, filterChips, emptyState, confirmDialog, copyText, shortCode, uid, sum, bindLiveSearch, openProofModal } from './ui.js';
@@ -66,10 +69,10 @@ function charges(ctx) {
 
 export function viewReceber(ctx, obligations) {
   const { state, rerender } = ctx;
-  const inner = section === 'compromissos' ? obligations(ctx) : section === 'comprovantes' ? viewComprovantes(ctx) : { html: charges(ctx), bind: root => bindCharges(ctx, root) };
+  const inner = section === 'compromissos' ? obligations(ctx) : section === 'comprovantes' ? viewComprovantes(ctx) : section === 'especial' ? viewEspecial(ctx) : { html: charges(ctx), bind: root => bindCharges(ctx, root) };
   const reviewing = proofsInReview(state);
   return {
-    html: `<div class="fin-subnav" role="tablist">${[['cobrancas', 'Cobranças'], ['compromissos', 'Compromissos'], ['comprovantes', 'Comprovantes' + (reviewing ? ` (${reviewing})` : '')]].map(([id, label]) => `<button type="button" role="tab" class="trip-tab ${section === id ? 'active' : ''}" aria-selected="${section === id}" data-rc-section="${id}">${label}</button>`).join('')}</div>${inner.html}`,
+    html: `<div class="fin-subnav" role="tablist">${[['cobrancas', 'Cobranças'], ['compromissos', 'Compromissos'], ['comprovantes', 'Comprovantes' + (reviewing ? ` (${reviewing})` : '')], ['especial', 'Parcelamento especial' + (specialToReview() ? ` (${specialToReview()})` : '')]].map(([id, label]) => `<button type="button" role="tab" class="trip-tab ${section === id ? 'active' : ''}" aria-selected="${section === id}" data-rc-section="${id}">${label}</button>`).join('')}</div>${inner.html}`,
     bind(root) {
       root.querySelectorAll('[data-rc-section]').forEach(b => b.addEventListener('click', () => { section = b.dataset.rcSection; rerender(); }));
       inner.bind?.(root);
