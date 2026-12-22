@@ -3,7 +3,8 @@ export function connect() {
   const url = (process.env.SUPABASE_URL || 'https://vakrcuhpxkscvvqpqbvt.supabase.co').replace(/\/$/, '');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return null;
-  const headers = { apikey: key, Authorization: `Bearer ${key}` };
+  // Só a chave antiga (JWT, começa com "eyJ") vai também no Authorization; as novas "sb_secret_" são recusadas ali.
+  const headers = { apikey: key, ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}) };
   const call = async (path, init = {}) => {
     const res = await fetch(url + path, { ...init, headers: { ...headers, ...init.headers } });
     const text = await res.text();
