@@ -1025,3 +1025,28 @@ body.locked #app { display: none; }
   .member-table td[data-label="Membro"], .member-table td[data-label="Ações"] { grid-column: 1 / -1; }
   .member-table tbody td[data-label="Membro"]::before, .member-table tbody td[data-label="Ações"]::before { content: none; }
 }
+
+/* Celular: permissões viram um cartão por cargo, sem rolar para o lado. */
+@media (max-width: 767px) {
+  .table-wrap:has(> .perm-table) { overflow: visible; }
+  .table-wrap:has(> .perm-table)::before, .table-wrap:has(> .perm-table)::after { display: none; }
+  .data-table.perm-table, .perm-table tbody { display: block; width: 100%; min-width: 0; }
+  .perm-table thead { display: none; }
+  .perm-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .perm-table td { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 0; border: 0; text-align: left !important; white-space: normal; }
+  .perm-table td:first-child, .perm-table td:last-child { display: block; grid-column: 1 / -1; }
+  .perm-table td[data-label]::after { content: attr(data-label); font-size: 12.5px; }
+  .perm-table input[type=checkbox] { width: 22px; height: 22px; min-width: 22px; }
+}
+/* Celular: cabeçalho menor e filtros do extrato em duas colunas. */
+@media (max-width: 767px) {
+  .main-content .page-hero { padding: 12px 14px; margin-bottom: 12px; gap: 8px; min-height: 0; }
+  .main-content .page-hero h1, .main-content .page-hero h2 { font-size: 19px; margin: 0; }
+  .main-content .page-hero p { font-size: 12.5px; margin: 2px 0 0; }
+  .main-content .page-hero .btn { min-height: 38px; padding-block: 6px; }
+  .main-content .fin-inline:has(> #fper) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .main-content .fin-inline:has(> #fper) > .select { width: 100%; min-width: 0; margin: 0; }
+}
+
+/* Um campo escondido tem que sumir (ex.: conta de destino fora de transferência). */
+.form-group[hidden] { display: none !important; }

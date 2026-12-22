@@ -945,3 +945,11 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
  footer a, footer button, .sf-director-link { display:inline-block; min-height:36px; padding-block:8px; }
  .strip-btn { min-height:36px !important; }
 }
+/* Celular: títulos menores, para o conteúdo aparecer logo. */
+@media(max-width:600px){
+  .sf-section { padding: 20px 0; }
+  .sf-heading h2 { font-size: 23px; line-height: 1.2; margin-bottom: 6px; }
+  .sf-heading p { font-size: 13px; line-height: 1.45; }
+  .sf-heading { margin-bottom: 14px !important; }
+  .sf-heading .sf-eyebrow { font-size: 11px; margin-bottom: 4px; }
+}
