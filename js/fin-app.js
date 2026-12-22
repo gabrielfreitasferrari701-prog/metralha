@@ -4,7 +4,7 @@ import { ORG, parseCents, money, today, brDate, friendlyError } from './fin-core
 const root = document.getElementById('app');
 const PAGE = 50;
 const CENTERS = [['geral', 'Geral'], ['bateria', 'Bateria'], ['esportes', 'Esportes'], ['eventos', 'Eventos'], ['lojinha', 'Lojinha'], ['viagens', 'Viagens'], ['associacao', 'Associação']];
-const TABS = [['resumo', 'Visão geral'], ['extrato', 'Extrato'], ['lancar', 'Lançar'], ['transferir', 'Transferir'], ['comprovantes', 'Comprovantes'], ['contas', 'Contas'], ['fechamento', 'Fechar mês']];
+const TABS = [['resumo', 'Visão geral'], ['extrato', 'Extrato'], ['lancar', 'Lançar'], ['transferir', 'Transferir'], ['pagar', 'A pagar'], ['receber', 'A receber'], ['comprovantes', 'Comprovantes'], ['contas', 'Contas'], ['fechamento', 'Fechar mês']];
 const view = { tab: 'resumo', account: '', from: today().slice(0, 8) + '01', to: today(), search: '', offset: 0 };
 let accounts = [];
 let turn = 0;
@@ -170,6 +170,9 @@ const screens = {
     }, 'Transferência gravada.'))];
   },
 
+  pagar: () => billsScreen('pagar'),
+  receber: () => billsScreen('receber'),
+
   async comprovantes() {
     const pending = unwrap(await supabase.from('receipts').select('id, module, file_name, payer_name, amount_cents, bank_reference, created_at').eq('org_id', ORG).eq('status', 'pending').order('created_at', { ascending: false }).limit(100));
     return [
@@ -290,6 +293,67 @@ async function review(receipt) {
       h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => dialog.close() }, 'Fechar'),
       h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: run(decide(false, () => ({ p_reason: reason.value.trim() }), 'Comprovante recusado.')) }, 'Recusar'),
       accounts.length ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: run(decide(true, () => ({ p_account: account.value }), 'Aprovado e lançado no caixa.')) }, 'Aprovar') : null));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function billsScreen(kind) {
+  const payable = kind === 'pagar';
+  const bills = unwrap(await supabase.from('finance_bills').select('id, kind, description, category, counterparty, amount_cents, due_date').eq('org_id', ORG).eq('kind', kind).eq('status', 'aberta').order('due_date').limit(200));
+  const total = bills.reduce((sum, b) => sum + Number(b.amount_cents), 0);
+  const late = bills.filter(b => b.due_date < today()).length;
+  return [
+    card(payable ? 'Contas a pagar em aberto' : 'Valores a receber em aberto',
+      h('p', { class: 'text-muted' }, `${money(total)} em ${bills.length} conta(s)${late ? `, ${late} vencida(s)` : ''}. Só entra no caixa quando der baixa.`),
+      bills.length ? table(['Vencimento', 'Descrição', payable ? 'Fornecedor' : 'De quem', 'Valor', 'Ação'], bills.map(b => [
+        h('span', { class: b.due_date < today() ? 'fin-out' : '' }, brDate(b.due_date)), b.description, b.counterparty || '—', money(b.amount_cents),
+        h('button', { class: 'btn btn-secondary btn-xs', type: 'button', onclick: () => settle(b) }, payable ? 'Pagar' : 'Receber')
+      ])) : h('p', { class: 'text-muted' }, 'Nada em aberto.')),
+    card(payable ? 'Nova conta a pagar' : 'Novo valor a receber', form([
+      field('Descrição', input('description', 'text', { required: true, maxlength: 200 })),
+      field('Categoria', input('category', 'text', { required: true, maxlength: 80 })),
+      field('Valor', input('value', 'text', { inputmode: 'decimal', required: true, placeholder: '0,00' })),
+      field('Vencimento', input('due', 'date', { required: true })),
+      field('Centro de custo', select('center', CENTERS, 'geral')),
+      field(payable ? 'Fornecedor (opcional)' : 'De quem (opcional)', input('counterparty', 'text', { maxlength: 120 }))
+    ], 'Cadastrar', (d, key) => rpc('fin_nova_conta_prevista', {
+      p_org: ORG, p_kind: kind, p_description: d.description.trim(), p_category: d.category.trim(), p_amount_cents: cents(d.value),
+      p_due: d.due, p_key: key, p_cost_center: d.center, p_counterparty: d.counterparty.trim() || null
+    }), 'Conta cadastrada.'))
+  ];
+}
+
+function settle(bill) {
+  const dialog = h('dialog', { class: 'fin-dialog card' });
+  const problem = h('p', { class: 'fin-dialog-error' });
+  const account = select('account', accountOptions());
+  const date = input('date', 'date', { value: today(), required: true });
+  const reason = input('reason', 'text', { maxlength: 160, placeholder: 'Obrigatório para cancelar' });
+  const act = (name, args, done) => async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    problem.textContent = '';
+    try {
+      await rpc(name, { p_org: ORG, p_bill: bill.id, ...args() });
+      dialog.close();
+      await show();
+      say(done);
+    } catch (error) {
+      problem.textContent = friendlyError(error);
+      button.disabled = false;
+    }
+  };
+  dialog.append(
+    h('h2', { class: 'card-title' }, bill.description),
+    h('p', { class: 'text-muted' }, `${money(bill.amount_cents)} · vence ${brDate(bill.due_date)}`),
+    accounts.length ? h('div', { class: 'fin-row' }, field('Conta', account), field(bill.kind === 'pagar' ? 'Data do pagamento' : 'Data do recebimento', date)) : h('p', { class: 'text-muted' }, 'Cadastre uma conta do caixa antes de dar baixa.'),
+    field('Motivo do cancelamento', reason),
+    problem,
+    h('div', { class: 'fin-pages' },
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => dialog.close() }, 'Fechar'),
+      h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: act('fin_cancelar_conta', () => ({ p_reason: reason.value.trim() }), 'Conta cancelada.') }, 'Cancelar conta'),
+      accounts.length ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: act('fin_baixar_conta', () => ({ p_account: account.value, p_date: date.value }), 'Baixa feita e lançada no caixa.') }, 'Dar baixa') : null));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
