@@ -1105,3 +1105,39 @@ body.locked #app { display: none; }
   .rest-table td{border:0;padding:4px 0}
   .rest-table td::before{content:attr(data-label);display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
 }
+
+/* ===== Celular como tela principal (22/12/2026) ===== */
+@media (max-width: 760px) {
+  /* Menos altura no topo: a faixa "Diretoria / módulo" fica só com o favorito, ao lado do título. */
+  .navigation-context { position: relative; z-index: 2; }
+  .navigation-context .context-inner { position: relative; height: 28px; min-height: 0; justify-content: flex-end; }
+  .navigation-context .context-path { display: none; }
+  .navigation-context .context-favorite { position: absolute; right: 0; top: 0; min-height: 36px; height: 36px; font-size: 0; gap: 0; padding: 0; justify-content: center; border: 0; }
+  #mainContent { padding-top: 6px !important; }
+  .main-content .page-hero p, #mainContent .page-hero p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* Abas e filtros em uma linha, deslizando com o dedo. */
+  #mainContent .chip-row, #mainContent .trip-subnav, #mainContent .fin-subnav, #mainContent .spc-subnav, #mainContent .shop-bar-left, #mainContent .ag-filters {
+    display: flex; flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #mainContent .chip-row::-webkit-scrollbar, #mainContent .trip-subnav::-webkit-scrollbar, #mainContent .fin-subnav::-webkit-scrollbar, #mainContent .shop-bar-left::-webkit-scrollbar, #mainContent .ag-filters::-webkit-scrollbar { display: none; }
+  #mainContent .chip-row > *, #mainContent .trip-subnav > *, #mainContent .fin-subnav > *, #mainContent .spc-subnav > *, #mainContent .shop-bar-left > *, #mainContent .ag-filters > * { flex: 0 0 auto; white-space: nowrap; }
+
+  /* Alvos de toque de pelo menos 40px. */
+  #mainContent .btn, #mainContent .chip, #mainContent .subtab-btn, #mainContent .trip-tab, #mainContent .shop-subnav-btn, #mainContent .event-tab,
+  #modalRoot .btn, #drawerRoot .btn { min-height: 40px; }
+  #mainContent .pick-toggle { min-height: 56px; }
+  #mainContent .icon-btn, #mainContent .reg-person-button { min-width: 40px; min-height: 40px; }
+  #mainContent summary { min-height: 40px; align-content: center; }
+  #mainContent input[type="range"] { min-height: 40px; }
+
+  /* Atletas em cartões, sem rolagem lateral. */
+  .ath-table, .ath-table tbody, .ath-table tr, .ath-table td { display: block; width: 100% !important; min-width: 0 !important; }
+  .ath-table thead { display: none; }
+  .ath-table tr { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
+  .ath-table td { border: 0 !important; padding: 3px 0 !important; }
+  .ath-table td::before { content: attr(data-label); display: block; font-size: 11px; text-transform: uppercase; color: var(--text-muted); }
+
+  /* Janelas: botões sempre à mão, mesmo com o teclado aberto. */
+  #modalRoot .modal-footer { position: sticky; bottom: 0; background: var(--bg-card); padding-top: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); z-index: 3; }
+}

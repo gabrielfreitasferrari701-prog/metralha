@@ -956,3 +956,17 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
 
 /* Redesenhar a mesma tela não repete o efeito de entrada (parecia piscar). */
 #sfMain.is-still .sf-section { animation: none; }
+
+/* ===== Celular como tela principal (22/12/2026) ===== */
+@media (max-width: 760px) {
+  .top-strip { flex-wrap: nowrap !important; }
+  .top-strip > :not(.strip-btn) { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-strip > :not(.strip-btn) br { display: none; }
+  .strip-btn { flex: 0 0 auto; }
+  .sf-util-btn, .strip-btn { min-height: 40px; min-width: 40px; }
+  .sf-filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; padding: 10px !important; }
+  .sf-filter-bar .sf-select { font-size: 16px !important; text-overflow: ellipsis; padding: 6px 4px !important; }
+}
+@media (max-width: 420px) {
+  .sf-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
