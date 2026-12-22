@@ -148,9 +148,234 @@
         {
           "type": "host",
           "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "aba"
         }
       ],
       "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "evento"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "form"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "ingresso"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "pagar"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "parceiro"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "parcela"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "politica"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "porta"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "produto"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "promo"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "validar"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "viagem"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "plano"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        },
+        {
+          "type": "query",
+          "key": "modalidade"
+        }
+      ],
+      "destination": "https://metralha.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-publico.vercel.app"
+        }
+      ],
+      "destination": "/admin",
       "permanent": false
     },
     {
@@ -172,28 +397,6 @@
           "value": "metralha-teste.vercel.app"
         }
       ],
-      "destination": "https://metralha.vercel.app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "metralha-diretoria.vercel.app"
-        }
-      ],
-      "destination": "https://metralha.vercel.app/",
-      "permanent": false
-    },
-    {
-      "source": "/admin",
-      "has": [
-        {
-          "type": "host",
-          "value": "metralha-teste.vercel.app"
-        }
-      ],
       "destination": "https://metralha-publico.vercel.app/admin",
       "permanent": false
     },
@@ -202,7 +405,7 @@
       "has": [
         {
           "type": "host",
-          "value": "metralha-diretoria.vercel.app"
+          "value": "metralha-teste.vercel.app"
         }
       ],
       "destination": "https://metralha-publico.vercel.app/admin",
@@ -220,40 +423,7 @@
       "permanent": false
     },
     {
-      "source": "/admin/(.*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "metralha-diretoria.vercel.app"
-        }
-      ],
-      "destination": "https://metralha-publico.vercel.app/admin",
-      "permanent": false
-    },
-    {
       "source": "/admin.html",
-      "has": [
-        {
-          "type": "host",
-          "value": "metralha-teste.vercel.app"
-        }
-      ],
-      "destination": "https://metralha-publico.vercel.app/admin",
-      "permanent": false
-    },
-    {
-      "source": "/admin.html",
-      "has": [
-        {
-          "type": "host",
-          "value": "metralha-diretoria.vercel.app"
-        }
-      ],
-      "destination": "https://metralha-publico.vercel.app/admin",
-      "permanent": false
-    },
-    {
-      "source": "/diretoria",
       "has": [
         {
           "type": "host",
@@ -268,7 +438,7 @@
       "has": [
         {
           "type": "host",
-          "value": "metralha-diretoria.vercel.app"
+          "value": "metralha-teste.vercel.app"
         }
       ],
       "destination": "https://metralha-publico.vercel.app/admin",
@@ -280,6 +450,61 @@
         {
           "type": "host",
           "value": "metralha-teste.vercel.app"
+        }
+      ],
+      "destination": "https://metralha-publico.vercel.app/admin",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-diretoria.vercel.app"
+        }
+      ],
+      "destination": "https://metralha-publico.vercel.app/admin",
+      "permanent": false
+    },
+    {
+      "source": "/admin",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-diretoria.vercel.app"
+        }
+      ],
+      "destination": "https://metralha-publico.vercel.app/admin",
+      "permanent": false
+    },
+    {
+      "source": "/admin/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-diretoria.vercel.app"
+        }
+      ],
+      "destination": "https://metralha-publico.vercel.app/admin",
+      "permanent": false
+    },
+    {
+      "source": "/admin.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-diretoria.vercel.app"
+        }
+      ],
+      "destination": "https://metralha-publico.vercel.app/admin",
+      "permanent": false
+    },
+    {
+      "source": "/diretoria",
+      "has": [
+        {
+          "type": "host",
+          "value": "metralha-diretoria.vercel.app"
         }
       ],
       "destination": "https://metralha-publico.vercel.app/admin",

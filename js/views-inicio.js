@@ -327,7 +327,7 @@ export function renderDashboard(ctx) {
         });
       });
       root.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => {
-        if (b.dataset.sc === 'copy') { const url = location.origin + '/'; copyText(url,toast); return; }
+        if (b.dataset.sc === 'copy') { const url = 'https://metralha.vercel.app/'; copyText(url,toast); return; }
         const [r, s] = b.dataset.sc.split('|'); go(r, s);
       }));
       root.querySelectorAll('[data-ag-open]').forEach(el => el.addEventListener('click', () => {

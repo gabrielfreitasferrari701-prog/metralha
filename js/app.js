@@ -229,7 +229,7 @@ function renderAuthBanner() {
 /* Abre o site público de verdade (o mesmo que os alunos veem), na aba certa. */
 function openPublicStore(initialTab = 'products') {
   const map = { products: 'loja', event: 'eventos', esportes: 'modalidades', socios: 'associado', parceiros: 'parceiros', links: 'links', compras: 'loja' };
-  window.open(`/?aba=${map[initialTab] || 'inicio'}`, '_blank', 'noopener');
+  window.open(`https://metralha.vercel.app/?aba=${map[initialTab] || 'inicio'}`, '_blank', 'noopener');
 }
 
 const navItems = NAV_GROUPS.flatMap(group => group.items);
@@ -398,7 +398,7 @@ document.getElementById('mobileMenuBtn').addEventListener('click', () => {
 document.getElementById('sidebarOverlay').addEventListener('click', closeMobileMenu);
 document.getElementById('brandHomeBtn').addEventListener('click', () => navigate('dashboard'));
 document.getElementById('sidebarProfileBtn').addEventListener('click', () => { navigate('perfil', 'carteirinha'); closeMobileMenu(); });
-document.getElementById('mobilePublicBtn')?.addEventListener('click', () => window.open('/', '_blank'));
+document.getElementById('mobilePublicBtn')?.addEventListener('click', () => window.open('https://metralha.vercel.app/', '_blank'));
 
 /* ==================== DIRECTOR GATE (ADMIN.HTML) ==================== */
 function initDirectorGate() {
