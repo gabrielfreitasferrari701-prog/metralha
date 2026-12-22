@@ -986,3 +986,6 @@ body.theme-light .card, body.theme-light .kpi-card { box-shadow: 0 2px 8px rgba(
 .shop-line-qty {display:inline-flex;gap:4px;margin:4px 0 4px 6px;}.shop-line-qty .icon-btn {width:36px;height:36px;}
 @media(max-width:767px){.shop-line-qty .icon-btn{width:40px;height:40px;}}
 
+
+/* Painel com login: nada aparece antes do acesso ser conferido. */
+body.locked #app { display: none; }

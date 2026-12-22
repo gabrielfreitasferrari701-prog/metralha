@@ -36,6 +36,10 @@ export const visibleEvents = (state) => { const sc = eventScope(state); return s
 
 export const ALWAYS_ROUTES = ['turmas', 'perfil'];
 
+/* Acesso vindo do banco (painel com login): vale por cima dos cargos gravados no aparelho. */
+let serverAccess = null;
+export const setServerAccess = access => { serverAccess = access; };
+
 /* ---------------- Datas ---------------- */
 export const iso = (d) => { const x = parseDate(d); return x ? `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` : ''; };
 export function addMonths(isoDay, n) { const d = parseDate(isoDay) || new Date(); const r = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); r.setDate(Math.min(d.getDate(),new Date(r.getFullYear(),r.getMonth()+1,0).getDate())); return iso(r); }
@@ -114,6 +118,7 @@ export function currentMember(state) {
 /* Saldo em caixa: só Presidência e Tesouraria enxergam (as demais áreas veem o resto do financeiro, sem o saldo). */
 export const BALANCE_ROLES = ['Presidência', 'Tesouraria'];
 export function canSeeBalance(state) {
+  if (serverAccess) return serverAccess.finance;
   let viewAs = ''; try { viewAs = sessionStorage.getItem('metralha_view_as') || ''; } catch {}
   if (viewAs) return BALANCE_ROLES.includes(viewAs);
   const me = currentMember(state); if (!me) return true;
@@ -150,6 +155,7 @@ export function queueSalesRecon(state) {
   return n;
 }
 export function allowedRoutes(state, viewAsRole = '') {
+  if (serverAccess) return new Set(serverAccess.routes);
   let perms;
   if (viewAsRole) perms = permsForRoles(state, [viewAsRole], false);
   else { const me = currentMember(state); perms = me ? permsForRoles(state, memberRoles(me), !!me.isAdmin) : { ...ALL_ON }; }

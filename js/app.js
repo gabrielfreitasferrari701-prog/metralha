@@ -11,7 +11,9 @@ import { renderViagens } from './views-viagens.js';
 import { renderTurmas, renderPerfil, applyAppearance } from './views-gestao.js';
 import { renderMembros } from './views-membros.js';
 import { renderFinanceiro } from './views-financeiro.js';
-import { allowedRoutes, isRetiredModule } from './members-core.js';
+import { allowedRoutes, isRetiredModule, setServerAccess } from './members-core.js';
+import { accessFor } from './acesso.js';
+import { renderAcessos } from './views-acessos.js';
 import { renderEsportes } from './views-esportes.js';
 import { openSearch } from './search.js';
 import { renderSite, renderHistorico } from './views-site.js';
@@ -58,6 +60,7 @@ if (state.storeConfig?.primaryColor) {
 }
 
 const ICONS = {
+  acessos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   dashboard: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   agenda: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   lojinha: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
@@ -76,7 +79,7 @@ const ICONS = {
 const NAV_GROUPS = [
   { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }] },
   { label: 'Gestão', items: [{ id: 'membros', label: 'Membros & Sócios' }, { id: 'financeiro', label: 'Gestão Financeira' }, { id: 'esportes', label: 'Esportes' }] },
-  { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }] },
+  { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }, { id: 'acessos', label: 'Acessos' }] },
   { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
 ];
 
@@ -133,66 +136,6 @@ document.addEventListener('click', (e) => {
 });
 
 /* ==================== SUPABASE AUTH MODAL ==================== */
-function openAuthModal(initialMode = 'login') {
-  let mode = initialMode;
-  const drawAuth = () => {
-    openModal(mode === 'login' ? 'Entrar na Conta Metralha' : 'Criar Conta da Diretoria', `
-      <div style="display:flex;gap:8px;margin-bottom:16px;">
-        <button type="button" class="btn btn-sm ${mode === 'login' ? 'btn-primary' : 'btn-secondary'}" id="authTabLogin">Entrar</button>
-        <button type="button" class="btn btn-sm ${mode === 'signup' ? 'btn-primary' : 'btn-secondary'}" id="authTabSignup">Criar Conta</button>
-      </div>
-      <p class="text-muted" style="font-size:12.5px;margin-bottom:14px;">
-        ${mode === 'login' ? 'Entre com seu e-mail e senha para sincronizar os dados da Atlética Metralha na nuvem (Supabase).' : 'Crie sua conta de acesso da Diretoria A.A.A.P.H.K. para salvar alterações no banco de dados.'}
-      </p>
-      <form id="authForm">
-        ${mode === 'signup' ? `<div class="form-group"><label class="form-label">Nome completo</label><input class="input" name="name" required placeholder="Ex: Gabriel Ferrari" /></div>` : ''}
-        <div class="form-group"><label class="form-label">E-mail</label><input class="input" type="email" name="email" required placeholder="voce@atleticametralha.com.br" /></div>
-        <div class="form-group"><label class="form-label">Senha</label><input class="input" type="password" name="password" minlength="6" required placeholder="Mínimo 6 caracteres" /></div>
-        <div id="authErr" class="text-danger" style="font-size:12.5px;margin-bottom:10px;"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="authSubmitBtn">${mode === 'login' ? 'Entrar' : 'Criar Conta'}</button>
-        </div>
-      </form>
-    `, (mRoot) => {
-      mRoot.querySelector('#authTabLogin').addEventListener('click', () => { mode = 'login'; drawAuth(); });
-      mRoot.querySelector('#authTabSignup').addEventListener('click', () => { mode = 'signup'; drawAuth(); });
-      mRoot.querySelector('#authForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const email = String(fd.get('email')).trim();
-        const password = String(fd.get('password'));
-        const name = String(fd.get('name') || '').trim();
-        const errEl = mRoot.querySelector('#authErr');
-        const btn = mRoot.querySelector('#authSubmitBtn');
-        btn.disabled = true;
-        btn.textContent = 'Aguarde...';
-        errEl.textContent = '';
-
-        try {
-          if (mode === 'login') {
-            const { error } = await supabase.auth.signInWithPassword({ email, password });
-            if (error) throw error;
-            closeModal();
-            toast('Login realizado! Sincronizando com o Supabase...');
-          } else {
-            const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name || email.split('@')[0] } } });
-            if (error) throw error;
-            closeModal();
-            if (data.session) toast('Conta criada e conectada à nuvem!');
-            else toast('Conta criada! Verifique seu e-mail para confirmar o login.');
-          }
-        } catch (err) {
-          errEl.textContent = err.message || 'Erro ao autenticar.';
-          btn.disabled = false;
-          btn.textContent = mode === 'login' ? 'Entrar' : 'Criar Conta';
-        }
-      });
-    });
-  };
-  drawAuth();
-}
-
 function renderAuthBanner() {
   const footer = document.querySelector('.sidebar-footer');
   if (!footer) return;
@@ -214,14 +157,14 @@ function renderAuthBanner() {
     `;
     box.querySelector('#btnLogoutCloud')?.addEventListener('click', async () => {
       await supabase.auth.signOut();
-      toast('Sessão encerrada.');
+      location.reload();
     });
   } else {
     box.innerHTML = `
-      <div class="text-muted" style="font-size:12px;margin-bottom:6px">Demonstração · Dados neste aparelho</div>
-      <button class="btn btn-primary btn-sm" id="btnOpenLogin" style="width:100%;">Entrar / Sincronizar Nuvem</button>
+      <div class="text-muted" style="font-size:12px;margin-bottom:6px">Sessão encerrada</div>
+      <button class="btn btn-primary btn-sm" id="btnOpenLogin" style="width:100%;">Entrar</button>
     `;
-    box.querySelector('#btnOpenLogin')?.addEventListener('click', () => openAuthModal('login'));
+    box.querySelector('#btnOpenLogin')?.addEventListener('click', () => location.reload());
   }
 }
 
@@ -351,7 +294,7 @@ function render() {
   renderSidebar();
   const main = document.getElementById('mainContent');
   const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
-  const map = { dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
   let view;
@@ -401,35 +344,40 @@ document.getElementById('sidebarProfileBtn').addEventListener('click', () => { n
 document.getElementById('mobilePublicBtn')?.addEventListener('click', () => window.open('https://metralha.vercel.app/', '_blank'));
 
 /* ==================== DIRECTOR GATE (ADMIN.HTML) ==================== */
-function initDirectorGate() {
+// Sem sessão com acesso liberado, o painel fica escondido e nada é carregado da nuvem.
+async function initDirectorGate() {
   const gate = document.getElementById('directorGate');
-  if (!gate) return;
-  const unlock = () => gate.classList.add('hidden');
-  /* Demonstração: o painel abre direto, sem tela de entrada. O login da nuvem continua no rodapé da barra lateral. */
-  sessionStorage.setItem('metralha_director_ok', '1'); unlock(); return;
-  gate.classList.remove('hidden');
-  document.getElementById('gateDemoBtn')?.addEventListener('click', () => {
-    sessionStorage.setItem('metralha_director_ok', '1');
-    unlock();
-    toast('Modo Diretoria ativado! Para salvar na nuvem, faça login no rodapé.');
-  });
-  document.getElementById('directorGateForm')?.addEventListener('submit', async (e) => {
+  const form = document.getElementById('directorGateForm');
+  const errEl = document.getElementById('gateErr');
+  const btn = document.getElementById('gateSubmitBtn');
+  const lock = message => { errEl.textContent = message || ''; gate.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar no Painel'; };
+  async function enter() {
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const user = sess?.session?.user;
+      if (!user) return lock();
+      const { data: rows, error } = await supabase.from('org_memberships').select('role').eq('org_id', 'org-metralha').eq('user_id', user.id).eq('active', true);
+      if (error) return lock('Não foi possível conferir seu acesso. Verifique a internet e recarregue a página.');
+      if (!rows.length) { await supabase.auth.signOut(); return lock('Seu usuário ainda não foi liberado. Peça ao administrador.'); }
+      sessionStorage.removeItem('metralha_view_as');
+      setServerAccess(accessFor(rows.map(row => row.role)));
+      document.body.classList.remove('locked');
+      gate.classList.add('hidden');
+      render();
+      initCloud();
+    } catch {
+      lock('Não foi possível conferir seu acesso. Verifique a internet e recarregue a página.');
+    }
+  }
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const errEl = document.getElementById('gateErr');
-    const btn = document.getElementById('gateSubmitBtn');
     btn.disabled = true; btn.textContent = 'Entrando...'; errEl.textContent = '';
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email: String(fd.get('email')).trim(), password: String(fd.get('password')) });
-      if (error) throw error;
-      sessionStorage.setItem('metralha_director_ok', '1');
-      unlock();
-      toast('Bem-vindo ao Painel da Diretoria!');
-    } catch (err) {
-      errEl.textContent = err.message || 'E-mail ou senha inválidos.';
-      btn.disabled = false; btn.textContent = 'Entrar no Painel';
-    }
+    const { error } = await supabase.auth.signInWithPassword({ email: String(fd.get('email')).trim(), password: String(fd.get('password')) });
+    if (error) return lock(/invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : error.message);
+    enter();
   });
+  await enter();
 }
 
 /* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
@@ -495,7 +443,6 @@ mountSearchButtons();
 auditBaseline(state);checkpointSaved();
 render();
 initDirectorGate();
-initCloud();
 
 /* === Mobile Native UX + Offline Pill + Native Dropdown Closer + Global Error Shield (Admin) === */
 (function initAdminMobileUX() {
