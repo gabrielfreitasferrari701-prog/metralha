@@ -2,8 +2,10 @@
 import { fmtBRL, esc } from './store.js';
 import { todayIso, fmtDate, badge, kpi, emptyState, confirmDialog, copyText, waLink, openDrawer, closeDrawer } from './ui.js';
 import { postTx, undoTx } from './members-core.js';
-import { commitLocal } from './local-commit.js';
-import { cachedPlans, loadPlans, buildParcels, createPlan, updatePlan, updateParcel, uploadProof, proofUrl, planLink } from './especial-core.js';
+import { commitLocal, stateCheckpoint } from './local-commit.js';
+import { itemsFor, attach, detach, reattach, linkStatus } from './especial-origem.js';
+import { cachedPlans, loadPlans, buildParcels, spread, nextDate, createPlan, updatePlan, updateParcel, uploadProof, proofUrl, planLink, wanted } from './especial-core.js';
+import { scheduleSheetSync } from './sheets-sync.js';
 
 const ORIGINS = ['Associação', 'Lojinha', 'Eventos', 'Viagens', 'Outro'];
 const money = c => fmtBRL(c / 100);
@@ -63,6 +65,8 @@ export function viewEspecial(ctx) {
           return;
         }
         paint();
+        scheduleSheetSync(state);
+        if (wanted.plan && root.isConnected) { const id = wanted.plan; wanted.plan = ''; detail(id); return; }
         if (openPlan && document.querySelector('.esp-drawer')) detail(openPlan);
       };
       const run = async (action, done) => {
@@ -79,6 +83,7 @@ export function viewEspecial(ctx) {
         if (!plan) return;
         openPlan = id;
         const active = plan.status === 'ativo';
+        const linked = linkStatus(state, plan.link);
         const parcels = plan.parcels.map(i => `<div class="esp-part"><div class="esp-part-head"><strong>${label(i)}</strong>${statusOf(i)}</div>
           <div>${money(i.amount_cents)} • vence ${fmtDate(i.due_date)}${i.paid_on ? ` • pago em ${fmtDate(i.paid_on)}` : ''}</div>
           <div class="pill-btns">${(i.proofs || []).map((p, n) => `<button type="button" class="btn btn-secondary btn-sm" data-see="${i.id}" data-n="${n}">Comprovante${i.proofs.length > 1 ? ' ' + (n + 1) : ''}</button>`).join('')}
@@ -88,6 +93,7 @@ export function viewEspecial(ctx) {
         openDrawer(`<div class="person-head"><div><h2>${esc(plan.person_name)}</h2><div class="text-dim">${esc(plan.origin)} • ${esc(plan.description)}</div></div><button type="button" class="btn btn-ghost btn-sm" data-close-drawer>Fechar</button></div>
           <p>Total ${money(plan.total_cents)} • falta ${money(openOf(plan).reduce((t, i) => t + Number(i.amount_cents), 0))}</p>
           ${plan.notes ? `<p class="text-dim">${esc(plan.notes)}</p>` : ''}
+          ${linked ? `<p class="${linked.alive || !active ? 'text-dim' : 'text-danger'}">${linked.alive ? `Ligado a ${linked.area}${linked.code ? ' • pedido ' + esc(linked.code) : ''}` : active ? `Esse item foi cancelado em ${linked.area}. Cancele o parcelamento também, se for o caso.` : `Devolvido para ${linked.area}`}</p>` : ''}
           ${active && plan.link_active ? `<div class="pill-btns"><button type="button" class="btn btn-secondary btn-sm" data-copy>Copiar link secreto</button>${zap(plan, next(plan), 'btn-secondary')}<button type="button" class="btn btn-ghost btn-sm" data-off>Desligar link</button></div>`
             : active ? '<div class="pill-btns"><button type="button" class="btn btn-secondary btn-sm" data-on>Religar link</button></div>' : `<p>${badge('Cancelado', 'neutral')}</p>`}
           <div class="drawer-body">${parcels}
@@ -97,8 +103,8 @@ export function viewEspecial(ctx) {
           drawer.querySelector('[data-copy]')?.addEventListener('click', () => copyText(planLink(plan.token), toast));
           drawer.querySelector('[data-off]')?.addEventListener('click', () => run(() => updatePlan(plan.id, { link_active: false }), 'Link desligado.'));
           drawer.querySelector('[data-on]')?.addEventListener('click', () => run(() => updatePlan(plan.id, { link_active: true }), 'Link religado.'));
-          drawer.querySelector('[data-cancel]')?.addEventListener('click', () => ask('Cancelar parcelamento', 'O link para de funcionar e as cobranças saem da lista. O histórico e o que já foi pago continuam guardados.', () => run(() => updatePlan(plan.id, { status: 'cancelado' }), 'Parcelamento cancelado.'), 'Cancelar parcelamento'));
-          drawer.querySelector('[data-reopen]')?.addEventListener('click', () => run(() => updatePlan(plan.id, { status: 'ativo' }), 'Parcelamento reativado.'));
+          drawer.querySelector('[data-cancel]')?.addEventListener('click', () => ask('Cancelar parcelamento', `${linked?.alive ? `O item volta para ${linked.area}. ` : ''}O link para de funcionar e as cobranças saem da lista. O que já foi pago continua no extrato; se for devolver dinheiro, lance a saída.`, () => run(() => cancelPlan(plan), 'Parcelamento cancelado.'), 'Cancelar parcelamento'));
+          drawer.querySelector('[data-reopen]')?.addEventListener('click', () => run(() => reopenPlan(plan), 'Parcelamento reativado.'));
           drawer.querySelectorAll('[data-see]').forEach(b => b.onclick = async () => {
             const tab = window.open('', '_blank');
             try { const url = await proofUrl(part(b.dataset.see).proofs[Number(b.dataset.n)].path); if (tab) { tab.opener = null; tab.location = url; } else location.href = url; }
@@ -113,6 +119,19 @@ export function viewEspecial(ctx) {
           drawer.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => ask('Desfazer baixa', 'A parcela volta para pendente e o lançamento sai do extrato.', () => run(() => undoPay(part(b.dataset.undo)), 'Baixa desfeita.'), 'Desfazer'));
           drawer.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editForm(plan, part(b.dataset.edit)));
         }, 560);
+      }
+
+      async function cancelPlan(plan) {
+        const restore = stateCheckpoint(state);
+        try { detach(state, plan.link); await updatePlan(plan.id, { status: 'cancelado' }); }
+        catch (error) { restore(); throw error; }
+        persist();
+      }
+      async function reopenPlan(plan) {
+        const restore = stateCheckpoint(state);
+        try { const link = reattach(state, plan.link, plan.total_cents / 100); await updatePlan(plan.id, { status: 'ativo', link: link || {} }); }
+        catch (error) { restore(); throw error; }
+        persist();
       }
 
       /* O extrato é lido por outras áreas, então o lançamento entra sem nome e sem falar em parcelamento. */
@@ -180,28 +199,81 @@ export function viewEspecial(ctx) {
           <div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="phone" type="tel" inputmode="tel" placeholder="(65) 99999-9999"></div>
           <div class="grid-2"><div class="form-group"><label class="form-label">De onde é</label><select class="select" name="origin">${ORIGINS.map(o => `<option>${o}</option>`).join('')}</select></div>
           <div class="form-group"><label class="form-label">O que é</label><input class="input" name="description" required placeholder="Ex.: moletom M, Intermed"></div></div>
-          <div class="grid-2"><div class="form-group"><label class="form-label">Valor total (R$)</label><input class="input" type="number" step="0.01" min="0.01" name="total" required></div>
-          <div class="form-group"><label class="form-label">Entrada (R$, se tiver)</label><input class="input" type="number" step="0.01" min="0" name="entry"></div></div>
-          <div class="grid-3"><div class="form-group"><label class="form-label">Data da entrada</label><input class="input" type="date" name="entryDate" value="${todayIso()}"></div>
+          <div class="grid-2" id="espItemBox"><div class="form-group"><label class="form-label">Item do site</label><select class="select" name="siteItem"></select></div>
+          <div class="form-group"><label class="form-label">Quantidade</label><input class="input" type="number" min="1" max="20" name="qty" value="1"></div></div>
+          <p class="text-dim" id="espItemHint"></p>
+          <div class="grid-3"><div class="form-group"><label class="form-label">Valor total (R$)</label><input class="input" type="number" step="0.01" min="0.01" name="total" required></div>
           <div class="form-group"><label class="form-label">Quantas parcelas</label><input class="input" type="number" min="1" max="60" name="count" value="2" required></div>
           <div class="form-group"><label class="form-label">1º vencimento</label><input class="input" type="date" name="firstDue" required></div></div>
-          <div id="espPreview" class="esp-preview"></div>
+          <div class="grid-2"><div class="form-group"><label class="form-label">Entrada (R$, se tiver)</label><input class="input" type="number" step="0.01" min="0" name="entry"></div>
+          <div class="form-group"><label class="form-label">Data da entrada</label><input class="input" type="date" name="entryDate" value="${todayIso()}"></div></div>
+          <div class="esp-preview"><div class="esp-preview-head"><strong>Parcelas</strong><span class="text-dim">Cada uma pode ter valor e data diferentes</span></div>
+          <div id="espPreview"></div>
+          <div class="esp-preview-foot"><button type="button" class="btn btn-ghost btn-sm" id="espAdd">Adicionar parcela</button><span id="espSum" role="status"></span></div></div>
           <div class="form-group"><label class="form-label">Observação (só o financeiro vê)</label><input class="input" name="notes"></div>
           <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button><button class="btn btn-primary">Criar e gerar link</button></div></form>`, m => {
           const form = m.querySelector('#espForm'), preview = m.querySelector('#espPreview');
           let parcels = [];
+          const totalCents = () => Math.round(Number(form.elements.total.value || 0) * 100);
+          const sumCents = () => parcels.reduce((s, p) => s + p.amount_cents, 0);
+          const sumLine = () => {
+            const line = m.querySelector('#espSum'), diff = totalCents() - sumCents();
+            line.textContent = !parcels.length ? '' : diff === 0 ? `Soma ${money(sumCents())}, fecha com o total` : diff > 0 ? `Soma ${money(sumCents())}, faltam ${money(diff)}` : `Soma ${money(sumCents())}, passou ${money(-diff)}`;
+            line.className = diff === 0 ? 'text-success' : 'text-danger';
+          };
+          const renumber = () => { let n = 0; parcels.forEach(p => { if (p.number !== 0) p.number = ++n; }); };
           const draw = () => {
-            preview.innerHTML = parcels.map((p, n) => `<div class="esp-prow"><span>${label(p)}</span><input class="input" type="date" data-k="due_date" data-n="${n}" value="${p.due_date}" aria-label="Vencimento"><input class="input" type="number" step="0.01" min="0.01" data-k="amount" data-n="${n}" value="${(p.amount_cents / 100).toFixed(2)}" aria-label="Valor"></div>`).join('');
+            preview.innerHTML = parcels.length ? parcels.map((p, n) => `<div class="esp-prow"><span>${label(p)}</span><label>Vence<input class="input" type="date" data-k="due_date" data-n="${n}" value="${p.due_date}"></label><label>Valor (R$)<input class="input" type="number" step="0.01" min="0.01" data-k="amount" data-n="${n}" value="${(p.amount_cents / 100).toFixed(2)}"></label><button type="button" class="btn btn-ghost btn-sm" data-drop="${n}" aria-label="Remover ${label(p)}">Remover</button></div>`).join('')
+              : '<p class="text-dim">Preencha o total e o 1º vencimento para ver as parcelas.</p>';
             preview.querySelectorAll('input').forEach(input => input.onchange = () => {
               const p = parcels[Number(input.dataset.n)];
-              if (input.dataset.k === 'amount') p.amount_cents = Math.round(Number(input.value) * 100); else p.due_date = input.value;
+              if (input.dataset.k !== 'amount') { p.due_date = input.value; return; }
+              p.amount_cents = Math.round(Number(input.value) * 100); p.fixed = true;
+              spread(parcels, totalCents());
+              // atualiza só os valores, para não tirar o cursor do campo seguinte
+              preview.querySelectorAll('[data-k="amount"]').forEach(x => { if (x !== input) x.value = (parcels[Number(x.dataset.n)].amount_cents / 100).toFixed(2); });
+              sumLine();
             });
+            preview.querySelectorAll('[data-drop]').forEach(button => button.onclick = () => {
+              parcels.splice(Number(button.dataset.drop), 1);
+              renumber(); spread(parcels, totalCents()); draw();
+            });
+            sumLine();
           };
           const rebuild = () => {
             const d = new FormData(form);
             parcels = buildParcels({ total: d.get('total'), entry: d.get('entry'), entryDate: d.get('entryDate'), count: d.get('count'), firstDue: d.get('firstDue') });
+            if (parcels[0]?.number === 0) parcels[0].fixed = true;
             draw();
           };
+          m.querySelector('#espAdd').onclick = () => {
+            if (!totalCents() || parcels.length >= 61) { toast('Preencha o valor total primeiro.'); return; }
+            parcels.push({ number: parcels.filter(p => p.number !== 0).length + 1, due_date: nextDate(parcels), amount_cents: 0 });
+            spread(parcels, totalCents()); draw();
+          };
+          draw();
+          const box = m.querySelector('#espItemBox'), hint = m.querySelector('#espItemHint');
+          let items = [];
+          const fillItem = () => {
+            const item = items.find(x => x.value === form.elements.siteItem.value);
+            if (!item) return;
+            form.elements.description.value = item.text;
+            const qty = ['Lojinha', 'Eventos'].includes(form.elements.origin.value) ? Number(form.elements.qty.value) || 1 : 1;
+            form.elements.total.value = (item.price * qty).toFixed(2);
+            rebuild();
+          };
+          const loadItems = () => {
+            const origin = form.elements.origin.value;
+            items = itemsFor(state, origin);
+            box.hidden = origin === 'Outro';
+            form.elements.qty.closest('.form-group').hidden = !['Lojinha', 'Eventos'].includes(origin);
+            form.elements.siteItem.innerHTML = `<option value="">Escolha...</option>` + items.map(x => `<option value="${esc(x.value)}">${esc(x.text)} • ${fmtBRL(x.price)}</option>`).join('');
+            hint.textContent = origin === 'Outro' ? 'Fica só no parcelamento, sem mexer em outra área.' : items.length ? 'Ao criar, a venda entra nessa área e a pessoa já recebe. Você pode mudar o valor combinado.' : 'Não há item disponível nessa área agora.';
+          };
+          form.elements.origin.addEventListener('change', loadItems);
+          form.elements.siteItem.addEventListener('change', fillItem);
+          form.elements.qty.addEventListener('change', fillItem);
+          loadItems();
           ['total', 'entry', 'entryDate', 'count', 'firstDue'].forEach(n => form.elements[n].addEventListener('change', rebuild));
           form.elements.person.addEventListener('change', () => {
             const member = (state.members || []).find(x => x.name === form.elements.person.value);
@@ -210,11 +282,15 @@ export function viewEspecial(ctx) {
           form.onsubmit = async event => {
             event.preventDefault();
             if (!parcels.length || parcels.some(p => !(p.amount_cents > 0) || !p.due_date)) { toast('Confira o total, a entrada, as parcelas e as datas.'); return; }
+            if (sumCents() !== totalCents()) { toast('A soma das parcelas precisa fechar com o valor total.'); return; }
             const d = new FormData(form), button = form.querySelector('.btn-primary');
             button.disabled = true;
+            const restore = stateCheckpoint(state);
             try {
-              openPlan = await createPlan({ person_name: d.get('person'), phone: d.get('phone'), origin: d.get('origin'), description: d.get('description'), notes: d.get('notes') }, parcels);
-            } catch (error) { button.disabled = false; toast(error.message || 'Não foi possível criar.'); return; }
+              const link = attach(state, { origin: d.get('origin'), item: d.get('siteItem'), qty: d.get('qty'), person: String(d.get('person')).trim(), phone: d.get('phone'), total: totalCents() / 100 });
+              openPlan = await createPlan({ person_name: d.get('person'), phone: d.get('phone'), origin: d.get('origin'), description: d.get('description'), notes: d.get('notes'), link }, parcels.map(({ number, due_date, amount_cents }) => ({ number, due_date, amount_cents })));
+              if (link.type) persist();
+            } catch (error) { restore(); button.disabled = false; toast(error.message || 'Não foi possível criar.'); return; }
             closeModal();
             toast('Parcelamento criado.');
             await reload();

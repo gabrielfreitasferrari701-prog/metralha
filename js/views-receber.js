@@ -1,5 +1,5 @@
 import { viewEspecial } from './views-especial.js';
-import { cachedPlans } from './especial-core.js';
+import { cachedPlans, wanted } from './especial-core.js';
 const specialToReview = () => cachedPlans().filter(p => p.status === 'ativo').flatMap(p => p.parcels).filter(i => i.status === 'em_analise').length;
 /* A receber: cobranças de todas as origens, compromissos a receber e comprovantes. */
 import { esc, fmtBRL } from './store.js';
@@ -69,6 +69,7 @@ function charges(ctx) {
 
 export function viewReceber(ctx, obligations) {
   const { state, rerender } = ctx;
+  if (wanted.plan) section = 'especial';
   const inner = section === 'compromissos' ? obligations(ctx) : section === 'comprovantes' ? viewComprovantes(ctx) : section === 'especial' ? viewEspecial(ctx) : { html: charges(ctx), bind: root => bindCharges(ctx, root) };
   const reviewing = proofsInReview(state);
   return {

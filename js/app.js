@@ -459,7 +459,7 @@ async function initCloud() {
     render();
     mirrorToSheet();
     // Deixa o histórico da ficha pronto; para quem não é do financeiro o banco devolve vazio.
-    loadPlans().catch(() => {});
+    loadPlans().then(mirrorToSheet).catch(() => {});
   }
 
   supabase.auth.onAuthStateChange(async (_event, session) => {

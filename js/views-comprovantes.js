@@ -1,9 +1,24 @@
+import { cachedPlans, proofUrl, wanted } from './especial-core.js';
 // Aba Comprovantes do Financeiro: pasta por pessoa e lista completa.
 import { fmtBRL, esc } from './store.js';
 import { fmtDate, sum, statusBadge, badge, kpi, filterChips, emptyState, confirmDialog, openProofModal, bindLiveSearch } from './ui.js';
 import { openReceiptReview } from './receipt-review.js';
 import { updatePaymentProofStatus, uploadProofFile } from './supabase.js';
 import { collectProofs, groupByPerson, personKey, actionsFor, setReview, replaceProof, approval, undoApproval } from './comprovantes-core.js';
+
+/* Comprovantes do parcelamento especial (só o financeiro recebe esses dados do banco). */
+function specialBlock() {
+  const rows = cachedPlans().flatMap(plan => plan.parcels.flatMap(part => (part.proofs || []).map(proof => ({ plan, part, proof }))))
+    .sort((a, b) => String(b.proof.at).localeCompare(String(a.proof.at)));
+  if (!rows.length) return '';
+  const state = ({ plan, part }) => part.status === 'pago' ? 'Aprovado' : plan.status === 'cancelado' ? 'Recusado' : part.status === 'em_analise' ? 'Em análise' : 'Pendente';
+  return `<div class="card fin-block"><div class="card-header"><div><div class="card-title">Parcelamento especial</div><div class="card-subtitle">Aprovar ou recusar é feito na própria parcela</div></div></div>
+    <div class="table-wrap"><table class="data-table fin-receivable-table"><thead><tr><th>Pessoa</th><th>Referente a</th><th class="fin-right">Valor</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+    ${rows.map(row => `<tr><td data-label="Pessoa"><strong>${esc(row.plan.person_name)}</strong></td><td data-label="Referente a">${esc(row.plan.description)} • ${row.part.number ? 'parcela ' + row.part.number : 'entrada'}</td>
+      <td data-label="Valor" class="fin-right tabular">${fmtBRL(row.part.amount_cents / 100)}</td><td data-label="Situação">${status(state(row))}</td>
+      <td data-label="Ações"><div class="rcv-actions"><button type="button" class="btn btn-secondary btn-xs" data-esp-see="${esc(row.proof.path)}">Ver</button><button type="button" class="btn btn-ghost btn-xs" data-esp-open="${row.plan.id}">Abrir parcela</button></div></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
 
 let mode = 'pastas', person = '', filter = 'todos', query = '';
 const FILTERS = [['todos', 'Todos'], ['Em análise', 'Em análise'], ['Aprovado', 'Aprovados'], ['Pendente', 'Pendentes'], ['Recusado', 'Recusados'], ['Sem comprovante', 'Sem comprovante']];
@@ -71,7 +86,7 @@ export function viewComprovantes(ctx) {
   }
 
   return {
-    html: `<div class="grid-3 fin-block">${kpi('Em análise', count('Em análise'), 'Esperando sua conferência', 'warning')}${kpi('Aprovados', count('Aprovado'), fmtBRL(sum(scope.filter(i => i.status === 'Aprovado'), i => i.amount)), 'success')}${kpi('Pendentes ou recusados', count('Pendente') + count('Recusado'), 'Aguardando novo envio ou decisão', 'accent')}</div>
+    html: `${specialBlock()}<div class="grid-3 fin-block">${kpi('Em análise', count('Em análise'), 'Esperando sua conferência', 'warning')}${kpi('Aprovados', count('Aprovado'), fmtBRL(sum(scope.filter(i => i.status === 'Aprovado'), i => i.amount)), 'success')}${kpi('Pendentes ou recusados', count('Pendente') + count('Recusado'), 'Aguardando novo envio ou decisão', 'accent')}</div>
       <div class="card">
         <div class="card-header fin-flex">
           <div><div class="card-title">${open ? 'Pasta de ' + esc(open.name) : 'Comprovantes'}</div><div class="card-subtitle">${open ? `${open.items.length} cobrança(s) dessa pessoa` : 'Uma pasta por pessoa, com tudo que ela pagou e enviou'}</div></div>
@@ -85,6 +100,12 @@ export function viewComprovantes(ctx) {
         ${body}
       </div>`,
     bind(root) {
+      root.querySelectorAll('[data-esp-see]').forEach(button => button.onclick = async () => {
+        const tab = window.open('', '_blank');
+        try { const url = await proofUrl(button.dataset.espSee); if (tab) { tab.opener = null; tab.location = url; } else location.href = url; }
+        catch (error) { tab?.close(); toast(error.message); }
+      });
+      root.querySelectorAll('[data-esp-open]').forEach(button => button.onclick = () => { wanted.plan = button.dataset.espOpen; ctx.navigate('financeiro', 'receber'); });
       bindLiveSearch(root.querySelector('#cpQuery'), v => { query = v; }, rerender);
       root.querySelector('#cpMode')?.addEventListener('change', e => { mode = e.target.value; person = ''; rerender(); });
       root.querySelectorAll('[data-cpf]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.cpf; rerender(); }));

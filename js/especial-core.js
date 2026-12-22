@@ -5,6 +5,8 @@ import { supabase } from './supabase.js';
 const BUCKET = 'parcelamentos';
 const cents = v => Math.round(Number(v || 0) * 100);
 let cache = [];
+// Parcelamento que outra tela pediu para abrir.
+export const wanted = { plan: '' };
 
 export const cachedPlans = () => cache;
 export const plansOf = (name, norm) => cache.filter(p => norm(p.person_name) === norm(name));
@@ -31,6 +33,19 @@ export function buildParcels({ total, entry = 0, entryDate, count, firstDue }) {
   const out = down ? [{ number: 0, due_date: entryDate, amount_cents: down }] : [];
   for (let i = 1; i <= n; i++) out.push({ number: i, due_date: addMonths(firstDue, i - 1), amount_cents: i === n ? rest - each * (n - 1) : each });
   return out;
+}
+
+/* Valores diferentes: o que foi digitado à mão fica; o resto do total é dividido entre as outras parcelas. */
+export function spread(parcels, totalCents) {
+  const free = parcels.filter(p => !p.fixed);
+  const rest = totalCents - parcels.filter(p => p.fixed).reduce((t, p) => t + p.amount_cents, 0);
+  const each = free.length ? Math.floor(rest / free.length) : 0;
+  free.forEach((p, i) => { p.amount_cents = Math.max(0, i === free.length - 1 ? rest - each * (free.length - 1) : each); });
+  return parcels;
+}
+export function nextDate(parcels) {
+  const last = parcels.at(-1)?.due_date;
+  return last ? addMonths(last, 1) : new Date().toLocaleDateString('en-CA');
 }
 
 export async function createPlan(plan, parcels) {

@@ -5,6 +5,11 @@ import { getProofSignedUrl } from './supabase.js';
 import { isStoredProof, proofKey } from './proofs.js';
 import { phoneIndex, dialable } from './person-core.js';
 import { personKey } from './comprovantes-core.js';
+import { cachedPlans, proofUrl } from './especial-core.js';
+
+export const SPECIAL_TAB = '🔒 Parcelamentos';
+// Linhas do parcelamento especial nunca são marcadas como removidas: cancelar é só uma situação.
+const isSpecial = (tab, id) => tab === SPECIAL_TAB || String(id).startsWith('especial:');
 
 const MEMO_KEY = 'metralha_sheet_sync_v1';
 const MAX_ROWS = 120;              // o robô grava linha a linha: lotes curtos não estouram o tempo dele
@@ -18,9 +23,9 @@ const validCpf = (v) => { const c = digits(v); if (c.length !== 11 || /^(\d)\1+$
 const toDataUrl = (blob) => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(blob); });
 /* Comprovante guardado no Storage: baixa com link temporário só na hora de enviar. */
 async function loadFile(f) {
-  if (!f.data && f.stored) {
+  if (!f.data && (f.stored || f.special)) {
     // Um arquivo que não baixa não trava o resto: a linha vai sem ele e é reenviada depois.
-    try { const res = await fetch(await getProofSignedUrl(f.stored.storagePath)); if (res.ok) f.data = await toDataUrl(await res.blob()); } catch {}
+    try { const res = await fetch(f.special ? await proofUrl(f.special) : await getProofSignedUrl(f.stored.storagePath)); if (res.ok) f.data = await toDataUrl(await res.blob()); } catch {}
     f.failed = !f.data;
   }
   return f.data;
@@ -37,7 +42,7 @@ function personIndex(state) {
   return (p) => { for (const k of [digits(p.cpf), str(p.email).toLowerCase(), digits(p.whats).slice(-9)]) { const m = k && idx.get(k); if (m) return m; } return null; };
 }
 
-export function buildSheetRows(state) {
+export function buildSheetRows(state, plans = []) {
   const rows = [], files = {};
   const findMember = personIndex(state);
   const file = (data, name, meta = {}) => { if (!isData(data)) return null; const stored = isStoredProof(data); const h = stored ? hash(proofKey(data)) : hash(data); files[h] = { ...(stored ? { stored: data, data: '' } : { data }), name, ...meta, ...(files[h] || {}) }; return { file: h }; };
@@ -138,7 +143,40 @@ export function buildSheetRows(state) {
     const nome = Object.entries(ans).find(([k]) => /nome/i.test(k))?.[1] || '';
     add('📝 Formulários', r.id, { data: r.date || '', formulario: f.title, nome: str(nome), respostas: lines.join('\n') + (r.test ? '\n(teste)' : '') }, attach, `Formulário ${f.title} - ${nome}`, { origem: 'Formulário', ref: f.title, valor: '' });
   }
+  addSpecial(rows, files, plans);
   return { rows, files };
+}
+
+/* Parcelamento especial (só o financeiro tem esses dados). restrito = o robô recusa se a planilha estiver aberta por link. */
+function addSpecial(rows, files, plans) {
+  const today = new Date().toLocaleDateString('en-CA');
+  for (const plan of plans) {
+    const whats = dialable(plan.phone).slice(2);
+    const owed = plan.parcels.filter(i => i.status !== 'pago').reduce((t, i) => t + Number(i.amount_cents), 0);
+    for (const i of plan.parcels) {
+      const parcela = i.number ? `Parcela ${i.number}` : 'Entrada';
+      const status = i.status === 'pago' ? 'Pago' : plan.status === 'cancelado' ? 'Cancelado' : i.status === 'em_analise' ? 'Em conferência' : i.due_date < today ? 'Atrasada' : 'A vencer';
+      let img = null;
+      (i.proofs || []).forEach((proof, n) => {
+        const h = hash('especial:' + proof.path);
+        files[h] = { special: proof.path, data: '', name: `Parcelamento ${parcela} - ${plan.person_name}`, restrito: true, pessoa: { nome: plan.person_name, cpf: '', whats, email: '', turma: '', socio: '' },
+          secao: 'Parcelamento especial', ref: `${plan.description} — ${parcela}`, at: str(proof.at), valor: num(i.amount_cents / 100) };
+        img = { file: h };
+        rows.push({ tab: '📎 Comprovantes', id: `especial:${i.id}:${n}`, restrito: true, data: { data: str(proof.at), origem: 'Parcelamento especial', ref: `${plan.description} — ${parcela}`, codigo: '', nome: plan.person_name, cpf: '', whats, email: '', turma: '', valor: num(i.amount_cents / 100), status, img } });
+      });
+      rows.push({ tab: SPECIAL_TAB, id: i.id, restrito: true, data: { nome: plan.person_name, whats, origem: plan.origin, descricao: plan.description, parcela, vencimento: i.due_date, valor: num(i.amount_cents / 100), status,
+        pagaEm: i.paid_on || '', total: num(plan.total_cents / 100), falta: num(owed / 100), img } });
+    }
+  }
+}
+
+/* O robô diz se já conhece a aba e se a planilha está fechada. Sem as duas coisas, nada do parcelamento sai do site. */
+export async function specialStatus(config) {
+  try {
+    const info = await (await fetch(config.url, { redirect: 'follow' })).json();
+    if (!info.abas?.includes(SPECIAL_TAB)) return 'antigo';
+    return info.privada ? 'ok' : 'aberta';
+  } catch { return 'semresposta'; }
 }
 
 let timer = null, busy = false, again = false, lastError = '';
@@ -156,18 +194,20 @@ export async function syncToSheet(state, { force = false } = {}) {
   if (busy) { again = true; return { ok: false, error: 'ocupado' }; }
   busy = true;
   try {
-    const { rows, files } = buildSheetRows(state);
+    const plans = cachedPlans();
+    const special = plans.length ? await specialStatus(config) : '';
+    const { rows, files } = buildSheetRows(state, special === 'ok' ? plans : []);
     const memo = force ? { rows: {}, files: {} } : loadMemo();
     memo.rows = memo.rows || {}; memo.files = memo.files || {};
     const seen = new Set();
     const changed = rows.filter(r => { const k = r.tab + '|' + r.id; seen.add(k); const h = hash(JSON.stringify(r.data)); r._k = k; r._h = h; return memo.rows[k] !== h; });
-    const removed = Object.keys(memo.rows).filter(k => !seen.has(k)).map(k => { const [tab, ...id] = k.split('|'); return { tab, id: id.join('|'), _k: k }; });
+    const removed = Object.keys(memo.rows).filter(k => !seen.has(k) && !isSpecial(...k.split(/\|(.*)/))).map(k => { const [tab, ...id] = k.split('|'); return { tab, id: id.join('|'), _k: k }; });
     if (!changed.length && !removed.length) return { ok: true, linhas: 0 };
     // monta lotes respeitando o tamanho
     const batches = []; let cur = { rows: [], files: {}, size: 0 };
     for (const r of changed) {
       const need = {}; let size = JSON.stringify(r.data).length;
-      for (const v of Object.values(r.data)) if (v && v.file && files[v.file] && !memo.files[v.file] && !cur.files[v.file]) { await loadFile(files[v.file]); const { stored, failed, ...send } = files[v.file]; need[v.file] = send; size += send.data.length; }
+      for (const v of Object.values(r.data)) if (v && v.file && files[v.file] && !memo.files[v.file] && !cur.files[v.file]) { await loadFile(files[v.file]); const { stored, special, failed, ...send } = files[v.file]; need[v.file] = send; size += send.data.length; }
       if (cur.rows.length && (cur.size + size > MAX_BATCH || cur.rows.length >= MAX_ROWS)) { batches.push(cur); cur = { rows: [], files: {}, size: 0 }; }
       cur.rows.push(r); Object.assign(cur.files, need); cur.size += size;
     }
@@ -177,10 +217,12 @@ export async function syncToSheet(state, { force = false } = {}) {
       const b = batches[i];
       // arquivo já enviado antes: manda só a referência, o servidor lembra dele
       const filesRef = {}; for (const r of b.rows) for (const v of Object.values(r.data)) if (v && v.file && files[v.file]) filesRef[v.file] = b.files[v.file] || { name: files[v.file].name, data: '' };
-      const body = { token: config.token, rows: b.rows.map(({ tab, id, data }) => ({ tab, id, data })), files: filesRef, removed: i === batches.length - 1 ? removed.map(({ tab, id }) => ({ tab, id })) : [] };
+      const body = { token: config.token, rows: b.rows.map(({ tab, id, data, restrito }) => ({ tab, id, data, restrito })), files: filesRef, removed: i === batches.length - 1 ? removed.map(({ tab, id }) => ({ tab, id })) : [] };
       const res = await fetch(config.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
       const out = await res.json().catch(() => ({}));
       if (!out.ok) { lastError = out.error || `HTTP ${res.status}`; return { ok: false, error: lastError }; }
+      // a planilha foi reaberta no meio do envio: o robô recusou o parcelamento, então não marca como enviado
+      if (out.bloqueado) { b.rows = b.rows.filter(r => !r.restrito); for (const h of Object.keys(filesRef)) if (files[h].restrito) delete filesRef[h]; }
       for (const r of b.rows) if (!Object.values(r.data).some(v => v && v.file && files[v.file]?.failed)) memo.rows[r._k] = r._h;
       for (const h of Object.keys(filesRef)) if (!files[h].failed) memo.files[h] = 1;
       if (i === batches.length - 1) for (const r of removed) delete memo.rows[r._k];

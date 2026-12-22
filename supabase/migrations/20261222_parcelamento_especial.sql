@@ -80,3 +80,19 @@ create policy parcelamentos_financeiro_enviar on storage.objects for insert to a
 
 grant select on public.special_plans to service_role;
 grant select, update on public.special_installments to service_role;
+
+-- vínculo com o item de origem (pedido, inscrição, associação); só o financeiro lê
+alter table public.special_plans add column if not exists link jsonb not null default '{}'::jsonb;
+create or replace function public.esp_criar(p_plano jsonb, p_parcelas jsonb) returns uuid
+language plpgsql security invoker set search_path to '' as $$
+declare v_id uuid; v_total bigint;
+begin
+  select coalesce(sum((x->>'amount_cents')::bigint),0) into v_total from jsonb_array_elements(p_parcelas) x;
+  if v_total<=0 or jsonb_array_length(p_parcelas)>61 then raise exception 'Parcelas inválidas'; end if;
+  insert into public.special_plans(person_name,phone,origin,description,total_cents,notes,link)
+  values (btrim(p_plano->>'person_name'), coalesce(p_plano->>'phone',''), coalesce(p_plano->>'origin','Outro'), btrim(p_plano->>'description'), v_total, coalesce(p_plano->>'notes',''), coalesce(p_plano->'link','{}'::jsonb))
+  returning id into v_id;
+  insert into public.special_installments(plan_id,number,due_date,amount_cents)
+  select v_id, (x->>'number')::int, (x->>'due_date')::date, (x->>'amount_cents')::bigint from jsonb_array_elements(p_parcelas) x;
+  return v_id;
+end $$;

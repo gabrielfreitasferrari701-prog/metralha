@@ -2,7 +2,8 @@
 import { esc } from './store.js';
 import { confirmDialog } from './ui.js';
 import { viewComprovantes } from './views-comprovantes.js';
-import { sheetConfig, syncToSheet, lastSheetSync, sheetError } from './sheets-sync.js';
+import { sheetConfig, syncToSheet, lastSheetSync, sheetError, specialStatus } from './sheets-sync.js';
+import { cachedPlans } from './especial-core.js';
 
 const TABS = [['Comprovantes', 2110204090], ['Pessoas', 1119307079], ['Financeiro', 1075345938], ['Lojinha', 1520091282], ['Ingressos', 1766675717], ['Sócios', 1042637317], ['Viagens', 112281322], ['Parcelas', 1656535266], ['Reembolsos', 1492669050], ['Resumo', 388143496]];
 const link = (href, text, cls = 'btn-secondary') => href ? `<a class="btn ${cls} btn-sm" href="${esc(href)}" target="_blank" rel="noopener">${text}</a>` : '';
@@ -20,6 +21,12 @@ export function viewPlanilhaAuto(ctx) {
     html: card + proofs.html,
     bind(root) {
       proofs.bind?.(root);
+      if (config && cachedPlans().length) specialStatus(config).then(result => {
+        const text = { aberta: 'O parcelamento especial não está indo para a planilha: ela está aberta para qualquer pessoa com o link. No Google, mude o acesso geral para "Restrito".', antigo: 'O robô da planilha ainda não tem a aba de parcelamento.', semresposta: 'Não consegui falar com a planilha para enviar o parcelamento.' }[result];
+        const card = root.querySelector('#plCard');
+        if (!text || !card || card.querySelector('[data-esp-warning]')) return;
+        card.insertAdjacentHTML('beforeend', `<p class="text-danger" data-esp-warning role="status">${text}</p>`);
+      });
       const send = async (force) => {
         toast('Enviando para a planilha...');
         const result = await syncToSheet(state, { force }).catch(error => ({ ok: false, error: String(error.message || error) }));

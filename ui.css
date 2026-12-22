@@ -1075,9 +1075,14 @@ body.locked #app { display: none; }
 .esp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; }
 .esp-part { border-top: 1px solid var(--border); padding: 12px 0; display: flex; flex-direction: column; gap: 6px; }
 .esp-part-head { display: flex; justify-content: space-between; gap: 8px; }
-.esp-preview { margin-bottom: 12px; }
-.esp-prow { display: grid; grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 6px; }
+.esp-preview { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+.esp-preview-head, .esp-preview-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.esp-preview-foot { margin: 8px 0 0; }
+.esp-prow { display: grid; grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border); }
+.esp-prow > span, .esp-prow > button { align-self: end; padding-bottom: 8px; }
+.esp-prow label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
 @media (max-width: 650px) {
   .esp-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .esp-side { flex-direction: row; align-items: center; justify-content: space-between; }
+  .esp-prow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
