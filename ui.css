@@ -1010,3 +1010,18 @@ body.locked #app { display: none; }
 .person-phone form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .person-phone .input { flex: 1; min-width: 160px; width: auto; }
 .plan-tabs { padding: 0 16px 14px; flex-wrap: wrap; }
+
+/* Celular: alvos de toque maiores e lista de membros em cartões. */
+@media (max-width: 767px) {
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; min-width: 20px; }
+  .chip, .seg button, .ag-cat, .ms-see, .link-btn, .btn-sm, .btn-xs, .subtabs button { min-height: 38px; }
+  .seg button { min-width: 44px; }
+  .swatch { width: 40px; height: 40px; }
+  .person-link { padding: 8px 0; }
+  .person-wa { width: 36px; height: 36px; }
+  .rcv-name { min-height: 36px; }
+}
+@media (max-width: 650px) {
+  .member-table td[data-label="Membro"], .member-table td[data-label="Ações"] { grid-column: 1 / -1; }
+  .member-table tbody td[data-label="Membro"]::before, .member-table tbody td[data-label="Ações"]::before { content: none; }
+}

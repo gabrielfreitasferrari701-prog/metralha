@@ -55,12 +55,12 @@ function viewList(ctx) {
   const row = (m) => {
     const s = st(m); const days = m.validUntil ? daysBetween(today, m.validUntil) : null;
     return `<tr data-open-member="${m.id}" style="cursor:pointer;">
-      <td><div style="display:flex;gap:10px;align-items:center;">${avatar(m.name, m.photo)}<div><strong>${esc(m.name)}</strong>${m.isAdmin ? ' ' + badge('Admin', 'accent') : ''}<div class="text-dim" style="font-size:11.5px;">${esc(m.email || '—')} • ${esc(m.phone || '—')}${m.turma ? ` • ${esc(m.turma)}` : ''}</div></div></div></td>
-      <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${memberRoles(m).map(r => badge(r, r === 'Membro' ? 'neutral' : 'accent')).join('')}</div></td>
-      <td>${m.socio ? esc(m.plan || '—') : '<span class="text-dim">—</span>'}</td>
-      <td>${m.validUntil ? `${fmtD(m.validUntil)}${s === 'Ativo' && days !== null && days <= 30 ? `<div class="text-warning" style="font-size:11px;">vence em ${days} dia(s)</div>` : ''}` : '—'}</td>
-      <td>${statusBadge(s)}</td>
-      <td><div class="pill-btns">${m.phone ? `<a class="btn btn-ghost btn-xs" href="${waLink(m.phone, `Olá, ${m.name.split(' ')[0]}!`)}" target="_blank" rel="noopener" data-stop>WhatsApp</a>` : ''}<button class="btn btn-secondary btn-xs" data-open-member="${m.id}">Detalhes</button></div></td></tr>`;
+      <td data-label="Membro"><div style="display:flex;gap:10px;align-items:center;">${avatar(m.name, m.photo)}<div><strong>${esc(m.name)}</strong>${m.isAdmin ? ' ' + badge('Admin', 'accent') : ''}<div class="text-dim" style="font-size:11.5px;">${esc(m.email || '—')} • ${esc(m.phone || '—')}${m.turma ? ` • ${esc(m.turma)}` : ''}</div></div></div></td>
+      <td data-label="Cargos"><div style="display:flex;gap:4px;flex-wrap:wrap;">${memberRoles(m).map(r => badge(r, r === 'Membro' ? 'neutral' : 'accent')).join('')}</div></td>
+      <td data-label="Plano">${m.socio ? esc(m.plan || '—') : '<span class="text-dim">—</span>'}</td>
+      <td data-label="Validade">${m.validUntil ? `${fmtD(m.validUntil)}${s === 'Ativo' && days !== null && days <= 30 ? `<div class="text-warning" style="font-size:11px;">vence em ${days} dia(s)</div>` : ''}` : '—'}</td>
+      <td data-label="Status">${statusBadge(s)}</td>
+      <td data-label="Ações"><div class="pill-btns">${m.phone ? `<a class="btn btn-ghost btn-xs" href="${waLink(m.phone, `Olá, ${m.name.split(' ')[0]}!`)}" target="_blank" rel="noopener" data-stop>WhatsApp</a>` : ''}<button class="btn btn-secondary btn-xs" data-open-member="${m.id}">Detalhes</button></div></td></tr>`;
   };
 
   return {
@@ -71,7 +71,7 @@ function viewList(ctx) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;"><select class="select" id="mSort" style="width:auto;"><option value="name" ${sortBy === 'name' ? 'selected' : ''}>Ordenar: nome</option><option value="valid" ${sortBy === 'valid' ? 'selected' : ''}>Ordenar: validade</option><option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>Ordenar: mais recentes</option></select><button class="btn btn-secondary btn-sm" id="mExport">Exportar CSV</button><button class="btn btn-secondary btn-sm" id="mRemind" ${counts.vencendo + counts.vencidos ? '' : 'disabled'}>Lembrar renovação (${counts.vencendo + counts.vencidos})</button><button class="btn btn-primary btn-sm" id="mAdd">+ Adicionar membro</button></div>
       </div>
       ${filterChips([{ id: 'todos', label: 'Todos', count: counts.todos }, { id: 'ativos', label: 'Sócios ativos', count: counts.ativos }, { id: 'vencendo', label: 'Vencendo', count: counts.vencendo }, { id: 'vencidos', label: 'Vencidos', count: counts.vencidos }, { id: 'nao', label: 'Não sócios', count: counts.nao }, { id: 'diretoria', label: 'Diretoria', count: counts.diretoria }], filter, 'data-mf')}
-      ${list.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Membro</th><th>Cargos</th><th>Plano</th><th>Validade</th><th>Status</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : emptyState('👥', 'Ninguém encontrado', 'Mude o filtro ou a busca.')}
+      ${list.length ? `<div class="table-wrap"><table class="data-table fin-receivable-table member-table"><thead><tr><th>Membro</th><th>Cargos</th><th>Plano</th><th>Validade</th><th>Status</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : emptyState('👥', 'Ninguém encontrado', 'Mude o filtro ou a busca.')}
     </div>`,
     bind(root) {
       const s = root.querySelector('#mSearch');

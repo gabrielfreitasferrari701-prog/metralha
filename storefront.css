@@ -926,9 +926,10 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
 }
 
 @media(max-width:600px){
- .sf-filter-bar{grid-template-columns:1fr!important}
- .sf-filter-bar .sf-select{width:100%!important}
- .sf-whatsapp-float{max-width:44px;white-space:nowrap;overflow:hidden;padding-inline:12px!important}
+ .sf-filter-bar .sf-select{width:100%!important;text-overflow:ellipsis}
+ /* Só o ícone: o texto cortado ficava como "Wh". */
+ .sf-whatsapp-float{width:48px;height:48px;padding:0!important;display:flex;align-items:center;justify-content:center;font-size:0!important}
+ .sf-whatsapp-float::before{content:'💬';font-size:22px;line-height:1}
 }
 
 /* Vitrine: Destaques em 4 colunas e botão redondo "+" no card */
@@ -939,3 +940,8 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
 .sf-quick-add:hover { background: var(--red); }
 .sf-quick-add:active { transform: scale(.94); }
 .sf-quick-add:disabled { background: #a3a3a3; cursor: not-allowed; box-shadow: none; }
+
+@media(max-width:768px){
+ footer a, footer button, .sf-director-link { display:inline-block; min-height:36px; padding-block:8px; }
+ .strip-btn { min-height:36px !important; }
+}

@@ -604,15 +604,15 @@ function render() {
           </div>
           <div class="sf-filter-bar">
             <input class="sf-input" id="sfCatalogSearch" placeholder="Buscar camiseta, caneca, moletom..." value="${esc(searchQuery)}" aria-label="Buscar produtos" style="flex:1;min-width:0;" />
-            <select class="sf-select" id="sfCatSelect" aria-label="Categoria">${categories.map(c => `<option value="${esc(c)}" ${selectedCat === c ? 'selected' : ''}>Categoria: ${esc(c)}</option>`).join('')}</select>
+            <select class="sf-select" id="sfCatSelect" aria-label="Categoria">${categories.map(c => `<option value="${esc(c)}" ${selectedCat === c ? 'selected' : ''}>${c === 'Todas' ? 'Categorias' : esc(c)}</option>`).join('')}</select>
             <select class="sf-select" id="sfPriceSelect" aria-label="Faixa de preço">
-              <option value="Todos" ${priceRange === 'Todos' ? 'selected' : ''}>Todos os preços</option>
+              <option value="Todos" ${priceRange === 'Todos' ? 'selected' : ''}>Preços</option>
               <option value="ate49" ${priceRange === 'ate49' ? 'selected' : ''}>Até R$ 49,99</option>
               <option value="50a99" ${priceRange === '50a99' ? 'selected' : ''}>R$ 50 – R$ 99,99</option>
               <option value="100a199" ${priceRange === '100a199' ? 'selected' : ''}>R$ 100 – R$ 199,99</option>
               <option value="200mais" ${priceRange === '200mais' ? 'selected' : ''}>R$ 200+</option>
             </select>
-            <select class="sf-select" id="sfAvailability" aria-label="Disponibilidade">${[['Todos','Todos os produtos'],['disponivel','Pronta entrega'],['encomenda','Sob encomenda'],['promo','Promoções']].map(([v,l])=>`<option value="${v}" ${availability===v?'selected':''}>${l}</option>`).join('')}</select>
+            <select class="sf-select" id="sfAvailability" aria-label="Disponibilidade">${[['Todos','Entrega'],['disponivel','Pronta entrega'],['encomenda','Sob encomenda'],['promo','Promoções']].map(([v,l])=>`<option value="${v}" ${availability===v?'selected':''}>${l}</option>`).join('')}</select>
             <select class="sf-select" id="sfSortCatalog" aria-label="Ordenação">${[['destaques','Destaques'],['menor','Menor preço'],['maior','Maior preço'],['nome','Nome A–Z']].map(([v,l])=>`<option value="${v}" ${catalogSort===v?'selected':''}>${l}</option>`).join('')}</select>
           </div>
           ${!searchQuery && selectedCat === 'Todas' && priceRange === 'Todos' && availability === 'Todos' && pubProducts.length > 4 ? `<div class="sf-featured"><h3 class="sf-featured-title">Destaques</h3><div class="sf-prod-grid sf-featured-grid">${pubProducts.slice(0, 4).map(renderProductCard).join('')}</div></div>` : ''}
