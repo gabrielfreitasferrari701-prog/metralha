@@ -2,7 +2,7 @@ import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
-import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs } from './supabase.js';
+import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion } from './supabase.js';
 import { renderDashboard, renderAgenda } from './views-inicio.js';
 import { renderLojinha } from './views-lojinha.js';
 import { renderEventos } from './views-eventos.js';
@@ -96,6 +96,7 @@ function persist() {
   if (authUser) {
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
+      if (status === 'conflict') toast('Outra pessoa salvou antes de você. Sua última alteração não foi para a nuvem: recarregue a página e refaça.');
       renderAuthBanner();
     });
   }
@@ -147,8 +148,8 @@ function renderAuthBanner() {
     footer.prepend(box);
   }
   if (authUser) {
-    const label = syncState === 'saving' ? 'Salvando na nuvem...' : syncState === 'error' ? 'Erro ao sincronizar' : 'Nuvem Supabase ativa';
-    const dot = syncState === 'error' ? '#ef4444' : '#10b981';
+    const label = syncState === 'saving' ? 'Salvando na nuvem...' : syncState === 'conflict' ? 'Desatualizado: recarregue' : syncState === 'error' ? 'Erro ao sincronizar' : 'Nuvem Supabase ativa';
+    const dot = syncState === 'error' || syncState === 'conflict' ? '#ef4444' : '#10b981';
     box.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--bg-elevated);border-radius:8px;border:1px solid var(--border-subtle);font-size:11.5px;">
         <span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:${dot};display:inline-block;"></span>${label}</span>
@@ -382,10 +383,12 @@ async function initDirectorGate() {
 
 /* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
 async function initCloud() {
-  const { data: cloudData } = await fetchCloudWorkspace('org-metralha');
+  const { data: cloudData, updatedAt, error: cloudError } = await fetchCloudWorkspace('org-metralha');
+  if (!cloudError && !cloudData) useCloudVersion(null);
+  if (cloudError) toast('Não foi possível ler a nuvem. Nada será gravado nela até você recarregar a página.');
   if (cloudData && typeof cloudData === 'object') {
     Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
-    if(saveState(state)){auditBaseline(state);checkpointSaved();}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
+    if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
     if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
     render();
   }

@@ -27,25 +27,33 @@ export async function fetchCloudWorkspace(workspaceId = 'org-metralha') {
   }
 }
 
+// Versão (updated_at) da cópia que este aparelho carregou. undefined = não carregou, então não grava;
+// null = ainda não existe cópia na nuvem. Só grava por cima da mesma versão, nunca da de outra pessoa.
+let cloudVersion;
+let saving = Promise.resolve();
+export function useCloudVersion(version) { cloudVersion = version; }
+
+async function saveWorkspace(state, user) {
+  if (cloudVersion === undefined) return 'error';
+  if (cloudVersion === 'conflict') return 'conflict';
+  const row = { id: 'org-metralha', name: 'Atlética Metralha', data: state, updated_by: user.id, updated_at: new Date().toISOString() };
+  const table = supabase.from('metralha_workspaces');
+  const { data, error } = cloudVersion === null
+    ? await table.insert(row).select('updated_at')
+    : await table.update(row).eq('id', row.id).eq('updated_at', cloudVersion).select('updated_at');
+  if (error && error.code !== '23505') return 'error';
+  if (error || !data?.length) { cloudVersion = 'conflict'; return 'conflict'; }
+  cloudVersion = data[0].updated_at;
+  return 'synced';
+}
+
 export function scheduleCloudSave(state, user, onStatus) {
   if (!user) return;
   if (saveTimer) clearTimeout(saveTimer);
   onStatus?.('saving');
-  saveTimer = setTimeout(async () => {
-    try {
-      const { error } = await supabase
-        .from('metralha_workspaces')
-        .upsert({
-          id: 'org-metralha',
-          name: 'Atlética Metralha',
-          data: state,
-          updated_by: user.id,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'id' });
-      onStatus?.(error ? 'error' : 'synced');
-    } catch {
-      onStatus?.('error');
-    }
+  saveTimer = setTimeout(() => {
+    // em fila: uma gravação só começa depois que a anterior devolveu a versão nova
+    saving = saving.then(() => saveWorkspace(state, user)).catch(() => 'error').then(status => onStatus?.(status));
   }, 600);
 }
 
