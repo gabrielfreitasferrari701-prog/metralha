@@ -11,7 +11,10 @@ import { fmtBRL, totalBalance, esc } from './store.js';
 import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, parseDate, todayIso, downloadText, sum } from './ui.js';
 import { eventStatus, eventDateLabel, orderFinance } from './events-core.js';
 import { tripStatus, tripDateLabel, docStatus, regPaid } from './trips-core.js';
-import { memberStatus, monthlySeries, canSeeBalance, queueSalesRecon, allowedRoutes, visibleEvents, isBoard } from './members-core.js';
+
+// O saldo oficial é o do Financeiro (banco). O Início não mostra o caixa antigo para não haver dois saldos.
+const canSeeBalance = () => false;
+import { memberStatus, monthlySeries, queueSalesRecon, allowedRoutes, visibleEvents, isBoard } from './members-core.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -195,7 +198,7 @@ export function renderDashboard(ctx) {
   const series = monthlySeries(state, dashPeriod);
   const salesSeries = series.map(s => ({ label: s.label, values: [monthSales(scoped,s.key).total] }));
   const membersSeries = series.map(s => ({ label: s.label, values: [(state.members || []).filter(m => String(m.since || '').startsWith(s.key)).length] }));
-  const shortcuts = [['🛒', 'Vender no PDV', 'lojinha|pdv'], ['🎟️', 'Portaria do evento', 'eventos|porta'], ['🚌', 'Embarque da viagem', 'viagens|onibus'], ['🪪', 'Validar carteirinha', 'membros|carteirinha'], ['➕', 'Lançar no caixa', 'financeiro|extrato'], ['🏅', 'Chamada do treino', 'esportes|calendario'], ['🔗', 'Copiar link do site', 'copy']].filter(x => x[2] === 'copy' || allowed.has(x[2].split('|')[0]));
+  const shortcuts = [['🛒', 'Vender no PDV', 'lojinha|pdv'], ['🎟️', 'Portaria do evento', 'eventos|porta'], ['🚌', 'Embarque da viagem', 'viagens|onibus'], ['🪪', 'Validar carteirinha', 'membros|carteirinha'], ['➕', 'Lançar no caixa', 'financeiro|lancar'], ['🏅', 'Chamada do treino', 'esportes|calendario'], ['🔗', 'Copiar link do site', 'copy']].filter(x => x[2] === 'copy' || allowed.has(x[2].split('|')[0]));
   const poll = state.polls.find(p => pollOpen(p)) || state.polls[0];
   const hr = now.getHours(); const hello = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   const feed = activity(scoped, allowed);

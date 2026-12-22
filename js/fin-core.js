@@ -24,3 +24,18 @@ export function friendlyError(error) {
   if (/row-level security|permission denied/i.test(msg)) return 'Seu usuário não tem permissão para isso.';
   return msg || 'Não foi possível concluir.';
 }
+
+// Uma pasta por pessoa: ignora acentos, maiúsculas e espaços sobrando.
+export const personKey = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+export function groupByPerson(items) {
+  const folders = new Map();
+  for (const item of [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)))) {
+    const key = personKey(item.person) || 'sem nome';
+    if (!folders.has(key)) folders.set(key, { key, name: String(item.person || 'Sem nome').trim(), items: [] });
+    const folder = folders.get(key);
+    folder.items.push(item);
+    // Prefere a grafia com maiúsculas ("João Silva" em vez de "joao silva").
+    if (folder.name === folder.name.toLowerCase()) folder.name = String(item.person || folder.name).trim();
+  }
+  return [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}

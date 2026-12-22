@@ -25,7 +25,6 @@
     ]
   },
   "rewrites": [
-    { "source": "/financeiro", "destination": "/financeiro.html" },
     {
       "source": "/admin",
       "destination": "/admin.html"
@@ -523,6 +522,8 @@
       ],
       "destination": "https://metralha-publico.vercel.app/admin",
       "permanent": false
-    }
+    },
+    { "source": "/financeiro", "destination": "/admin#/financeiro", "permanent": false },
+    { "source": "/financeiro.html", "destination": "/admin#/financeiro", "permanent": false }
   ]
 }

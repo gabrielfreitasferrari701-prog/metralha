@@ -1,0 +1,40 @@
+/* Financeiro (dentro do painel). */
+#fnHost { min-width: 0; }
+#fnScreen { display: grid; gap: 14px; }
+#fnScreen[aria-busy] { opacity: .6; }
+#fnScreen .card { min-width: 0; }
+.fn-row, .fn-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.fn-stats strong { display: block; font-size: 20px; margin-top: 4px; overflow-wrap: anywhere; }
+.fn-form { display: grid; gap: 4px 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 10px; }
+.fn-form > .btn { grid-column: 1 / -1; justify-self: start; }
+.fn-table { width: 100%; border-collapse: collapse; }
+.fn-table th, .fn-table td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.fn-in { color: var(--success); }
+.fn-out { color: var(--danger); }
+.fn-pages { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+.fn-notice { padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 12px; background: var(--success-soft); }
+.fn-notice.bad { background: var(--danger-soft); }
+.fn-dialog { width: min(560px, calc(100vw - 24px)); color: var(--text-primary); border: 1px solid var(--border-strong); }
+.fn-dialog::backdrop { background: rgba(0, 0, 0, .7); }
+.fn-dialog-error { color: var(--danger); grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .fn-table thead { display: none; }
+  .fn-table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--border-strong); }
+  .fn-table td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0; text-align: right; }
+  .fn-table td::before { content: attr(data-label); color: var(--text-muted); text-align: left; }
+}
+.fn-proof { display: block; width: 100%; height: 45vh; object-fit: contain; border: 1px solid var(--border-subtle); margin: 8px 0; }
+.fn-people { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); margin-top: 12px; }
+.fn-person { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; min-width: 0; }
+.fn-person:hover, .fn-person:focus-visible { border-color: var(--accent); }
+.fn-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); font-weight: 700; }
+.fn-person-name { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fn-files { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 12px; }
+.fn-file { display: grid; gap: 6px; align-content: start; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-elevated); overflow-wrap: anywhere; }
+.fn-file-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 17px; }
+.fn-file .btn { justify-self: start; }
+.fn-badge { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.fn-badge.ok { background: var(--success-soft); color: var(--success); }
+.fn-badge.wait { background: var(--warning-soft); color: var(--warning); }
+.fn-badge.no { background: var(--danger-soft); color: var(--danger); }
+.fn-area { font-size: 13px; margin: 16px 0 0; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .06em; }

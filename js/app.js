@@ -11,6 +11,7 @@ import { renderViagens } from './views-viagens.js';
 import { renderTurmas, renderPerfil, applyAppearance } from './views-gestao.js';
 import { renderMembros } from './views-membros.js';
 import { renderFinanceiro } from './views-financeiro.js';
+import { renderFinanceiroNovo } from './views-financeiro-novo.js';
 import { allowedRoutes, isRetiredModule, setServerAccess } from './members-core.js';
 import { accessFor } from './acesso.js';
 import { renderAcessos } from './views-acessos.js';
@@ -234,6 +235,19 @@ function renderNavigationTools(allowed) {
   });
 }
 
+// O caixa antigo continua disponível para consulta; o Financeiro do dia a dia é o novo.
+function renderFinance(ctx) {
+  if (sessionStorage.getItem('metralha_caixa_antigo') !== '1') return renderFinanceiroNovo(ctx);
+  const old = renderFinanceiro(ctx);
+  return {
+    html: `<div class="card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><strong>Caixa antigo: somente para consulta. Lance no Financeiro novo.</strong><button class="btn btn-primary btn-sm" type="button" id="finVoltar">Voltar ao Financeiro</button></div>${old.html}`,
+    bind: root => {
+      old.bind?.(root);
+      root.querySelector('#finVoltar').addEventListener('click', () => { sessionStorage.removeItem('metralha_caixa_antigo'); navigate('financeiro'); render(); });
+    }
+  };
+}
+
 function renderSidebar() {
   const org = state.orgs.find(o => o.id === state.activeOrgId) || state.orgs[0];
   document.getElementById('sidebarOrgName').textContent = org.name;
@@ -295,7 +309,7 @@ function render() {
   renderSidebar();
   const main = document.getElementById('mainContent');
   const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
-  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinance, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
   let view;

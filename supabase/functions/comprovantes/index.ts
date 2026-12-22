@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
   const { data, error } = await admin.from('receipts').insert({
     org_id: ORG, module, storage_path: path, file_name: file.name.slice(0, 255) || `comprovante.${kind.ext}`, mime_type: kind.mime,
     file_size: file.size, sha256, amount_cents: amount, payer_name: text(form.get('payer_name'), 120),
-    bank_reference: text(form.get('bank_reference'), 120), created_by: auth.user.id
+    bank_reference: text(form.get('bank_reference'), 120), reference_note: text(form.get('reference_note'), 200), created_by: auth.user.id
   }).select('id').single();
   if (error) {
     await admin.storage.from('receipts').remove([path]);

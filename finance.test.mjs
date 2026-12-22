@@ -13,3 +13,9 @@ assert.equal(sniff(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))?.ext, 'jpg');
 assert.equal(sniff(new TextEncoder().encode('<svg onload=x>')), null);
 assert.equal(sniff(new Uint8Array(0)), null);
 console.log('comprovantes: ok');
+
+const { groupByPerson } = await import('./js/fin-core.js');
+const pastas = groupByPerson([{ person: 'João  Silva', date: '1' }, { person: 'joao silva', date: '2' }, { person: 'Ana', date: '3' }]);
+assert.equal(pastas.length, 2);
+assert.equal(pastas[1].items.length, 2);
+console.log('pastas: ok');
