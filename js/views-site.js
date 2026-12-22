@@ -86,7 +86,7 @@ export function renderSite(ctx) {
       </div>
       <div class="ms-prev"><div class="ms-ptool"><div class="ms-dev"><button data-ms-dev="desktop" class="${msDevice === 'desktop' ? 'active' : ''}">🖥️ Computador</button><button data-ms-dev="mobile" class="${msDevice === 'mobile' ? 'active' : ''}">📱 Celular</button></div><span class="ms-tip">1 clique: navegar · 2 cliques: editar</span><span id="msPage" class="ms-page">Prévia ao vivo</span></div>
         <div class="ms-tabbar"><span class="ms-tabdot"></span><span id="msTabTitle">${esc(sc(state, 'brand.tab'))}</span></div>
-        <div class="ms-stage" id="msStage"><iframe id="msFrame" title="Prévia do site" src="/?preview=1"></iframe></div></div>
+        <div class="ms-stage" id="msStage"><iframe id="msFrame" title="Prévia do site" src="/index.html?preview=1"></iframe></div></div>
     </div>`,
     bind(root) {
       const $ = (s) => root.querySelector(s);
