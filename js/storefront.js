@@ -5,7 +5,8 @@ import {cleanCart,reviewCart,filterCatalog} from './cart-core.js';
 import './img-fix.js';
 import { BRAND, loadState, saveState, fmtBRL, esc, renderQrSvg, migrateState } from './store.js';
 import { priceInfo, optionList, stockOf, totalStock, hasVariantStock, variantOf, validateCoupon, buildShopOrder, commitShopOrder, formFieldsHtml, readFormAnswers, formOpen, bindFormLogic, realResponses } from './shop-core.js';
-import { fetchCloudWorkspace, logPublicOrder, logFormResponse, submitPaymentProof, fetchPaymentProofsByKey } from './supabase.js';
+import { logPublicOrder, logFormResponse, fetchPaymentProofsByKey } from './supabase.js';
+import { fetchCatalog, fetchCoupon, restoreMember, hydrateLink, hydrateCard, sendPublicProof } from './public-data.js';
 import { modalidadesHtml, atleticaHtml, policyHtml, POLICY_TITLES } from './public-pages.js';
 import { compressImage, readFileAsDataUrl, fmtDate, copyText } from './ui.js';
 import { eventsHtml, bindEvents, getPromoFromUrl } from './public-events.js';
@@ -293,6 +294,7 @@ function openCheckoutModal() {
   const sc = state.storeConfig;
   const needsProof = !sc.autoPix || sc.requireApproval;
   let couponState = { ok: false, discount: 0, msg: '' };
+  const askedCoupons = new Set();
   const subtotal = cartSubtotal();
   const draw = () => {
     const total = Math.max(0, subtotal - couponState.discount);
@@ -339,6 +341,12 @@ function openCheckoutModal() {
     mRoot.querySelectorAll('[data-pol]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); window.open(`/?aba=atletica&politica=${a.dataset.pol}`, '_blank'); }));
     const apply = () => {
       const key = (f.cpf.value || f.whatsapp.value || f.email.value).replace(/\W/g, '');
+      // O cupom é conferido um a um no servidor; a lista de cupons não vai para o navegador.
+      const typed = f.coupon.value.trim().toUpperCase();
+      if (typed.length > 2 && !askedCoupons.has(typed)) {
+        askedCoupons.add(typed);
+        fetchCoupon(typed).then(c => { if (c) { state.coupons = [...(state.coupons || []).filter(x => x.id !== c.id), c]; apply(); } }).catch(() => askedCoupons.delete(typed));
+      }
       couponState = f.coupon.value.trim() ? validateCoupon(state, f.coupon.value, subtotal, key) : { ok: false, discount: 0, msg: '' };
       if (!couponState.ok) couponState.discount = 0;
       mRoot.querySelector('#sfCpMsg').textContent = couponState.msg || '';
@@ -795,10 +803,15 @@ document.getElementById('sfFooterOrdersBtn').addEventListener('click',()=>openAc
 document.getElementById('stripSocioToggle').addEventListener('click', openMemberAreaModal);
 
 async function bootCloud() {
-  const { data } = await fetchCloudWorkspace('org-metralha');
-  if (data && typeof data === 'object' && Array.isArray(data.products) && data.products.length >= 20) {
-    Object.assign(state, data); if (!data._mig) state._mig = {}; migrateState(state);
-  }
+  // Sem resposta do servidor a loja segue com o que já tem neste aparelho.
+  try {
+    const data = await fetchCatalog();
+    if (data && Array.isArray(data.products) && data.products.length) {
+      Object.assign(state, data); if (!data._mig) state._mig = {}; migrateState(state);
+    }
+    await restoreMember(state);
+    await hydrateLink(state, INITIAL_QS);
+  } catch (err) { console.warn('Loja sem conexão com a nuvem', err?.message || err); }
   saveState(state);
   refreshMember(); render();
 }
@@ -940,7 +953,7 @@ async function openInstallmentPage(tok) {
   const latestProof = proofs?.[0] || null;
   if (latestProof && inst.status !== 'Pago' && latestProof.status === 'Em análise') {
     inst.status = 'Em análise';
-    inst.proof = latestProof.proof_data_url;
+    inst.proof = latestProof.proof_data_url || 'enviado';
   }
   const fin = { ...orderFinance(o) };
   // Baixas parciais já recebidas também contam como pagas.
@@ -997,20 +1010,7 @@ async function openInstallmentPage(tok) {
         try {
           const dataUrl = file.type.startsWith('image/') ? await compressImage(file, 1050, 0.76) : await readFileAsDataUrl(file);
           const notes = String(new FormData(e.target).get('notes') || '').trim();
-          const { error } = await submitPaymentProof({
-            targetKey,
-            scope: shop?'link':'evento',
-            eventId: shop?null:ev.id,
-            orderId: o.id,
-            installmentN: inst.n,
-            payerName: o.buyer,
-            payerWhatsapp: o.phone || '',
-            amount: openAmount,
-            proofDataUrl: dataUrl,
-            proofName: file.name,
-            notes
-          });
-          if (error) throw error;
+          await sendPublicProof({ targetKey, payerName: o.buyer, dataUrl, proofName: file.name, notes });
           try{commitLocal(state,()=>saveState(state),()=>{inst.status='Em análise';inst.proof=dataUrl;});}catch{
             toast('Comprovante recebido na nuvem, mas não foi possível atualizar a cópia deste aparelho. Reabra o link para conferir.');btn.type='button';btn.disabled=false;btn.textContent='Recarregar o link para conferir';btn.form.querySelectorAll('input').forEach(el=>el.disabled=true);btn.onclick=()=>openInstallmentPage(tok);return;
           }
@@ -1037,7 +1037,7 @@ async function openPaymentLinkPage(code) {
   const targetKey = `link:${lk.code}`;
   const { data: proofs } = await fetchPaymentProofsByKey(targetKey);
   const latest = proofs?.[0] || null;
-  if (latest && lk.status !== 'Pago' && latest.status === 'Em análise') { lk.status = 'Em análise'; lk.proof = latest.proof_data_url; }
+  if (latest && lk.status !== 'Pago' && latest.status === 'Em análise') { lk.status = 'Em análise'; lk.proof = latest.proof_data_url || 'enviado'; }
   if (lk.status === 'Pago') {
     openModal(`Pagamento confirmado — ${esc(lk.title)}`, `<div class="sf-card" style="text-align:center;padding:24px;background:#ecfdf5;border:2px solid #10b981;"><div style="font-size:40px;">✅</div><h4 style="margin:8px 0 4px;color:#047857;">Cobrança quitada!</h4><p class="sf-small">${esc(lk.title)} • ${fmtBRL(lk.amount)}</p></div>`);
     return;
@@ -1068,8 +1068,7 @@ async function openPaymentLinkPage(code) {
       try {
         const dataUrl = file.type.startsWith('image/') ? await compressImage(file, 1050, 0.76) : await readFileAsDataUrl(file);
         const payer = lk.payerName || String(new FormData(e.target).get('payerName') || 'Pagador').trim();
-        const { error } = await submitPaymentProof({ targetKey, scope: 'link', payerName: payer, payerWhatsapp: lk.payerWhatsapp || '', amount: openAmount, proofDataUrl: dataUrl, proofName: file.name });
-        if (error) throw error;
+        await sendPublicProof({ targetKey, payerName: payer, dataUrl, proofName: file.name });
         try{commitLocal(state,()=>saveState(state),()=>{lk.status='Em análise';lk.proof=dataUrl;lk.payerName=payer;});}catch{
           toast('Comprovante recebido na nuvem, mas não foi possível atualizar a cópia deste aparelho. Reabra o link para conferir.');btn.type='button';btn.disabled=false;btn.textContent='Recarregar o link para conferir';btn.form.querySelectorAll('input').forEach(el=>el.disabled=true);btn.onclick=()=>openPaymentLinkPage(code);return;
         }
@@ -1090,7 +1089,7 @@ function openValidation(code, partnerId = '') {
     return !c ? '' : `<div style="margin-top:14px;padding:16px;border-radius:14px;text-align:center;background:${ok ? '#ecfdf5' : '#fef2f2'};border:2px solid ${ok ? '#10b981' : '#ef4444'};"><div style="font-size:40px;">${ok ? '✅' : '❌'}</div><div style="font-size:18px;font-weight:800;color:${ok ? '#047857' : '#b91c1c'};">${ok ? 'Carteirinha válida' : st === 'Não encontrada' ? 'Código não encontrado' : 'Carteirinha ' + st.toLowerCase()}</div>${m ? `<div style="margin-top:6px;font-size:14px;"><strong>${esc(m.name)}</strong><br/>${esc(m.plan || '')}${m.turma ? ' • ' + esc(m.turma) : ''}<br/>${m.validUntil ? 'Válida até ' + m.validUntil.split('-').reverse().join('/') : ''}</div>` : ''}<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Consultado em ${new Date().toLocaleString('pt-BR')}</div></div>`;
   };
   openModal('Validar carteirinha Metralha', `${partner ? `<p style="font-size:13px;">Parceiro: <strong>${esc(partner.name)}</strong> — ${esc(partner.benefit)}</p>` : ''}<form id="sfValForm" style="display:flex;gap:8px;"><input class="sf-input" name="code" value="${esc(code)}" placeholder="Código da carteirinha" required /><button class="sf-btn sf-btn-primary">Validar</button></form><div id="sfValOut">${show(code)}</div>`, (r) => {
-    r.querySelector('#sfValForm').addEventListener('submit', (e) => { e.preventDefault(); r.querySelector('#sfValOut').innerHTML = show(String(new FormData(e.target).get('code')).trim()); });
+    r.querySelector('#sfValForm').addEventListener('submit', async (e) => { e.preventDefault(); const c = String(new FormData(e.target).get('code')).trim(); try { await hydrateCard(state, c); } catch {} r.querySelector('#sfValOut').innerHTML = show(c); });
   });
 }
 if (IS_PREVIEW) {

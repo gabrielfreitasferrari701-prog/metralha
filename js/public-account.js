@@ -1,3 +1,4 @@
+import { remoteLogin, remoteLogout } from './public-data.js';
 import {pickedQty,orderBalance,orderStage,pickupAvailable} from './shop-core.js';
 import { ticketUrl } from './events-core.js';
 /* Área do associado no site público: entrar com o código da carteirinha (ou e-mail) + WhatsApp cadastrado,
@@ -23,7 +24,7 @@ export function sessionMember(state) {
   return m && m.status !== 'Recusado' ? m : null;
 }
 export const discountActive = (state) => { const m = sessionMember(state); return !!m && memberStatus(m) === 'Ativo'; };
-export function logout() { localStorage.removeItem(KEY); }
+export function logout() { localStorage.removeItem(KEY); remoteLogout(); }
 export function loginAs(m) { try { localStorage.setItem(KEY, JSON.stringify({ memberId: m.id, at: new Date().toISOString() })); return true; } catch { return false; } }
 
 /* Confere identificação (carteirinha ou e-mail) + WhatsApp (últimos 8 dígitos). */
@@ -205,8 +206,13 @@ export function openLogin(api, { reason = '' } = {}) {
       ${guestOrders ? `<button class="sf-btn sf-btn-outline" id="accGuest">Ver compras feitas neste aparelho (${guestOrders})</button>` : ''}
     </div>
   `, (r) => {
-    r.querySelector('#accLoginForm').addEventListener('submit', (e) => {
+    r.querySelector('#accLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
+      const show = msg => { const el = r.querySelector('#accLoginErr'); el.textContent = msg; el.hidden = false; };
+      const button = e.target.querySelector('[type=submit]'); if (button) button.disabled = true;
+      try { await remoteLogin(state, fd.get('ident'), fd.get('phone')); }
+      catch (err) { if (/tentativas/.test(err.message || '')) { if (button) button.disabled = false; return show(err.message); } }
+      if (button) button.disabled = false;
       const res = tryLogin(state, fd.get('ident'), fd.get('phone'));
       if (res.error) { const el = r.querySelector('#accLoginErr'); el.textContent = res.error; el.hidden = false; return; }
       onChange(); const st = memberStatus(res.member);

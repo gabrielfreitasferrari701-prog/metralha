@@ -145,6 +145,13 @@ export async function updatePaymentProofStatus(proofId, status) {
 /* Hidrata comprovantes enviados pelos links públicos (?parcela= e ?pagar=) para dentro do state do painel. */
 export function hydrateIncomingProofs(state, rows = []) {
   if (!state || !Array.isArray(rows) || !rows.length) return 0;
+  // "storage:<caminho>" é o arquivo na pasta privada; vira o mesmo ponteiro usado pelo painel.
+  rows = rows.map(r => {
+    const value = String(r.proof_data_url || '');
+    if (!value.startsWith('storage:')) return r;
+    const storagePath = value.slice(8), mimeType = storagePath.endsWith('.pdf') ? 'application/pdf' : storagePath.endsWith('.png') ? 'image/png' : storagePath.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    return { ...r, proof_data_url: { storagePath, mimeType, fileName: r.proof_name || 'comprovante' } };
+  });
   let changed = 0;
   const byKey = new Map();
   for (const r of rows) {
