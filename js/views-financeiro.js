@@ -1,4 +1,5 @@
 import {openReceiptReview} from './receipt-review.js';
+import {viewComprovantes,proofsInReview} from './views-comprovantes.js';
 import {renderAging} from './views-aging.js';
 import {commitLocal} from './local-commit.js';
 import {viewCostAllocation,viewViability,viewConsolidated} from './views-finance-costs.js';
@@ -14,7 +15,7 @@ import { updatePaymentProofStatus } from './supabase.js';
 const FIN_GROUPS=[
  ['Visão geral',[['rotina','Rotina da Tesouraria'],['projecao','Projeção de caixa'],['vencimentos','Vencimentos por idade']]],
  ['Movimentações',[['extrato','Extrato'],['receber','A receber'],['pagar','A pagar']]],
- ['Conferência',[['conciliacao','Conciliação'],['reembolsos','Reembolsos']]],
+ ['Conferência',[['comprovantes','Comprovantes'],['conciliacao','Conciliação'],['reembolsos','Reembolsos']]],
  ['Gestão',[['planejamento','Planejamento'],['diretorias','Diretorias'],['prestacao','Prestação de contas'],['parcerias','Parcerias'],['relatorios','Relatórios'],['metas','Metas e resultados'],['custos','Custos por operação'],['viabilidade','Rentabilidade'],['consolidado','Consolidado']]],
  ['Configurações',[['contas','Contas'],['config','Categorias e ajustes']]]
 ];
@@ -111,7 +112,7 @@ export function renderFinanceiro(ctx) {
   const { state, navigate } = ctx;
   const writable = finWritable(state);
   const subtab = !writable?'prestacao':TABS.some(([id])=>id===ctx.subtab)?ctx.subtab:!ctx.subtab?'rotina':'extrato';
-  const views = { vencimentos:c=>renderAging(c,financeRoutine(c.state).rows),custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
+  const views = { comprovantes:viewComprovantes,vencimentos:c=>renderAging(c,financeRoutine(c.state).rows),custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>{const a=viewReceivables(ctx),b=viewObligations(ctx,'in');return {html:b.html+'<div style="margin-top:16px;">'+a.html+'</div>',bind:r=>{a.bind?.(r);b.bind?.(r);}};}, pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
   const v = (views[subtab] || viewLedger)(ctx);
   const pendRec = (state.reconciliations || []).filter(r => r.status === 'Pendente').length;
   const pendRb = (state.reimbursements || []).filter(r => r.status === 'Pendente' || r.status === 'Aprovado').length;
@@ -119,7 +120,7 @@ export function renderFinanceiro(ctx) {
   const payOpen = openObligations(state,'out').filter(o=>remaining(o)>0).length;
   const bal=totalBal(state);
   const activeGroup=FIN_GROUPS.find(g=>g[1].some(([id])=>id===subtab))||FIN_GROUPS[0];
-  const countBy={receber:rcvOpen,pagar:payOpen,conciliacao:pendRec,reembolsos:pendRb};
+  const countBy={comprovantes:proofsInReview(state),receber:rcvOpen,pagar:payOpen,conciliacao:pendRec,reembolsos:pendRb};
   const tabLabel=(id,label)=>label+(countBy[id]?' ('+countBy[id]+')':'');
   const tab=(id,label)=>`<button class="subtab-btn ${subtab===id?'active':''}" data-subtab="${id}" ${subtab===id?'aria-current="page"':''}>${tabLabel(id,label)}</button>`;
   const navigation=writable?`<nav class="fin-navigation" aria-label="Áreas financeiras"><div class="fin-mobile-nav"><label for="finMobileSection">Área financeira</label><select class="select" id="finMobileSection">${FIN_GROUPS.map(([label,items])=>`<optgroup label="${label}">${items.map(([id,title])=>`<option value="${id}" ${id===subtab?'selected':''}>${tabLabel(id,title)}</option>`).join('')}</optgroup>`).join('')}</select></div><div class="fin-group-nav">${FIN_GROUPS.map(([label,items])=>{const active=items===activeGroup[1];const n=items.reduce((sum,[id])=>sum+(countBy[id]||0),0);return `<button class="fin-group-btn ${active?'active':''}" data-subtab="${active?subtab:items[0][0]}" aria-pressed="${active}">${label}${n?` <span class="fin-group-count">${n}</span>`:''}</button>`;}).join('')}</div><div class="subtabs fin-tabs">${activeGroup[1].map(([id,title])=>tab(id,title)).join('')}</div></nav>`:`<div class="subtabs fin-tabs">${tab('prestacao','Prestação de contas')}</div>`;
