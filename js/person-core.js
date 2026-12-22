@@ -34,12 +34,15 @@ export function personIndex(state) {
 export const dialable = value => {
   const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '');
   const local = digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
-  // Celular tem 11 dígitos com 9 depois do DDD; o resto de 11 dígitos costuma ser CPF.
-  return /^[1-9]{2}(9\d{8}|[2-9]\d{7})$/.test(local) ? '55' + local : '';
+  // Celular tem 11 dígitos com 9 depois do DDD; fixo tem 10 e começa com 2 a 5. O resto está incompleto ou é CPF.
+  return /^[1-9]{2}(9\d{8}|[2-5]\d{7})$/.test(local) ? '55' + local : '';
 };
 
 /* Nome para comparar grafias: sem partículas, sem sufixos de turma e sem letras dobradas. */
 const nameWords = key => key.replace(/[^a-z ]/g, ' ').replace(/([a-z])\1/g, '$1').split(' ').filter(w => w && !['de', 'da', 'do', 'das', 'dos', 'e'].includes(w));
+/* Só nomes próprios ("Eduarda Cristina") não dizem de quem é o número. */
+const GIVEN = new Set(nameWords('ana antonio beatriz carlos carolina cecilia clara cristina eduarda eduardo emanuel emmanuel felipe fernanda gabriel henrique hugo joao jose julia luis luiza maria mary mateus matheus natan pedro poliana victor victoria vinicius vitor vitoria'));
+const onlyGiven = words => words.slice(1).every(word => GIVEN.has(word));
 const inside = (short, long) => short[0] === long[0] && short.every(word => long.includes(word));
 const compatible = (a, b) => a.length <= b.length ? inside(a, b) : inside(b, a);
 
@@ -54,6 +57,7 @@ function shareSimilarPhones(state, phones) {
     const group = [person];
     for (let i = 0; i < group.length; i++) for (const other of people) if (!group.includes(other) && compatible(group[i].words, other.words)) group.push(other);
     if (group.some((x, i) => group.slice(i + 1).some(y => !compatible(x.words, y.words)))) continue;
+    if (group.length > 1 && onlyGiven(group.reduce((a, b) => b.words.length < a.words.length ? b : a).words)) continue;
     const owners = group.filter(other => phones.has(other.key));
     if (new Set(owners.map(other => phones.get(other.key))).size === 1) found.push([person.key, owners[0]]);
   }
