@@ -1003,3 +1003,9 @@ body.locked #app { display: none; }
 .person-section { margin-top: 18px; }
 .person-section .card-title { margin-bottom: 8px; }
 #modalRoot.over-drawer { z-index: 1200; }
+.person-wa { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 28px; height: 28px; margin-left: 2px; border-radius: 50%; color: #25d366; flex: none; }
+.person-wa:hover, .person-wa:focus-visible { background: rgba(37, 211, 102, .16); }
+.person-phone { margin-top: 10px; font-size: 13px; }
+.person-phone summary { cursor: pointer; color: var(--text-muted); }
+.person-phone form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.person-phone .input { flex: 1; min-width: 160px; width: auto; }

@@ -1,11 +1,25 @@
 // Ficha da pessoa: qualquer nome no painel vira um atalho para ela.
 import { esc, fmtBRL } from './store.js';
-import { fmtDate, badge, statusBadge, kpi, sum, avatar, waLink, onlyDigits, openDrawer, closeDrawer, openProofModal } from './ui.js';
+import { personIndex, personRecord, phoneIndex, dialable } from './person-core.js';
+import { fmtDate, badge, statusBadge, kpi, sum, avatar, openDrawer, closeDrawer, openProofModal } from './ui.js';
 import { personKey } from './comprovantes-core.js';
-import { personIndex, personRecord } from './person-core.js';
 
 const SKIP = 'a,input,textarea,select,option,label,svg,script,style,h1,.person-head,.person-link,.sheet-table,.subtabs,[contenteditable]';
 const SPLIT = /(\s+[•·|—–-]\s+|\s*[,;()]\s*)/;
+
+const WA_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+
+const waAnchor = (name, phone, className, label = '') => `<a class="${className}" href="https://wa.me/${phone}" target="_blank" rel="noopener" title="Conversar no WhatsApp" aria-label="WhatsApp de ${esc(name)}">${WA_ICON}${label}</a>`;
+
+/* O botão fica fora do nome (e fora do botão do nome, quando houver). */
+function addWhatsApp(root, phones) {
+  for (const link of root.querySelectorAll('.person-link:not([data-wa])')) {
+    const phone = phones.get(link.dataset.person);
+    if (!phone) continue;
+    link.dataset.wa = '1';
+    (link.closest('button') || link).insertAdjacentHTML('afterend', waAnchor(link.textContent, phone, 'person-wa'));
+  }
+}
 
 function decorate(root, names) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -39,14 +53,15 @@ const table = (head, rows) => `<div class="table-wrap"><table class="data-table 
 const section = (title, body) => body ? `<section class="person-section"><div class="card-title">${title}</div>${body}</section>` : '';
 const list = (items, head, row) => items.length ? table(head, items.map(row)) : '';
 
-function profileHtml(name, data, can, hasOriginal) {
+function profileHtml(name, data, can, hasOriginal, phone) {
   const money = can('financeiro');
   const c = data.contact;
   const member = data.members[0];
   const open = data.charges.filter(x => !x.paid);
   const personal = money || can('membros') || can('viagens');
-  const facts = personal ? [['CPF', c.cpf], ['RG', c.rg], ['E-mail', c.email], ['WhatsApp', c.phone], ['Turma', c.turma]].filter(f => f[1]) : [['Turma', c.turma]].filter(f => f[1]);
-  const phone = onlyDigits(c.phone);
+  const facts = personal ? [['CPF', c.cpf], ['RG', c.rg], ['E-mail', c.email], ['WhatsApp', phone.slice(2)], ['Turma', c.turma]].filter(f => f[1]) : [['Turma', c.turma]].filter(f => f[1]);
+  const contact = personal || can('lojinha') || can('eventos') || can('esportes');
+  const phoneForm = contact ? `<details class="person-phone"><summary>${phone ? 'Trocar número do WhatsApp' : 'Adicionar WhatsApp'}</summary><form data-phone><input class="input" name="phone" type="tel" inputmode="tel" required placeholder="DDD + número" aria-label="Número do WhatsApp"/><button type="submit" class="btn btn-secondary btn-sm">Salvar</button></form></details>` : '';
   const showMoney = x => money || can({ Viagens: 'viagens', Associação: 'membros', Lojinha: 'lojinha', Eventos: 'eventos' }[x.source] || 'financeiro');
   const charges = data.charges.filter(showMoney);
   const chargeRow = x => [esc(x.title), date(x.paid ? x.paidAt : x.due), fmtBRL(x.amount), statusBadge(x.status)];
@@ -75,7 +90,8 @@ function profileHtml(name, data, can, hasOriginal) {
     can('lojinha') || money ? kpi('Pedidos', data.orders.length + data.eventOrders.length) : '', can('viagens') || money ? kpi('Viagens', data.trips.length) : ''].join('');
   return `<div class="person-head">${avatar(name, member?.photo)}<div><h2>${esc(name)}</h2><div>${member?.socio ? badge('Sócio', 'success') : badge('Sem associação ativa')}</div></div>
       <button type="button" class="btn btn-ghost btn-sm" data-close-drawer>Fechar</button></div>
-    <div class="pill-btns">${hasOriginal ? '<button type="button" class="btn btn-primary btn-sm" data-original>Abrir este registro</button>' : ''}${phone.length >= 10 && personal ? `<a class="btn btn-secondary btn-sm" href="${esc(waLink(phone))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${member && can('membros') ? '<button type="button" class="btn btn-secondary btn-sm" data-manage>Editar cadastro</button>' : ''}</div>
+    <div class="pill-btns">${hasOriginal ? '<button type="button" class="btn btn-primary btn-sm" data-original>Abrir este registro</button>' : ''}${phone ? waAnchor(name, phone, 'btn btn-success btn-sm', ' Conversar no WhatsApp') : ''}${member && can('membros') ? '<button type="button" class="btn btn-secondary btn-sm" data-manage>Editar cadastro</button>' : ''}</div>
+    ${phoneForm}
     <div class="grid-4 person-kpis">${kpis}</div>
     <div class="drawer-body">${body || '<p class="text-dim">Nada registrado para esta pessoa nas áreas que você acessa.</p>'}</div>
     ${data.similar.length ? section('Nomes parecidos', `<p class="text-dim fin-small">Pode ser a mesma pessoa escrita de outro jeito.</p><div class="pill-btns">${data.similar.map(([key, other]) => `<button type="button" class="btn btn-ghost btn-xs" data-similar="${esc(key)}">${esc(other)}</button>`).join('')}</div>`) : ''}`;
@@ -87,8 +103,9 @@ export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
   const scan = () => {
     queued = false;
     if (!document.body || document.body.classList.contains('locked')) return;
-    const names = personIndex(getState());
-    for (const id of ['mainContent', 'modalRoot', 'drawerRoot']) { const root = document.getElementById(id); if (root) decorate(root, names); }
+    const state = getState(), names = personIndex(state), areas = allowed();
+    const phones = phoneIndex(state, area => areas.has(area));
+    for (const id of ['mainContent', 'modalRoot', 'drawerRoot']) { const root = document.getElementById(id); if (root) { decorate(root, names); addWhatsApp(root, phones); } }
   };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
@@ -99,11 +116,22 @@ export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
     if (!name) return;
     const data = personRecord(state, key), areas = allowed(), can = area => areas.has(area);
     document.getElementById('modalRoot').classList.remove('over-drawer');
-    openDrawer(profileHtml(name, data, can, !!original), root => {
+    openDrawer(profileHtml(name, data, can, !!original, phoneIndex(state, can).get(key) || ''), root => {
       root.classList.add('person-drawer');
       root.dataset.person = key;
       // O botão que era o nome continua acessível por aqui.
       root.querySelector('[data-original]')?.addEventListener('click', () => { closeDrawer(); if (!original.isConnected) return; passing = true; original.click(); passing = false; });
+      root.querySelector('[data-phone]')?.addEventListener('submit', event => {
+        event.preventDefault();
+        const { toast, persist, rerender } = getContext();
+        const phone = dialable(new FormData(event.target).get('phone'));
+        if (!phone) { toast('Número incompleto. Use DDD + número.'); return; }
+        (state.personContacts ||= {})[key] = phone;
+        if (persist() === false) return;
+        toast('WhatsApp salvo.');
+        rerender();
+        show(key);
+      });
       root.querySelectorAll('[data-similar]').forEach(b => b.addEventListener('click', () => show(b.dataset.similar)));
       root.querySelector('[data-manage]')?.addEventListener('click', () => { closeDrawer(); manage(data.members[0].id); });
       root.querySelectorAll('[data-proof]').forEach(b => b.addEventListener('click', () => {
@@ -116,6 +144,8 @@ export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
 
   const activate = event => {
     if (passing) return;
+    // O WhatsApp abre sem acionar a linha onde ele está.
+    if (event.target.closest?.('.person-wa')) { event.stopPropagation(); return; }
     const link = event.target.closest?.('.person-link');
     if (!link || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
     event.preventDefault();

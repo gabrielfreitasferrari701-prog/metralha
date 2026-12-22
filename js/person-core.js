@@ -30,6 +30,31 @@ export function personIndex(state) {
   return names;
 }
 
+/* Número no padrão do wa.me (55 + DDD + número); vazio se não der para discar. */
+export const dialable = value => {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '');
+  const local = digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
+  return local.length === 10 || local.length === 11 ? '55' + local : '';
+};
+
+/* Telefone de cada pessoa, só a partir das áreas que o login pode ver. O digitado na ficha vale primeiro. */
+export function phoneIndex(state, can) {
+  const phones = new Map(), all = can('financeiro');
+  const add = (name, ...values) => {
+    const key = personKey(name), phone = values.map(dialable).find(Boolean);
+    if (phone && usable(key) && !phones.has(key)) phones.set(key, phone);
+  };
+  const see = area => all || can(area);
+  if (['financeiro', 'membros', 'viagens', 'lojinha', 'eventos', 'esportes'].some(can)) for (const [key, value] of Object.entries(state.personContacts || {})) add(key, value);
+  if (see('membros')) for (const m of state.members || []) add(m.name, m.phone, m.whatsapp);
+  if (see('viagens')) for (const t of state.trips || []) for (const r of t.registrations || []) add(r.name, r.whatsapp, r.phone);
+  if (see('lojinha')) for (const o of state.orders || []) add(buyerOf(o), o.whatsapp, o.phone);
+  if (see('eventos')) for (const e of state.events || []) for (const o of e.orders || []) add(buyerOf(o), o.phone, o.whatsapp);
+  if (see('esportes')) for (const a of state.athletes || []) add(a.name, a.phone, a.whatsapp);
+  if (all) { for (const l of state.paymentLinks || []) add(l.payerName, l.payerWhatsapp); for (const c of state.combos || []) add(c.payer, c.phone); }
+  return phones;
+}
+
 export function personRecord(state, key) {
   const is = name => personKey(name) === key;
   const members = (state.members || []).filter(m => is(m.name));
