@@ -1,3 +1,4 @@
+import { uploadProofFile } from './supabase.js';
 import { bindLiveSearch } from './ui.js';
 import {updatePaymentProofStatus} from './supabase.js';
 import {openReceiptReview} from './receipt-review.js';
@@ -323,7 +324,7 @@ export function openOrderDrawer(ctx, o) {
     root.querySelector('#oProof').addEventListener('change', async (e) => {
       const fl = e.target.files[0]; if (!fl) return;
       if(fl.size>3*1048576||!(/^image\//.test(fl.type)||fl.type==='application/pdf'))return toast('Envie imagem ou PDF de até 3 MB.','error');
-      try{o.proof = /^image\//.test(fl.type) ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl);}catch(err){return toast('Não foi possível ler o comprovante.','error');}
+      try{o.proof = await uploadProofFile(fl, { scope: 'lojinha', refId: o.id });}catch(err){return toast(err.message,'error');}
       orderLog(state,o,'Comprovante anexado');if(persist()===false)return; toast('Comprovante anexado.'); openOrderDrawer(ctx, o);
     });
     root.querySelector('#oOk')?.addEventListener('click', () => {

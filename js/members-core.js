@@ -250,6 +250,7 @@ export function postTx(state, { date = todayIso(), desc, category = 'Outros', ac
   let to = null;
   if (k === 'transfer') { to = accById(state, toAccountId); if (to) to.balance = round2(Number(to.balance || 0) + Math.abs(amount)); }
   const tx = { id: uid('tx'), date, desc, category: k === 'transfer' ? 'Transferência' : category, account: acc?.name || '', accountId: acc?.id || '', toAccountId: to?.id || '', toAccount: to?.name || '', type: k === 'transfer' ? 'Transferência' : signed >= 0 ? 'Receita' : 'Despesa', kind: k, amount: signed, notes, attachment, origin, createdAt: new Date().toISOString() };
+  if (k === 'transfer') tx.transferId = uid('trf');
   (state.transactions = state.transactions || []).unshift(tx);
   return tx;
 }
@@ -334,7 +335,7 @@ export function migrateFinance(state) {
     if (a.kind) continue;
     a.kind = kindOf(a);
     a.active = a.active !== false;
-    a.bank = a.bank || ''; a.pixKey = a.pixKey || ''; a.notes = a.notes || '';
+    a.isSubcash = !!a.isSubcash; a.bank = a.bank || ''; a.pixKey = a.pixKey || ''; a.notes = a.notes || '';
     a.color = a.color || ({ mp: '#38bdf8', bank: '#10b981', cash: '#f5d018', other: '#a78bfa' })[a.kind];
     if (a.kind === 'mp') { a.connected = true; a.connectedAt = todayIso(); a.tokenExpires = addMonths(todayIso(), 6); a.mpUser = 'A.A.A.P.H.K. (simulado)'; }
   }
@@ -369,3 +370,24 @@ export function migrateFinance(state) {
   state.finSettings = state.finSettings || { transparency: false, transparencyRoles: [], monthlyGoal: 0, lowBalanceAlert: 1000 };
 }
 
+
+/* ---------- Subcaixas (ex.: Caixa Bateria) e estornos ---------- */
+export const inCashBox = (state, t, box) => {
+  if (!box) return true;
+  const ids = [accOfTx(state, t)?.id, t.toAccountId].filter(Boolean);
+  return box === 'geral' ? ids.some(id => !accById(state, id)?.isSubcash) : ids.includes(box);
+};
+export const refundedOf = (state, id) => round2((state.transactions || []).filter(t => t.refundOfTxId === id).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0));
+export function refundTx(state, id, { amount, date = todayIso(), reason = '' }) {
+  const original = (state.transactions || []).find(t => t.id === id);
+  if (!original || txKind(original) === 'transfer' || original.refundOfTxId) throw Error('Esse lançamento não aceita estorno.');
+  const value = round2(amount), left = round2(Math.abs(original.amount) - refundedOf(state, id));
+  if (!(value > 0) || value > left) throw Error('O estorno precisa ser maior que zero e não passar do que resta.');
+  if (state.finClosings?.[String(date).slice(0, 7)]) throw Error('O mês dessa data já foi fechado.');
+  const out = txKind(original) === 'in';
+  const tx = postTx(state, { date, desc: 'Estorno: ' + original.desc, category: original.category, accountId: accOfTx(state, original)?.id, amount: out ? -value : value, kind: out ? 'out' : 'in', notes: reason, origin: 'estorno:' + id });
+  tx.refundOfTxId = id;
+  tx.center = original.center || 'Geral';
+  if (original.centerSplit) tx.centerSplit = original.centerSplit.map(x => ({ center: x.center, cents: Math.round(x.cents * value / Math.abs(original.amount)) }));
+  return tx;
+}

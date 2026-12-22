@@ -1,3 +1,4 @@
+import { uploadProofFile } from './supabase.js';
 import {updatePaymentProofStatus} from './supabase.js';
 import {openReceiptReview} from './receipt-review.js';
 import {commitLocal} from './local-commit.js';
@@ -236,7 +237,7 @@ export function openOrderDrawer(ctx, ev, o) {
     root.querySelector('#odViewProofBtn')?.addEventListener('click', showMainProof);
     root.querySelectorAll('[data-tk]').forEach(b => b.addEventListener('click', () => ticketModal(ctx, ev, o.tickets.find(t => t.id === b.dataset.tk), o)));
     root.querySelector('#odSaveHolders').addEventListener('click', () => { o.tickets.forEach(t => { if(t.checkedInAt||o.status!=='Aprovado')return;const name=root.querySelector(`[data-holder="${t.id}"]`).value.trim()||t.holder;const cpf=root.querySelector(`[data-holder-cpf="${t.id}"]`).value;if(name!==t.holder||cpf!==(t.cpf||''))transferTicket(ev,o,t,name,cpf,state.user.name); }); if(persist()===false)return;toast('Titulares salvos; ingressos alterados receberam novo QR.');openOrderDrawer(ctx,ev,o); });
-    root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; const proof=f.type.startsWith('image/')?await compressImage(f,1200):await readFileAsDataUrl(f); if(!attachProof(state,o,proof,{ev})){toast('Pedido cancelado ou indisponível.');return;} if(persist()===false)return; toast(o.status==='Pendente'?'Comprovante anexado. Use Aprovar pagamento após conferir.':'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
+    root.querySelector('#odProof').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; let proof; try { proof = await uploadProofFile(f, { scope: 'eventos', refId: o.id }); } catch (err) { toast(err.message); return; } if(!attachProof(state,o,proof,{ev})){toast('Pedido cancelado ou indisponível.');return;} if(persist()===false)return; toast(o.status==='Pendente'?'Comprovante anexado. Use Aprovar pagamento após conferir.':'Comprovante anexado.'); openOrderDrawer(ctx, ev, o); rerender(); });
     root.querySelector('#odApprove')?.addEventListener('click', () => {
       const inst=o.installments?.[0];
       if(Number(inst?.amount||o.total)>0&&(inst||o.proof||/pix/i.test(o.payment||'Pix'))){
@@ -496,7 +497,7 @@ function viewFinance(ctx, ev) {
         bindSegs(m); const f = m.querySelector('#txForm'); let att = t?.attachment || '';
         const sync = () => { const k = f.kind.value; m.querySelector('#toBox').classList.toggle('hidden', k !== 'transfer'); m.querySelector('#catBox').classList.toggle('hidden', k === 'transfer'); m.querySelector('#accLbl').textContent = k === 'transfer' ? 'Da conta' : 'Conta'; f.category.innerHTML = (EVENT_FIN_CATEGORIES[k] || []).map(c => `<option ${t?.category === c ? 'selected' : ''}>${c}</option>`).join(''); };
         sync(); f.kind.addEventListener('change', sync);
-        m.querySelector('#txAtt').addEventListener('change', async (e) => { if (e.target.files[0]) att = await compressImage(e.target.files[0], 1200); });
+        m.querySelector('#txAtt').addEventListener('change', async (e) => { if (!e.target.files[0]) return; try { att = await uploadProofFile(e.target.files[0], { scope: 'eventos' }); } catch (err) { e.target.value = ''; ctx.toast(err.message); } });
         f.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(f); const data = { kind: fd.get('kind'), desc: fd.get('desc'), amount: money(fd.get('amount')), date: fd.get('date'), category: fd.get('kind') === 'transfer' ? 'Transferência' : fd.get('category'), accountId: fd.get('accountId'), toAccountId: fd.get('kind') === 'transfer' ? fd.get('toAccountId') : '', attachment: att }; if (t) Object.assign(t, data); else ev.transactions.unshift({ id: uid('et'), ...data }); if(persist()===false)return; closeModal(); toast('Transação salva!'); rerender(); });
       });
       root.querySelector('#fnNew')?.addEventListener('click', () => txModal(null));

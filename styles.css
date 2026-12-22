@@ -2493,3 +2493,88 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
 }
 /* Checklist é renderizado pelo módulo operacional compartilhado; mantenha o conteúdo e retire a decoração. */
 .trips-admin .empty-icon {display:none}
+
+/* ---------- Tesouraria: cabeçalho compacto, subabas, A receber, comprovantes ---------- */
+.fin-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:2px 0 12px}
+.fin-header h1{font-size:clamp(20px,2vw,28px);line-height:1.25;margin:0}
+.fin-header p{color:var(--text-secondary);margin:6px 0 0;font-size:13px}
+.fin-header-actions,.fin-inline,.rcv-buttons,.rcv-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fin-subnav{display:inline-flex;max-width:100%;gap:3px;flex-wrap:wrap;padding:3px;margin-bottom:14px;border:1px solid var(--border-subtle);background:var(--bg-elevated);border-radius:10px}
+.fin-block{margin-bottom:14px}
+.fin-gap{margin-top:14px}
+.fin-small{font-size:11.5px}
+.fin-note{font-size:12.5px}
+.fin-auto{width:auto}
+.fin-right{text-align:right}
+.fin-wrap{flex-wrap:wrap;gap:8px}
+.fin-tight{gap:6px}
+.fin-top{align-items:flex-start}
+.fin-grow{flex:1;min-width:220px}
+.fin-color{height:40px}
+.fin-search{flex:1;max-width:280px}
+.fin-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.fin-totals{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin:10px 0}
+.fin-attach{padding:2px 6px;font-size:11.5px;margin-top:4px}
+.fin-result-row{padding:8px 0;border-bottom:1px solid var(--border-subtle)}
+.fin-insights{margin:0;padding-left:18px;font-size:13px;line-height:1.7}
+.fin-dot{width:8px;height:8px;margin-right:5px;display:inline-block;vertical-align:baseline}
+.fin-legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--text-secondary)}
+.fin-alert{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:12px 16px;font-size:13px}
+.fin-alert.warning{border-color:var(--warning);background:var(--warning-soft)}
+.fin-alert.danger{border-color:var(--accent);background:var(--accent-soft)}
+.fin-account.inactive{opacity:.55}
+.fin-account-head{display:flex;justify-content:space-between;gap:10px}
+.fin-account-balance{font-size:22px;font-weight:800}
+.fin-account-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fin-gateway{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg-elevated);font-size:12.5px}
+
+.rcv-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.rcv-card{container-type:inline-size;min-width:0}
+.rcv-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rcv-search{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.rcv-search .select{width:auto}
+.rcv-search .input{flex:1 1 220px;min-width:0;width:auto}
+.rcv-card .chip-row{flex-wrap:wrap;overflow:visible;min-width:0}
+.rcv-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.rcv-table th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary);padding:8px;border-bottom:1px solid var(--border-subtle)}
+.rcv-table td{padding:10px 8px;border-bottom:1px solid var(--border-subtle);vertical-align:top;overflow-wrap:anywhere}
+.rcv-table th:last-child{width:30%}
+.rcv-name{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--text-primary);cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
+.rcv-note{display:block;font-size:11.5px;color:var(--text-secondary);margin-top:3px}
+.rcv-file{cursor:pointer}
+.rcv-lines{list-style:none;margin:0 0 12px;padding:0}
+.rcv-lines li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-subtle)}
+.rcv-lines small,.combo-open small{display:block;color:var(--text-secondary)}
+@container (max-width:720px){
+  .rcv-table,.rcv-table tbody{display:block;width:100%}
+  .rcv-table td{display:block}
+  .rcv-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;width:100%}
+  .rcv-table td:last-child{grid-column:1/-1}
+  .rcv-table thead{display:none}
+  .rcv-table tr{border:1px solid var(--border-subtle);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--bg-elevated)}
+  .rcv-table td{border:0;padding:5px 0}
+  .rcv-table td[data-label]::before{content:attr(data-label);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary)}
+  .rcv-table .rcv-actions .btn{min-height:36px}
+}
+@media (max-width:760px){.rcv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.single-column{display:block;max-width:560px}
+.combo-line{display:grid;gap:8px;border:1px solid var(--border-subtle);border-radius:10px;padding:10px;margin:0 0 10px}
+.combo-open{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle)}
+.combo-total{font-weight:700}
+.review-form{display:block}
+.review-block{margin-bottom:16px}
+.review-check{display:flex;gap:8px;align-items:flex-start;margin-bottom:12px}
+
+.proof-subtitle{font-size:13px;margin:0 0 12px}
+.proof-view{display:flex;align-items:center;justify-content:center;min-height:220px;max-height:65vh;overflow:auto;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:14px;padding:12px;margin-bottom:14px}
+.proof-view.proof-small{min-height:90px;max-height:260px}
+.proof-image{max-width:100%;max-height:60vh;object-fit:contain;border-radius:10px;cursor:zoom-in}
+.proof-view.zoomed{display:block}
+.proof-view.zoomed .proof-image{max-width:none;max-height:none;cursor:zoom-out}
+.proof-small .proof-image{max-height:230px}
+.proof-frame{width:100%;height:60vh;border:0;border-radius:10px;background:#fff}
+.proof-footer{justify-content:space-between;flex-wrap:wrap;gap:8px}
+.proof-links{display:flex;gap:8px;flex-wrap:wrap}
+.rcv-kpis .kpi-card{min-width:0;padding:14px}
+.rcv-kpis .kpi-value{font-size:clamp(18px,1.9vw,26px)}

@@ -290,3 +290,46 @@ export async function testPagBankConnection() {
     return { ok: false, error: String(err) };
   }
 }
+
+/* ---------- Comprovantes no Storage (bucket privado `comprovantes`) ---------- */
+const PROOF_BUCKET = 'comprovantes';
+const PROOF_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+const PROOF_LIMIT = 5 * 1048576;
+const signedCache = new Map();
+
+export async function uploadProofFile(file, { scope = 'financeiro', refId = '' } = {}) {
+  if (!file) throw new Error('Escolha um arquivo.');
+  const isImage = /^image\//.test(file.type);
+  if (!isImage && file.type !== 'application/pdf') throw new Error('Envie uma imagem ou um PDF.');
+  let blob = file;
+  if (isImage) {
+    const { compressImage } = await import('./ui.js');
+    const dataUrl = await compressImage(file, 1200, 0.82);
+    const [head, b64] = String(dataUrl).split(',');
+    blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+  }
+  if (!PROOF_TYPES[blob.type]) throw new Error('Formato não aceito. Use JPEG, PNG, WEBP ou PDF.');
+  if (blob.size > PROOF_LIMIT) throw new Error('Arquivo acima de 5 MB.');
+  const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const text = String.fromCharCode(...head);
+  const real = blob.type === 'application/pdf' ? text.startsWith('%PDF') : blob.type === 'image/jpeg' ? head[0] === 0xff && head[1] === 0xd8 : blob.type === 'image/png' ? text.startsWith('\x89PNG') : text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP';
+  if (!real) throw new Error('O conteúdo do arquivo não corresponde ao formato.');
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  const sha = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const folder = String(scope).replace(/[^a-z0-9-]/gi, '') || 'financeiro';
+  const storagePath = `org-metralha/${folder}/${new Date().getFullYear()}/${sha}.${PROOF_TYPES[blob.type]}`;
+  const { error } = await supabase.storage.from(PROOF_BUCKET).upload(storagePath, blob, { contentType: blob.type, upsert: false });
+  // Mesmo conteúdo já enviado: o arquivo existente é o mesmo.
+  if (error && !/already exists|duplicate/i.test(error.message || '') && String(error.statusCode) !== '409') throw new Error('Não foi possível enviar o comprovante. Entre na conta da diretoria e tente de novo.');
+  return { storagePath, mimeType: blob.type, fileName: String(file.name || 'comprovante').slice(0, 120), sizeBytes: blob.size, uploadedAt: new Date().toISOString() };
+}
+
+export async function getProofSignedUrl(storagePath, expiresIn = 300, { download = '' } = {}) {
+  const key = storagePath + '|' + download;
+  const hit = signedCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.url;
+  const { data, error } = await supabase.storage.from(PROOF_BUCKET).createSignedUrl(storagePath, expiresIn, download ? { download } : undefined);
+  if (error || !data?.signedUrl) throw new Error('Não foi possível abrir o arquivo. Confira se você está logado.');
+  signedCache.set(key, { url: data.signedUrl, until: Date.now() + Math.max(30, expiresIn - 30) * 1000 });
+  return data.signedUrl;
+}

@@ -942,7 +942,11 @@ async function openInstallmentPage(tok) {
     inst.status = 'Em análise';
     inst.proof = latestProof.proof_data_url;
   }
-  const fin = orderFinance(o);
+  const fin = { ...orderFinance(o) };
+  // Baixas parciais já recebidas também contam como pagas.
+  const early = o.installments.filter(i => i.status !== 'Pago').reduce((t, i) => t + (i.partials || []).reduce((u, p) => u + Number(p.amount || 0), 0), 0);
+  fin.paid = Math.round((Number(fin.paid || 0) + early) * 100) / 100;
+  fin.remaining = Math.max(0, Math.round((Number(fin.remaining || 0) - early) * 100) / 100);
   const wa = BRAND.whatsappLink || 'https://wa.me/556599646528';
   const name = String(o.buyer || o.customer || '').split(' ')[0] || 'Comprador';
   const due = fmtDate(inst.due);
@@ -953,6 +957,8 @@ async function openInstallmentPage(tok) {
     return;
   }
 
+  // Depois de uma baixa parcial, o site cobra só o saldo.
+  const openAmount = Math.max(0, Math.round((Number(inst.amount) - (inst.partials || []).reduce((t, p) => t + Number(p.amount || 0), 0)) * 100) / 100);
   const renderInstallmentBody = (submittedProof = inst.status === 'Em análise' ? (inst.proof || latestProof?.proof_data_url) : '') => `
     <div style="display:flex;justify-content:space-between;align-items:center;background:#f1f5f9;padding:10px 12px;border-radius:10px;font-size:12.5px;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
       <span>Titular: <strong>${esc(o.buyer)}</strong> (#${esc(o.code)})</span>
@@ -962,7 +968,7 @@ async function openInstallmentPage(tok) {
       <span>Já pago no pedido: <strong style="color:#059669;">${fmtBRL(fin.paid)}</strong></span>
       <span>Saldo restante total: <strong style="color:#b45309;">${fmtBRL(fin.remaining)}</strong></span>
     </div>
-    ${pixCheckoutCardHtml(state, { amount: inst.amount, txid, description: `Parcela ${inst.n}/${o.installments.length} ${ev.name}` })}
+    ${pixCheckoutCardHtml(state, { amount: openAmount, txid, description: `Parcela ${inst.n}/${o.installments.length} ${ev.name}` })}
     <div class="sf-card" style="margin-top:12px;padding:14px;border:1.5px solid ${submittedProof ? '#0284c7' : '#cbd5e1'};background:${submittedProof ? '#f0f9ff' : '#fff'};">
       ${submittedProof ? `
         <div style="display:flex;align-items:center;gap:8px;color:#0369a1;font-weight:800;font-size:13.5px;margin-bottom:6px;">⏳ Comprovante enviado para a Tesouraria!</div>
@@ -999,7 +1005,7 @@ async function openInstallmentPage(tok) {
             installmentN: inst.n,
             payerName: o.buyer,
             payerWhatsapp: o.phone || '',
-            amount: inst.amount,
+            amount: openAmount,
             proofDataUrl: dataUrl,
             proofName: file.name,
             notes
@@ -1036,13 +1042,14 @@ async function openPaymentLinkPage(code) {
     openModal(`Pagamento confirmado — ${esc(lk.title)}`, `<div class="sf-card" style="text-align:center;padding:24px;background:#ecfdf5;border:2px solid #10b981;"><div style="font-size:40px;">✅</div><h4 style="margin:8px 0 4px;color:#047857;">Cobrança quitada!</h4><p class="sf-small">${esc(lk.title)} • ${fmtBRL(lk.amount)}</p></div>`);
     return;
   }
+  const openAmount = Math.max(0, Math.round((Number(lk.amount) - (lk.partials || []).reduce((t, p) => t + Number(p.amount || 0), 0)) * 100) / 100);
   const submitted = lk.status === 'Em análise' ? (lk.proof || latest?.proof_data_url || '') : '';
   openModal(`💳 ${esc(lk.title)}`, `
     <div style="display:flex;justify-content:space-between;background:#f1f5f9;padding:10px 12px;border-radius:10px;font-size:12.5px;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
       <span>Código: <strong>#${esc(lk.code)}</strong>${lk.payerName ? ` • ${esc(lk.payerName)}` : ''}</span>
       <span>Vencimento: <strong>${fmtDate(lk.due)}</strong></span>
     </div>
-    ${pixCheckoutCardHtml(state, { amount: lk.amount, txid: lk.code, description: lk.title })}
+    ${pixCheckoutCardHtml(state, { amount: openAmount, txid: lk.code, description: lk.title })}
     <div class="sf-card" style="margin-top:12px;padding:14px;border:1.5px solid ${submitted ? '#0284c7' : '#cbd5e1'};background:${submitted ? '#f0f9ff' : '#fff'};">
       ${submitted ? `<div style="color:#0369a1;font-weight:800;font-size:13.5px;margin-bottom:6px;">⏳ Comprovante enviado e em análise pela Tesouraria!</div>` : `<div style="font-weight:800;font-size:14px;color:#0f172a;margin-bottom:6px;">📎 Envie seu comprovante do Pix</div>`}
       <form id="sfLinkProofForm">
@@ -1061,7 +1068,7 @@ async function openPaymentLinkPage(code) {
       try {
         const dataUrl = file.type.startsWith('image/') ? await compressImage(file, 1050, 0.76) : await readFileAsDataUrl(file);
         const payer = lk.payerName || String(new FormData(e.target).get('payerName') || 'Pagador').trim();
-        const { error } = await submitPaymentProof({ targetKey, scope: 'link', payerName: payer, payerWhatsapp: lk.payerWhatsapp || '', amount: lk.amount, proofDataUrl: dataUrl, proofName: file.name });
+        const { error } = await submitPaymentProof({ targetKey, scope: 'link', payerName: payer, payerWhatsapp: lk.payerWhatsapp || '', amount: openAmount, proofDataUrl: dataUrl, proofName: file.name });
         if (error) throw error;
         try{commitLocal(state,()=>saveState(state),()=>{lk.status='Em análise';lk.proof=dataUrl;lk.payerName=payer;});}catch{
           toast('Comprovante recebido na nuvem, mas não foi possível atualizar a cópia deste aparelho. Reabra o link para conferir.');btn.type='button';btn.disabled=false;btn.textContent='Recarregar o link para conferir';btn.form.querySelectorAll('input').forEach(el=>el.disabled=true);btn.onclick=()=>openPaymentLinkPage(code);return;

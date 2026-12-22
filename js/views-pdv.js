@@ -1,3 +1,4 @@
+import { uploadProofFile } from './supabase.js';
 import { bindLiveSearch } from './ui.js';
 import { validateCoupon } from './shop-core.js';
 import {executePdvSale,shiftSummary,closePdvShift,pdvAmounts,createPdvCharge,resolvePdvCharge,pdvChargeStatus,pdvChargeOpen,pdvActor,pdvActors,retryPdvCharge,reconcilePdvCharge,pdvReconciliationStatus,pdvSaleFinance,activePdvShift,openPdvShift,movePdvCash,reviewPdvShift} from './pdv-core.js';
@@ -186,7 +187,7 @@ function chargeDetail(ctx,id){
  m.querySelector('#chargeRetry')?.addEventListener('click',()=>{try{const r=retryPdvCharge(state,id);applyPdvNext(ctx,r.next);rerender();chargeDetail(ctx,r.charge.id);}catch(err){toast(err.message);}});
  m.querySelector('#chargeReconcile')?.addEventListener('click',()=>reconcileDetail(ctx,c));
  m.querySelector('#chargeProofView')?.addEventListener('click',()=>openProofModal(openModal,c.proof,'Comprovante do pagamento'));
- m.querySelector('#chargeProofIn')?.addEventListener('change',async e=>{const fl=e.target.files[0];if(!fl)return;if(fl.size>3*1048576){toast('O comprovante deve ter até 3 MB.');e.target.value='';return;}chargeProof[c.id]=/^image\//.test(fl.type)?await compressImage(fl,1200):await readFileAsDataUrl(fl);m.querySelector('#chargeProofState').textContent='Comprovante anexado.';});
+ m.querySelector('#chargeProofIn')?.addEventListener('change',async e=>{const fl=e.target.files[0];if(!fl)return;if(fl.size>3*1048576){toast('O comprovante deve ter até 3 MB.');e.target.value='';return;}try{chargeProof[c.id]=await uploadProofFile(fl,{scope:'pdv'});}catch(err){toast(err.message);e.target.value='';return;}m.querySelector('#chargeProofState').textContent='Comprovante anexado.';});
  m.querySelectorAll('[data-attempt-open]').forEach(b=>b.onclick=()=>chargeDetail(ctx,b.dataset.attemptOpen));
  bindLinks(m,ctx,c,settled);
  m.querySelector('#chargeReceipt')?.addEventListener('click',()=>printDocument('Resumo da venda #'+c.saleCode,`<p>Cobrador: ${esc(c.operator)} • Pagador: ${esc(c.payerName||'Não informado')} • Vendedor: ${esc(c.sellerName||'Não informado')}</p><p>Conta: ${esc(c.accountName||'Não registrada')} • Referência: ${esc(c.paymentReference||'Não registrada')} • Líquido: ${fmtBRL(c.received||0)}</p><p>${esc(c.code)} • ${esc(c.buyer)} • ${esc(c.pay)}</p><p>Valor confirmado: ${fmtBRL(c.amount)} • Total da venda: ${fmtBRL(c.total)}</p>${c.items.map(i=>`<p>${i.qty} × ${esc(i.name)} — ${fmtBRL(i.sub)}</p>`).join('')}`));
@@ -771,7 +772,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
       root.querySelector('#uPdvProofIn')?.addEventListener('change', async (e) => {
         const fl = e.target.files[0]; if (!fl) return;if(fl.size>3*1048576){toast('Comprovante deve ter até 3 MB.');return;}
         syncForm();
-        uPdv.proof = /^image\//.test(fl.type) ? await compressImage(fl, 1200) : await readFileAsDataUrl(fl);
+        try { uPdv.proof = await uploadProofFile(fl, { scope: 'pdv' }); } catch (err) { toast(err.message); return; }
         rerender();
       });
       root.querySelector('#uPdvPreviewProof')?.addEventListener('click', () => openProofModal(openModal, uPdv.proof, 'Comprovante anexado'));

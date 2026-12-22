@@ -165,7 +165,7 @@ export function resolvePdvCharge(state,id,action,now=Date.now(),meta={}){
   if(state.pdvCharges.some(c=>c.id!==id&&(c.requestId||c.id)===group&&c.status==='Aprovado'))throw Error('Outra tentativa já foi aprovada.');
   const reference=String(meta.reference||'').trim()||'DEMO-'+charge.id;
   if(!meta.bankTxId&&meta.requireReason&&!String(meta.manualReason||'').trim())throw Error('Informe o motivo da aprovação sem retorno bancário.');
-  if(meta.requireProof&&!String(meta.proof||'').startsWith('data:'))throw Error('Anexe o comprovante do Pix antes de confirmar.');
+  if(meta.requireProof&&!(typeof meta.proof==='object'?meta.proof?.storagePath:String(meta.proof||'').startsWith('data:')))throw Error('Anexe o comprovante do Pix antes de confirmar.');
   const original=charge.cobradorId?{id:charge.cobradorId,name:charge.operator}:actorFrom(state,charge.operator);
   saleShift(state,{...charge.draft,shiftId:charge.shiftId||charge.draft.shiftId},original);
   ({next,sale}=executeSaleRaw(state,{...charge.draft,shiftId:charge.shiftId||charge.draft.shiftId||'',cobrador:original,paymentReference:reference,confirmedDemoPayment:true}));

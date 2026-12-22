@@ -1,6 +1,7 @@
 import {makePdf,reportBlocks} from './report-export.js';
 /* Componentes e utilidades compartilhados do painel e da loja pública. */
 import { esc, fmtBRL } from './store.js';
+import { isStoredProof, proofIsPdf } from './proofs.js';
 
 export const uid = (p = 'id') => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 export const nowIso = () => new Date().toISOString();
@@ -206,7 +207,7 @@ export function donutChart(items, { size = 170, colors = ['#ef4444', '#f97316', 
   if (!total) return '<div class="text-dim">Sem dados no período.</div>';
   const r = 60, c = 2 * Math.PI * r; let off = 0;
   const arcs = items.map((it, i) => { const len = (it.value / total) * c; const s = `<circle r="${r}" cx="85" cy="85" fill="none" stroke="${colors[i % colors.length]}" stroke-width="22" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 85 85)"><title>${esc(it.label)}: ${fmt(it.value)}</title></circle>`; off += len; return s; }).join('');
-  return `<div class="donut-wrap"><svg width="${size}" height="${size}" viewBox="0 0 170 170">${arcs}</svg><div class="legend">${items.map((it, i) => `<div><span class="dot" style="background:${colors[i % colors.length]}"></span>${esc(it.label)} <strong class="tabular">${fmt(it.value)}</strong> <span class="text-dim">${pct(it.value, total)}%</span></div>`).join('')}</div></div>`;
+  return `<div class="donut-wrap"><svg width="${size}" height="${size}" viewBox="0 0 170 170">${arcs}</svg><div class="legend">${items.map((it, i) => `<div><svg class="fin-dot" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="${colors[i % colors.length]}"/></svg>${esc(it.label)} <strong class="tabular">${fmt(it.value)}</strong> <span class="text-dim">${pct(it.value, total)}%</span></div>`).join('')}</div></div>`;
 }
 export function hbars(items, { color = '#10b981', fmt = (v) => fmtBRL(v) } = {}) {
   const max = Math.max(1, ...items.map(i => i.value));
@@ -314,24 +315,37 @@ export function dataUrlToBlobUrl(src) {
 
 export function openProofModal(openModal, src, { title = 'Comprovante de pagamento', subtitle = '', fileName = '' } = {}) {
   if (!src) return;
-  const info = dataUrlToBlobUrl(src);
-  const isPdf = info.mime.includes('pdf') || /^data:application\/pdf/i.test(src);
-  const safeName = (fileName || title || 'comprovante').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.' + info.ext;
+  const stored = isStoredProof(src);
+  const base = (stored && src.fileName ? src.fileName.replace(/\.[a-z0-9]+$/i, '') : fileName || title || 'comprovante').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'comprovante';
   openModal(title, `
-    ${subtitle ? `<p class="text-muted" style="font-size:13px;margin:0 0 12px;">${esc(subtitle)}</p>` : ''}
-    <div style="background:#0a0f1f;border:1px solid var(--border);border-radius:14px;padding:12px;text-align:center;margin-bottom:14px;display:flex;align-items:center;justify-content:center;min-height:220px;">
-      ${isPdf
-        ? `<iframe src="${esc(info.url)}" title="Comprovante PDF" style="width:100%;height:65vh;border:0;border-radius:10px;background:#fff;"></iframe>`
-        : `<img src="${esc(src)}" alt="Comprovante" style="max-width:100%;max-height:65vh;border-radius:10px;object-fit:contain;box-shadow:0 8px 30px rgba(0,0,0,.45);background:#fff;"/>`}
-    </div>
-    <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn btn-secondary btn-sm" href="${esc(info.url)}" download="${esc(safeName)}" style="text-decoration:none;">⬇️ Baixar</a>
-        <a class="btn btn-ghost btn-sm" href="${esc(info.url)}" target="_blank" rel="noopener" style="text-decoration:none;">🔗 Abrir em nova aba</a>
-      </div>
-      <button type="button" class="btn btn-primary btn-sm" data-close-modal>Fechar</button>
-    </div>
-  `, null, true);
+    ${subtitle ? `<p class="text-muted proof-subtitle">${esc(subtitle)}</p>` : ''}
+    <div class="proof-view" data-proof-view><p class="text-muted">Abrindo arquivo...</p></div>
+    <div class="modal-footer proof-footer"><div class="proof-links" data-proof-links></div><button type="button" class="btn btn-primary btn-sm" data-close-modal>Fechar</button></div>
+  `, async (root) => {
+    const view = root.querySelector('[data-proof-view]'), links = root.querySelector('[data-proof-links]');
+    if (!view) return;
+    try {
+      let url, downloadUrl, ext, pdf;
+      if (stored) {
+        const { getProofSignedUrl } = await import('./supabase.js');
+        pdf = proofIsPdf(src);
+        ext = src.storagePath.split('.').pop();
+        url = await getProofSignedUrl(src.storagePath);
+        downloadUrl = await getProofSignedUrl(src.storagePath, 300, { download: base + '.' + ext });
+      } else {
+        const info = dataUrlToBlobUrl(src);
+        pdf = info.mime.includes('pdf');
+        ext = info.ext;
+        url = downloadUrl = info.url;
+      }
+      if (!view.isConnected) return;
+      view.innerHTML = pdf ? `<iframe class="proof-frame" src="${esc(url)}" title="Comprovante em PDF"></iframe>` : `<img class="proof-image" src="${esc(url)}" alt="Comprovante" title="Clique para ampliar"/>`;
+      view.querySelector('.proof-image')?.addEventListener('click', () => view.classList.toggle('zoomed'));
+      links.innerHTML = `<a class="btn btn-secondary btn-sm" href="${esc(downloadUrl)}" download="${esc(base + '.' + ext)}">Baixar</a><a class="btn btn-ghost btn-sm" href="${esc(url)}" target="_blank" rel="noopener">${pdf ? 'Abrir PDF' : 'Abrir em nova aba'}</a>`;
+    } catch (err) {
+      view.innerHTML = `<p class="text-danger">${esc(err.message || 'Não foi possível abrir o arquivo.')}</p>`;
+    }
+  }, true);
 }
 
 /* Diálogos: focus inicial, Tab contido no diálogo e retorno ao acionador. */

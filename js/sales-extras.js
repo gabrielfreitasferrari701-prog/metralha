@@ -1,3 +1,4 @@
+import { uploadProofFile } from './supabase.js';
 import {openReceiptReview} from './receipt-review.js';
 /* Venda presencial, externa, motor Pix EMV BRCode oficial do Banco Central, links de cobrança e controle bancário de parcelas.
    Usado pelo PDV, Venda externa, Pedidos, Gestão Financeira e página pública (?parcela= / ?pagar=). */
@@ -191,13 +192,13 @@ export function proofBoxHtml(o) {
   const isImg = o.proof && /^data:image|^https?:.*\.(png|jpe?g|webp|gif)/i.test(o.proof);
   return `<div class="se-proof ${o.proof ? 'ok' : 'warn'}" style="border-radius:12px;padding:14px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <strong>${o.proof ? '📎 Comprovante anexado' : o.status === 'Pendente' ? `⏳ Aguardando ${label.toLowerCase()}` : `📎 Anexe o ${label.toLowerCase()}`}</strong>
+      <strong>${o.proof ? 'Comprovante anexado' : o.status === 'Pendente' ? `Aguardando ${label.toLowerCase()}` : `Anexe o ${label.toLowerCase()}`}</strong>
       ${fin.hasDebt ? badge(fin.finLabel, fin.finTone) : ''}
     </div>
     <div class="text-dim" style="font-size:12.5px;margin:4px 0 10px;">${o.proof ? (o.status==='Pendente'?'Comprovante recebido. Confirme o pagamento no pedido.':'Comprovante disponível para conferência.') : (o.status === 'Pendente' ? 'O ingresso já foi gerado, mas só vale na portaria depois da aprovação do pagamento.' : 'Anexe o comprovante para manter a conciliação bancária completa.')}</div>
     ${o.proof ? `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
       ${isImg ? `<button type="button" data-se-view-proof style="border:1px solid var(--border);background:#fff;padding:3px;border-radius:10px;cursor:pointer;line-height:0;"><img src="${esc(o.proof)}" alt="Comprovante" style="max-height:110px;max-width:160px;border-radius:8px;object-fit:cover;display:block;"/></button>` : ''}
-      <button type="button" class="btn btn-sm btn-secondary" data-se-view-proof>👁️ Ver comprovante</button>
+      <button type="button" class="btn btn-sm btn-secondary" data-se-view-proof>Ver comprovante</button>
     </div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;"><label class="btn btn-sm ${o.proof ? 'btn-ghost' : 'btn-primary'}">${o.proof ? 'Trocar comprovante' : '＋ Anexar comprovante'}<input type="file" accept="image/*,application/pdf" data-se-proof hidden/></label></div></div>`;
 }
@@ -207,7 +208,7 @@ export function bindProof(root, o, { persist, toast, rerender, state, ev = null,
   }));
   root.querySelector('[data-se-proof]')?.addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    const pr = /^image\//.test(f.type) ? await compressImage(f, 1200) : await readFileAsDataUrl(f);
+    let pr; try { pr = await uploadProofFile(f, { scope: 'eventos' }); } catch (err) { toast(err.message); return; }
     if(!attachProof(state,o,pr,{ev})){toast('Pedido cancelado ou indisponível.');return;}
     if(persist()===false){toast('Não foi possível salvar o comprovante.');return;}toast(o.status==='Pendente'?'Comprovante anexado. Confirme o pagamento no pedido.':'Comprovante anexado à venda.');rerender();
   });
@@ -299,17 +300,17 @@ export function installmentsHtml(ev, o) {
           </div>
         </div>
         ${halted?(i.proof?'<button type="button" class="btn btn-xs btn-secondary" data-se-iview>Ver comprovante</button>':'') : i.status === 'Pago'
-          ? (i.proof ? `<button type="button" class="btn btn-xs btn-secondary" data-se-iview>👁️ Ver comprovante</button>` : '')
+          ? (i.proof ? `<button type="button" class="btn btn-xs btn-secondary" data-se-iview>Ver comprovante</button>` : '')
           : inReview
             ? `<div class="pill-btns">
-                <button type="button" class="btn btn-xs btn-secondary" data-se-iview>👁️ Ver comprovante</button>
-                <button type="button" class="btn btn-xs btn-success" data-se-iapprove>✔ Aprovar</button>
-                <button type="button" class="btn btn-xs btn-danger" data-se-ireject>✕ Recusar</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-se-iview>Ver comprovante</button>
+                <button type="button" class="btn btn-xs btn-success" data-se-iapprove>Aprovar</button>
+                <button type="button" class="btn btn-xs btn-danger" data-se-ireject>Recusar</button>
               </div>`
             : `<div class="pill-btns">
-                <button type="button" class="btn btn-xs btn-ghost" data-se-ilink title="Copiar link de pagamento Pix">🔗 Link Pix</button>
-                <button type="button" class="btn btn-xs btn-secondary" data-se-charge>📲 Cobrar</button>
-                <label class="btn btn-xs btn-primary">✔ Dar baixa<input type="file" accept="image/*,application/pdf" data-se-ipay hidden/></label>
+                <button type="button" class="btn btn-xs btn-ghost" data-se-ilink title="Copiar link de pagamento Pix">Link Pix</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-se-charge>Cobrar</button>
+                <label class="btn btn-xs btn-primary">Dar baixa<input type="file" accept="image/*,application/pdf" data-se-ipay hidden/></label>
               </div>`}
       </div>`;
     }).join('')}</div>`;
@@ -340,7 +341,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
     });
     row.querySelector('[data-se-charge]')?.addEventListener('click', () => {
       const link = installmentLink(ev, o, inst.n);
-      const msg = `Oi ${first(o.buyer)}! 🦁 Sua parcela ${inst.n}/${o.installments.length} (${fmtBRL(inst.amount)}) do ${ev.name} vence em ${fmtDate(inst.due)}.\nAbra o link oficial para pagar com QR Code Pix da Atlética e anexar seu comprovante:\n${link}`;
+      const msg = `Oi ${first(o.buyer)}! Sua parcela ${inst.n}/${o.installments.length} (${fmtBRL(inst.amount)}) do ${ev.name} vence em ${fmtDate(inst.due)}.\nAbra o link oficial para pagar com QR Code Pix da Atlética e anexar seu comprovante:\n${link}`;
       window.open(waLink(o.phone || '', msg), '_blank');
     });
     row.querySelector('[data-se-iapprove]')?.addEventListener('click', () => {
@@ -356,7 +357,7 @@ export function bindInstallments(root, ctx, ev, o, reopen) {
     });
     row.querySelector('[data-se-ipay]')?.addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      const pr = /^image\//.test(f.type) ? await compressImage(f, 1200) : await readFileAsDataUrl(f);
+      let pr; try { pr = await uploadProofFile(f, { scope: 'eventos' }); } catch (err) { toast(err.message); return; }
       approveInst(inst, pr);
     });
   });

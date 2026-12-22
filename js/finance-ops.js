@@ -95,14 +95,16 @@ export function refundTransition(state,r,action,{reason='',accountId='',date=tod
 const amountCents=v=>Number.isFinite(Number(v))?Math.round(Number(v)*100):0;
 const money=n=>n/100;
 const obRemaining=o=>Math.max(0,amountCents(o.amount)-(o.payments||[]).reduce((n,p)=>n+amountCents(p.amount),0));
+/* Um recebimento de parcelamento único se divide entre centros; os demais têm um centro só. */
+const centerParts=t=>Array.isArray(t.centerSplit)&&t.centerSplit.length?t.centerSplit.map(x=>({center:x.center||'Geral',amount:x.cents/100})):[{center:t.center||'Geral',amount:t.amount}];
 export function departmentFinance(state,month){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Mês inválido.');
  const txs=(state.transactions||[]).filter(t=>txDate(t).slice(0,7)===month);
  const obligations=(state.finObligations||[]).filter(o=>!o.cancelled&&validFinDate(o.due)&&o.due.slice(0,7)===month&&obRemaining(o)>0);
  const budgets=state.finBudgets?.[month]||{};
- const names=[...new Set(['Geral',...Object.keys(state.rolePerms||{}).filter(x=>x!=='Membro'),...(state.finCenters||[]),...Object.keys(budgets),...txs.map(t=>t.center||'Geral'),...obligations.map(o=>o.center||'Geral')])];
+ const names=[...new Set(['Geral',...Object.keys(state.rolePerms||{}).filter(x=>x!=='Membro'),...(state.finCenters||[]),...Object.keys(budgets),...txs.flatMap(t=>centerParts(t).map(x=>x.center)),...obligations.map(o=>o.center||'Geral')])];
  const rows=names.map(center=>{
-  const entries=txs.filter(t=>(t.center||'Geral')===center),open=obligations.filter(t=>(t.center||'Geral')===center);
+  const entries=txs.flatMap(t=>centerParts(t).filter(x=>x.center===center).map(x=>({...t,amount:x.amount}))),open=obligations.filter(t=>(t.center||'Geral')===center);
   const income=entries.filter(t=>txKind(t)==='in').reduce((n,t)=>n+Math.abs(amountCents(t.amount)),0),expense=entries.filter(t=>txKind(t)==='out').reduce((n,t)=>n+Math.abs(amountCents(t.amount)),0);
   const payable=open.filter(o=>o.kind==='out').reduce((n,o)=>n+obRemaining(o),0),unapproved=open.filter(o=>o.kind==='out'&&!o.approved).reduce((n,o)=>n+obRemaining(o),0),receivable=open.filter(o=>o.kind==='in').reduce((n,o)=>n+obRemaining(o),0);
   const hasBudget=Object.hasOwn(budgets,center)&&budgets[center]!==null&&String(budgets[center]).trim()!==''&&Number.isFinite(Number(budgets[center]))&&Number(budgets[center])>=0,budget=hasBudget?amountCents(budgets[center]):null;
