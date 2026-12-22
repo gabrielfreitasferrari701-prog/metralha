@@ -1050,3 +1050,19 @@ body.locked #app { display: none; }
 
 /* Um campo escondido tem que sumir (ex.: conta de destino fora de transferência). */
 .form-group[hidden] { display: none !important; }
+
+/* Acessos: só os nomes; os detalhes abrem ao tocar. */
+.acc-list { padding: 4px 16px; }
+.acc-person + .acc-person { border-top: 1px solid var(--border); }
+.acc-person summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; }
+.acc-person summary::-webkit-details-marker { display: none; }
+.acc-person summary::after { content: '›'; font-size: 20px; color: var(--text-muted); }
+.acc-person[open] summary::after { transform: rotate(90deg); }
+.acc-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.acc-tag { font-size: 12px; color: var(--text-muted); text-align: right; }
+.acc-tag.is-waiting { color: var(--gold); font-weight: 700; }
+.acc-form { padding: 0 0 14px; }
+.acc-area { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.acc-area span span { display: block; font-size: 12.5px; }
+/* Redesenhar a mesma tela não repete o efeito de entrada (parecia piscar). */
+.main-content.is-still > * { animation: none; }

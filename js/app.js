@@ -299,10 +299,14 @@ async function syncIncomingProofs(silent = true) {
   return n;
 }
 
+let lastScreen = '';
 function render() {
   applyAppearance(state);
   renderSidebar();
   const main = document.getElementById('mainContent');
+  const screen = `${currentRoute}/${currentSubtab || ''}`;
+  main.classList.toggle('is-still', screen === lastScreen);
+  lastScreen = screen;
   const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
   const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
@@ -456,6 +460,8 @@ async function initCloud() {
   }
 
   supabase.auth.onAuthStateChange(async (_event, session) => {
+    // O Supabase avisa a cada volta para a aba e renovação de sessão; só redesenha se a pessoa mudou.
+    if ((session?.user?.id || null) === (authUser?.id || null)) { authUser = session?.user || null; return; }
     authUser = session?.user || null;
     if (authUser) {
       syncState = 'synced';

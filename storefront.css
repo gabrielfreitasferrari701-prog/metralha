@@ -953,3 +953,6 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
   .sf-heading { margin-bottom: 14px !important; }
   .sf-heading .sf-eyebrow { font-size: 11px; margin-bottom: 4px; }
 }
+
+/* Redesenhar a mesma tela não repete o efeito de entrada (parecia piscar). */
+#sfMain.is-still .sf-section { animation: none; }

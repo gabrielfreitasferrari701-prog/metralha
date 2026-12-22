@@ -513,12 +513,16 @@ function applyBlocks(main) {
   if (ex.bottom?.length) main.insertAdjacentHTML('beforeend', blocksHtml(ex.bottom, (i) => `B:${currentTab}:bottom:${i}`, blockFn()));
 }
 
+let lastScreen = '';
 function render() {
   applySiteContent(state);
   renderNav();
   syncUrl();
   updateHeaderUI();
   const main = document.getElementById('sfMain');
+  const screen = [currentTab, openEventId, openTripId, openModalidade].join('/');
+  main.classList.toggle('is-still', screen === lastScreen);
+  lastScreen = screen;
   const pubProducts = state.products.filter(p => p.published).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const offlineBanner = state.storeConfig.isOnline === false ? '<div class="sf-offline">A lojinha está pausada no momento. Você pode ver os produtos, mas os pedidos voltam em breve.</div>' : '';
 
@@ -803,6 +807,7 @@ document.getElementById('sfFooterOrdersBtn').addEventListener('click',()=>openAc
 document.getElementById('stripSocioToggle').addEventListener('click', openMemberAreaModal);
 
 async function bootCloud() {
+  const before = JSON.stringify([state, isMemberLogged]);
   // Sem resposta do servidor a loja segue com o que já tem neste aparelho.
   try {
     const data = await fetchCatalog();
@@ -813,7 +818,9 @@ async function bootCloud() {
     await hydrateLink(state, INITIAL_QS);
   } catch (err) { console.warn('Loja sem conexão com a nuvem', err?.message || err); }
   saveState(state);
-  refreshMember(); render();
+  refreshMember();
+  // Se o servidor não trouxe nada novo, não redesenha a página.
+  if (JSON.stringify([state, isMemberLogged]) !== before) render();
 }
 
 function runInitialDeepLink() {
