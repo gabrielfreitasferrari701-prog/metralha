@@ -78,7 +78,8 @@ const loadAccounts = async () => {
 };
 
 function needAccount() {
-  return card('Nenhuma conta cadastrada', h('p', { class: 'text-muted' }, 'Cadastre a primeira conta na aba Contas.'));
+  return card('Nenhuma conta cadastrada', h('p', { class: 'text-muted' }, 'Comece cadastrando a conta da Atlética com o saldo inicial.'),
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { view.tab = 'contas'; show(); } }, 'Cadastrar conta'));
 }
 
 const screens = {
@@ -262,8 +263,7 @@ function loginScreen(message) {
       field('E-mail', input('email', 'email', { required: true, autocomplete: 'username' })),
       field('Senha', input('password', 'password', { required: true, autocomplete: 'current-password' })),
       error,
-      h('button', { class: 'btn btn-primary', type: 'submit' }, 'Entrar')),
-    h('a', { href: '/admin' }, 'Voltar ao painel')));
+      h('button', { class: 'btn btn-primary', type: 'submit' }, 'Entrar'))));
 }
 
 async function start() {
@@ -280,7 +280,6 @@ async function start() {
       h('header', { class: 'fin-header' },
         h('strong', {}, 'Financeiro'),
         h('span', { class: 'fin-flag' }, 'Em teste: o que for gravado aqui vai para o banco real e não aparece no caixa antigo'),
-        h('a', { href: '/admin' }, 'Painel'),
         h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => { await supabase.auth.signOut(); loginScreen(); } }, 'Sair')),
       h('nav', { class: 'fin-tabs' }, TABS.map(([id, label]) => h('button', { type: 'button', 'data-tab': id, onclick: () => { view.tab = id; view.offset = 0; say(''); show(); } }, label))),
       h('div', { id: 'notice', class: 'fin-notice hidden', role: 'status' }),
