@@ -34,8 +34,31 @@ export function personIndex(state) {
 export const dialable = value => {
   const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '');
   const local = digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
-  return local.length === 10 || local.length === 11 ? '55' + local : '';
+  // Celular tem 11 dígitos com 9 depois do DDD; o resto de 11 dígitos costuma ser CPF.
+  return /^[1-9]{2}(9\d{8}|[2-9]\d{7})$/.test(local) ? '55' + local : '';
 };
+
+/* Nome para comparar grafias: sem partículas, sem sufixos de turma e sem letras dobradas. */
+const nameWords = key => key.replace(/[^a-z ]/g, ' ').replace(/([a-z])\1/g, '$1').split(' ').filter(w => w && !['de', 'da', 'do', 'das', 'dos', 'e'].includes(w));
+const inside = (short, long) => short[0] === long[0] && short.every(word => long.includes(word));
+const compatible = (a, b) => a.length <= b.length ? inside(a, b) : inside(b, a);
+
+/* "Felipe Paula" e "Felipe Oliveira de Paula": usa o telefone só quando os nomes parecidos
+   formam uma única pessoa e apontam para um único número. */
+function shareSimilarPhones(state, phones) {
+  const people = [...personIndex(state)].map(([key, name]) => ({ key, name, words: nameWords(key) })).filter(p => p.words.length > 1);
+  const found = [];
+  for (const person of people) {
+    if (phones.has(person.key)) continue;
+    // Segue a cadeia de nomes parecidos: se dois deles não combinam entre si, há mais de uma pessoa ali.
+    const group = [person];
+    for (let i = 0; i < group.length; i++) for (const other of people) if (!group.includes(other) && compatible(group[i].words, other.words)) group.push(other);
+    if (group.some((x, i) => group.slice(i + 1).some(y => !compatible(x.words, y.words)))) continue;
+    const owners = group.filter(other => phones.has(other.key));
+    if (new Set(owners.map(other => phones.get(other.key))).size === 1) found.push([person.key, owners[0]]);
+  }
+  for (const [key, owner] of found) { phones.set(key, phones.get(owner.key)); phones.from.set(key, owner.name); }
+}
 
 /* Telefone de cada pessoa, só a partir das áreas que o login pode ver. O digitado na ficha vale primeiro. */
 export function phoneIndex(state, can) {
@@ -52,6 +75,8 @@ export function phoneIndex(state, can) {
   if (see('eventos')) for (const e of state.events || []) for (const o of e.orders || []) add(buyerOf(o), o.phone, o.whatsapp);
   if (see('esportes')) for (const a of state.athletes || []) add(a.name, a.phone, a.whatsapp);
   if (all) { for (const l of state.paymentLinks || []) add(l.payerName, l.payerWhatsapp); for (const c of state.combos || []) add(c.payer, c.phone); }
+  phones.from = new Map();
+  shareSimilarPhones(state, phones);
   return phones;
 }
 
