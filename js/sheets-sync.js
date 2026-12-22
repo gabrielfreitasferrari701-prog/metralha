@@ -113,7 +113,7 @@ export function buildSheetRows(state, plans = []) {
     const docs = Object.entries(r.docs || {});
     const p = person({ nome: r.name, cpf: r.cpf, whats: r.whatsapp, email: r.email, turma: r.turma, socio: r.socio });
     const proofPay = [...pays].reverse().find(x => isData(x.proof));
-    const d = { data: r.createdAt || r.date || '', viagem: t.name, codigo: r.code || '', ...p, opcao: pkg?.name || r.option || '', valor: num(r.amount), pago: num(paid), falta: num(Math.max(0, Number(r.amount || 0) - paid)),
+    const d = { data: r.createdAt || r.date || '', viagem: t.name, codigo: r.code || '', ...p, opcao: pkg?.name || r.option || '', valor: num(r.amount), pago: num(paid), falta: num(Math.max(0, Number(r.amount || 0) - Number(r.restitution?.abatimentoApplied || 0) - paid)),
       pagamento: pays.map(x => x.method).filter(Boolean).join(', ') || r.payment || '', status: r.status || '', documentos: docs.map(([k, v]) => `${(t.requiredDocs || []).find(x => x.id === k)?.name || v.name || k}: ${v.status || 'enviado'}`).join('\n') || [r.docMatricula, r.docId].filter(Boolean).join('\n'), comissao: r.committeeStatus || '' };
     add('🚌 Viagens', r.id, d, proofPay?.proof || r.proof, `Viagem ${t.name} - ${r.name}`, { origem: 'Viagem', ref: t.name, valor: num(proofPay?.amount || r.amount) });
     for (const [k, v] of docs) if (isData(v.data)) {

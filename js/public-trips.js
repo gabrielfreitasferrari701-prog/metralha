@@ -5,7 +5,7 @@ import {commitLocal} from './local-commit.js';
 import { esc, fmtBRL, renderQrSvg } from './store.js';
 import { compressImage, readFileAsDataUrl, sum } from './ui.js';
 import { emk } from './site-content.js';
-import { tripStatus, tripDateLabel, salesOpen, pkgLeft, pkgPrice, addonPrice, buildRegistration, addPayment, logReg, regPaid, regDue, pkgOf, docStatus, SHIRT_SIZES } from './trips-core.js';
+import { tripStatus, tripDateLabel, salesOpen, pkgLeft, pkgPrice, addonPrice, buildRegistration, addPayment, logReg, regPaid, regDue, regTotal, pkgOf, docStatus, SHIRT_SIZES } from './trips-core.js';
 import { memberStatus, findMemberByCard, postTx } from './members-core.js';
 
 const richText = (s) => esc(s || '').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br/>');
@@ -43,8 +43,8 @@ function myRegPanel(t, r) {
   const parcela = r.installments > 1 ? Math.min(due, Math.round(r.amount / r.installments * 100) / 100) : due;
   return `<div class="sf-trip-mine" style="border-color:${color};background:${bg};">
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;"><div><span class="sf-trip-badge" style="background:${color};">${txt}</span><h3 style="margin:8px 0 2px;">${esc(r.name)}</h3><div class="sf-small">${esc(pkg?.name || '')} • código <strong>${esc(r.code)}</strong></div></div><div class="sf-qr" style="background:#fff;padding:6px;border-radius:10px;">${renderQrSvg(r.code, 92)}</div></div>
-    <div class="sf-trip-progress"><div style="width:${Math.min(100, Math.round(regPaid(r) / (r.amount || 1) * 100))}%"></div></div>
-    <div class="sf-small" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;"><span>Pago ${fmtBRL(regPaid(r))} de ${fmtBRL(r.amount)}${r.installments > 1 ? ` • ${(r.payments || []).length}/${r.installments} parcelas` : ''}</span>${due > 0 ? `<strong style="color:#b45309;">Falta ${fmtBRL(due)}</strong>` : '<strong style="color:#047857;">Quitado ✓</strong>'}</div>
+    <div class="sf-trip-progress"><div style="width:${Math.min(100, Math.round(regPaid(r) / (regTotal(r) || 1) * 100))}%"></div></div>
+    <div class="sf-small" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;"><span>Pago ${fmtBRL(regPaid(r))} de ${fmtBRL(regTotal(r))}${r.installments > 1 ? ` • ${(r.payments || []).length}/${r.installments} parcelas` : ''}</span>${due > 0 ? `<strong style="color:#b45309;">Falta ${fmtBRL(due)}</strong>` : '<strong style="color:#047857;">Quitado ✓</strong>'}</div>
     ${due > 0 && r.status !== 'Lista de espera' && r.status !== 'Cancelada' ? `<button class="sf-btn sf-btn-primary sf-btn-sm" style="margin-top:10px;" data-pay-next="${t.id}:${r.id}" data-amount="${parcela}">Pagar ${r.installments > 1 ? 'próxima parcela' : 'agora'} (${fmtBRL(parcela)})</button>` : ''}
     <div class="sf-trip-docs">${(t.requiredDocs || []).map(d => { const f = r.docs?.[d.id]; const st = f?.status || 'Faltando'; const c = st === 'Aprovado' ? '#047857' : st === 'Recusado' ? '#b91c1c' : st === 'Em análise' ? '#b45309' : '#64748b'; return `<div class="sf-trip-doc"><div><strong>${esc(d.label)}</strong>${!d.required ? ' <span class="sf-small">(opcional)</span>' : ''}<div class="sf-small" style="color:${c};">${st === 'Aprovado' ? '✓ Aprovado' : st === 'Recusado' ? `✕ Recusado: ${esc(f.reason || '')}` : st === 'Em análise' ? '⏳ Em análise pela diretoria' : 'Não enviado'}</div></div>${st !== 'Aprovado' && r.status !== 'Cancelada' ? `<label class="sf-btn sf-btn-outline sf-btn-sm" style="cursor:pointer;">${f ? 'Reenviar' : 'Enviar'}<input type="file" hidden accept="image/*,application/pdf" data-redoc="${t.id}:${r.id}:${d.id}"/></label>` : ''}</div>`; }).join('')}</div>
     <div class="sf-grid-3" style="margin-top:12px;font-size:13px;">

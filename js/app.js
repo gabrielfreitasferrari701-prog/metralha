@@ -17,6 +17,7 @@ import { allowedRoutes, isRetiredModule, setServerAccess } from './members-core.
 import { accessFor } from './acesso.js';
 import { renderAcessos } from './views-acessos.js';
 import { renderEsportes } from './views-esportes.js';
+import { renderRestituicoesPage } from './views-restituicoes.js';
 import { openSearch } from './search.js';
 import { renderSite, renderHistorico } from './views-site.js';
 import { auditCheck, auditBaseline, auditCheckpoint, auditRestore } from './audit.js';
@@ -71,6 +72,7 @@ const ICONS = {
   eventos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>',
   maquininha: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="18" y2="15"/></svg>',
   viagens: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>',
+  restituicoes: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>',
   membros: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   financeiro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
   site: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg>',
@@ -81,7 +83,7 @@ const ICONS = {
 };
 
 const NAV_GROUPS = [
-  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }] },
+  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }, { id: 'restituicoes', label: 'Restituições' }] },
   { label: 'Gestão', items: [{ id: 'membros', label: 'Membros & Sócios' }, { id: 'financeiro', label: 'Gestão Financeira' }, { id: 'esportes', label: 'Esportes' }] },
   { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }, { id: 'acessos', label: 'Acessos' }] },
   { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
@@ -258,7 +260,7 @@ function renderSidebar() {
   const shortcuts = (ids, label) => ids.length ? `<details class="nav-extra" ${label === 'Favoritos' ? 'open' : ''}><summary>${label}</summary>${ids.map(navShortcut).join('')}</details>` : '';
   const scrollTop = nav.scrollTop;
   const extras = shortcuts(favorites, 'Favoritos') + shortcuts(recent, 'Recentes');
-  nav.innerHTML = extras + NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id)) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}" title="${esc(it.label)}" aria-label="${esc(it.label)}" ${currentRoute === it.id ? 'aria-current="page"' : ''}>${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
+  nav.innerHTML = extras + NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id) && !(it.id === 'restituicoes' && allowed.has('viagens'))) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}" title="${esc(it.label)}" aria-label="${esc(it.label)}" ${currentRoute === it.id ? 'aria-current="page"' : ''}>${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
   nav.scrollTop = scrollTop;
   nav.querySelectorAll('[data-route]').forEach(btn => btn.addEventListener('click', () => { navigate(btn.dataset.route); closeMobileMenu(); }));
   renderAuthBanner();
@@ -309,7 +311,7 @@ function render() {
   main.classList.toggle('is-still', screen === lastScreen);
   lastScreen = screen;
   const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
-  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
   let view;

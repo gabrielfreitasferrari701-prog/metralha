@@ -1,10 +1,12 @@
 import {renderTripOps} from './views-operacao.js';
+import { renderRestituicoes } from './views-restituicoes.js';
+import { TIERS, LOTES, configOf } from './restitution-core.js';
 /* Minhas Viagens: Intermed, jogos e congressos. Pacotes com vagas e preço de sócio, adicionais, inscrições com
    documentos, parcelas e lista de espera, envio à comissão, ônibus com mapa de assentos e check-in de embarque,
    quartos, programação com avisos por WhatsApp, tarefas da comissão e financeiro da viagem. */
 import { fmtBRL, esc, renderQrSvg } from './store.js';
 import { uid, todayIso, fmtDate, kpi, badge, toggleRow, emptyState, filterChips, waLink, downloadCsvRows, printDocument, pct, compressImage, readFileAsDataUrl, confirmDialog, openDrawer, closeDrawer, donutChart, hbars, copyText, sum, money, MONTHS_SHORT, WEEKDAYS_LONG, parseDate, photoManagerHtml, bindPhotoManager, bindLiveSearch } from './ui.js';
-import { TRIP_KINDS, SHIRT_SIZES, TRIP_FIN_CATEGORIES, COMMITTEE, regPaid, regDue, pkgOf, activeRegs, tripStatus, tripDateLabel, salesOpen, pkgSold, pkgLeft, needsBus, needsRoom, seatIssue, docStatus, tripStats, buildRegistration, addPayment, logReg, autoSeats, autoRooms, newTrip, addonPrice, REG_LOTS, REG_CATEGORIES, REBATE_TYPES, cpfDigits, formatCpf, cpfDuplicate, rebateOff, paymentFee } from './trips-core.js';
+import { TRIP_KINDS, SHIRT_SIZES, TRIP_FIN_CATEGORIES, COMMITTEE, regPaid, regDue, regTotal, pkgOf, activeRegs, tripStatus, tripDateLabel, salesOpen, pkgSold, pkgLeft, needsBus, needsRoom, seatIssue, docStatus, tripStats, buildRegistration, addPayment, logReg, autoSeats, autoRooms, newTrip, addonPrice, REG_LOTS, REG_CATEGORIES, REBATE_TYPES, cpfDigits, formatCpf, cpfDuplicate, rebateOff, paymentFee } from './trips-core.js';
 import { postTx } from './members-core.js';
 
 let listFilter = 'Próximas';
@@ -19,7 +21,7 @@ let checkSearch = '';
 
 const TRIP_NAV = [
   { id:'geral', label:'Visão geral', tabs:[] },
-  { id:'inscricoes', label:'Inscritos', tabs:[['inscricoes','Inscrições'],['documentos','Documentos']] },
+  { id:'inscricoes', label:'Inscritos', tabs:[['inscricoes','Inscrições'],['documentos','Documentos'],['restituicoes','Restituições']] },
   { id:'onibus', label:'Logística', tabs:[['onibus','Ônibus e Embarque'],['quartos','Quartos']] },
   { id:'programacao', label:'Operação', tabs:[['programacao','Programação e Avisos'],['tarefas','Tarefas'],['checklist','Checklist']] },
   { id:'financeiro', label:'Financeiro & Config', tabs:[['financeiro','Financeiro'],['config','Pacotes e Config']] }
@@ -35,7 +37,7 @@ export function renderViagens(ctx) {
   const trip = state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
   if (!trip) subtab = 'lista';
   if (subtab === 'quartos' && !trip?.manageLodging) subtab = 'onibus';
-  const views = { lista: viewList, geral: viewOverview, inscricoes: viewRegs, documentos: viewDocs, onibus: viewBus, programacao: viewSchedule, tarefas: viewTasks, checklist: renderTripOps, quartos: viewRooms, financeiro: viewFinance, config: viewConfig };
+  const views = { restituicoes: (c, t) => renderRestituicoes(c, t, { canConfig: true }), lista: viewList, geral: viewOverview, inscricoes: viewRegs, documentos: viewDocs, onibus: viewBus, programacao: viewSchedule, tarefas: viewTasks, checklist: renderTripOps, quartos: viewRooms, financeiro: viewFinance, config: viewConfig };
   if (!views[subtab]) subtab='geral';
   const v = views[subtab](ctx, trip);
   const group = TRIP_NAV.find(g=>g.id===subtab||g.tabs.some(([id])=>id===subtab));
@@ -297,7 +299,7 @@ export function openRegDrawer(ctx, trip, r) {
     <div class="trip-compact-actions">${badge(r.status, STATUS_KIND[r.status])}${badge('Docs: ' + docStatus(trip, r), DOC_KIND[docStatus(trip, r)])}${badge('Comissão: ' + r.committeeStatus, COM_KIND[r.committeeStatus])}${r.socio ? badge('Sócio', 'success') : ''}</div>
     ${cpfDuplicate(trip, r.cpf, r.id) && r.status !== 'Cancelada' ? `<div class="fin-notice">CPF repetido: também está na inscrição de ${esc(cpfDuplicate(trip, r.cpf, r.id).name)} (${esc(cpfDuplicate(trip, r.cpf, r.id).code)}).</div>` : ''}
     <div class="card trip-panel-padding" ><div class="trip-summary-row"><div><strong>${esc(pkg?.name || 'Sem pacote')}</strong>${(r.addons || []).length ? `<div class="text-dim trip-meta" >+ ${r.addons.map(id => esc(trip.addons.find(a => a.id === id)?.name || '')).join(', ')}</div>` : ''}</div><strong class="tabular">${fmtBRL(r.amount)}</strong></div>
-      <progress class="trip-progress trip-pay-progress" max="100" value="${pct(regPaid(r), r.amount || 1)}" aria-label="Progresso"></progress>
+      <progress class="trip-progress trip-pay-progress" max="100" value="${pct(regPaid(r), regTotal(r) || 1)}" aria-label="Progresso"></progress>
       <div class="trip-payment-summary"><span>Pago ${fmtBRL(regPaid(r))}${r.installments > 1 ? ` • ${(r.payments || []).length} de ${r.installments} parcelas` : ''}</span><span class="${due > 0 ? 'text-warning' : 'text-success'}">${due > 0 ? `Falta ${fmtBRL(due)}` : 'Quitado'}</span></div>
       ${(r.payments || []).length ? `<div  class="stack-16 trip-drawer-caption">${r.payments.map(p => `<div class="trip-summary-row"><span>${fmtDate(p.date)} • ${esc(p.method)}${p.note ? ` • ${esc(p.note)}` : ''}</span><span class="tabular">${fmtBRL(p.amount)} <button class="btn btn-ghost btn-sm" data-delpay="${p.id}" title="Estornar">Estornar</button></span></div>`).join('')}</div>` : ''}
       ${due > 0 && r.status !== 'Cancelada' ? `<button class="btn btn-primary btn-sm trip-full-action" id="drPay" >Registrar pagamento</button>` : ''}</div>
@@ -327,7 +329,7 @@ export function openRegDrawer(ctx, trip, r) {
       if (rebateType && !(rebateAmount > 0)) return toast('Informe o valor do abatimento.', 'error');
       if (busExtraStatus && !(busExtraAmount > 0)) return toast('Informe o valor da taxa extra.', 'error');
       const amount = Math.round((Number(r.amount || 0) + rebateOff(r) - rebateOff({ rebateType, rebateAmount })) * 100) / 100;
-      if (amount < 0 || amount < regPaid(r)) return toast('O desconto deixa o valor abaixo do que já foi pago.', 'error');
+      if (amount < 0 || amount - Number(r.restitution?.abatimentoApplied || 0) < regPaid(r)) return toast('O desconto deixa o valor abaixo do que já foi pago.', 'error');
       if (r.busExtraStatus === 'Pago' && r.charges?.extra?.paidAt && (busExtraStatus !== 'Pago' || busExtraAmount !== Number(r.busExtraAmount))) return toast('A taxa extra já foi baixada no financeiro. Estorne o lançamento antes de mudar.', 'error');
       if (r.charges?.extra?.partials?.length && busExtraAmount < sum(r.charges.extra.partials, p => Number(p.amount || 0))) return toast('A taxa extra já tem pagamento parcial maior que esse valor.', 'error');
       Object.assign(r, readParticipation(fd), { facialOk: fd.get('facialOk') === 'on', badgeDelivered: fd.get('badgeDelivered') === 'on', rebateType, rebateAmount, busExtraStatus, busExtraAmount, amount });
@@ -607,9 +609,24 @@ function viewFinance(ctx, trip) {
 }
 
 /* ---------------- Configurações ---------------- */
+function restitutionCard(state, trip) {
+  const c = configOf(trip);
+  const num = (label, name, value) => `<div class="form-group"><label>${label}</label><input class="input" type="number" min="1" name="${name}" value="${value}"/></div>`;
+  const date = (label, name, value) => `<div class="form-group"><label>${label}</label><input class="input" type="date" name="${name}" value="${esc(value)}"/></div>`;
+  const reais = (label, name, value) => `<div class="form-group"><label>${label}</label><input class="input" inputmode="decimal" name="${name}" value="${String(value || 0).replace('.', ',')}"/></div>`;
+  return `<details class="card rest-config" ${c.enabled ? 'open' : ''}><summary>Regras de Restituição (Esportes)</summary>
+    <label class="opt-chip"><input type="checkbox" name="restEnabled" ${c.enabled ? 'checked' : ''}/> Ativar restituição por frequência nos treinos</label>
+    <div class="form-grid">${date('Treinos de', 'restFrom', c.dateFrom)}${date('Até', 'restTo', c.dateTo)}
+      <div class="form-group"><label>Critério</label><select class="input" name="restMode"><option value="pct" ${c.freqMode === 'pct' ? 'selected' : ''}>% mínimo de presença</option><option value="count" ${c.freqMode === 'count' ? 'selected' : ''}>Número mínimo de treinos</option></select></div>
+      ${num('% mínimo', 'restPct', c.minPct)}${num('Nº mínimo de presenças', 'restCount', c.minCount)}${num('Mínimo de treinos realizados (no %)', 'restOccurred', c.minTrainingsOccurred)}${num('Modalidades para Poliatleta', 'restPoli', c.poliatletaMinTeams)}
+      <div class="form-group"><label>Cálculo</label><select class="input" name="restCalc"><option value="package_diff" ${c.calcMode !== 'fixed' ? 'selected' : ''}>Diferença entre pacotes do mesmo lote</option><option value="fixed" ${c.calcMode === 'fixed' ? 'selected' : ''}>Valor fixo por categoria</option></select></div>
+      ${reais('Fixo Atleta/Ritmista', 'restFixedAtleta', c.fixedAmounts['Atleta/Ritmista'])}${reais('Fixo Poliatleta', 'restFixedPoli', c.fixedAmounts.Poliatleta)}</div>
+    <span class="field-help">Datas vazias: últimos 90 dias até o início da viagem. Equipes: nenhuma marcada vale todas.</span>
+    <div class="rest-teams">${(state.sports || []).map(s => `<label class="opt-chip"><input type="checkbox" name="restTeams" value="${esc(s.id)}" ${c.teamIds.includes(s.id) ? 'checked' : ''}/> ${esc(s.name)}</label>`).join('')}</div></details>`;
+}
 function viewConfig(ctx, trip) {
   const { persist, toast, navigate } = ctx;
-  const pkRow = (p) => `<div class="cfg-row" data-pk="${p.id}"><div class="form-grid"><div class="form-group"><label>Nome do pacote</label><input class="input" data-f="name" value="${esc(p.name)}"/></div><div class="form-group"><label>Preço</label><input class="input" data-f="price" value="${String(p.price || 0).replace('.', ',')}"/></div><div class="form-group"><label>Preço de sócio</label><input class="input" data-f="socioPrice" value="${String(p.socioPrice || 0).replace('.', ',')}"/></div><div class="form-group"><label>Vagas (0 = sem limite)</label><input class="input" type="number" min="0" data-f="capacity" value="${p.capacity || 0}"/></div><div class="form-group"><label>Taxa do Pix (%)</label><input class="input" inputmode="decimal" data-f="pixFeePct" value="${String(p.pixFeePct || 0).replace('.', ',')}"/></div><div class="form-group"><label>Taxa do cartão (%)</label><input class="input" inputmode="decimal" data-f="cardFeePct" value="${String(p.cardFeePct || 0).replace('.', ',')}"/></div><div class="form-group trip-full-field" ><label>O que inclui</label><input class="input" data-f="desc" value="${esc(p.desc || '')}"/></div></div><div class="trip-package-options"><label class="opt-chip"><input type="checkbox" data-f="includesBus" ${p.includesBus ? 'checked' : ''}/> Inclui ônibus</label><label class="opt-chip"><input type="checkbox" data-f="includesLodging" ${p.includesLodging ? 'checked' : ''}/> Inclui hospedagem</label><label class="opt-chip"><input type="checkbox" data-f="active" ${p.active !== false ? 'checked' : ''}/> À venda</label><span class="text-dim trip-meta" >${pkgSold(trip, p)} vendidos</span><button type="button" class="btn btn-ghost btn-sm trip-push-right" data-pkdel="${p.id}" >Remover</button></div></div>`;
+  const pkRow = (p) => `<div class="cfg-row" data-pk="${p.id}"><div class="form-grid"><div class="form-group"><label>Nome do pacote</label><input class="input" data-f="name" value="${esc(p.name)}"/></div><div class="form-group"><label>Preço</label><input class="input" data-f="price" value="${String(p.price || 0).replace('.', ',')}"/></div><div class="form-group"><label>Categoria do pacote</label><select class="input" data-f="tier"><option value="">Não definida</option>${TIERS.map(t => `<option ${p.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="form-group"><label>Lote</label><select class="input" data-f="lote"><option value="">Sem lote</option>${[...new Set([...LOTES, p.lote].filter(Boolean))].map(l => `<option ${p.lote === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div><div class="form-group"><label>Preço de sócio</label><input class="input" data-f="socioPrice" value="${String(p.socioPrice || 0).replace('.', ',')}"/></div><div class="form-group"><label>Vagas (0 = sem limite)</label><input class="input" type="number" min="0" data-f="capacity" value="${p.capacity || 0}"/></div><div class="form-group"><label>Taxa do Pix (%)</label><input class="input" inputmode="decimal" data-f="pixFeePct" value="${String(p.pixFeePct || 0).replace('.', ',')}"/></div><div class="form-group"><label>Taxa do cartão (%)</label><input class="input" inputmode="decimal" data-f="cardFeePct" value="${String(p.cardFeePct || 0).replace('.', ',')}"/></div><div class="form-group trip-full-field" ><label>O que inclui</label><input class="input" data-f="desc" value="${esc(p.desc || '')}"/></div></div><div class="trip-package-options"><label class="opt-chip"><input type="checkbox" data-f="includesBus" ${p.includesBus ? 'checked' : ''}/> Inclui ônibus</label><label class="opt-chip"><input type="checkbox" data-f="includesLodging" ${p.includesLodging ? 'checked' : ''}/> Inclui hospedagem</label><label class="opt-chip"><input type="checkbox" data-f="active" ${p.active !== false ? 'checked' : ''}/> À venda</label><span class="text-dim trip-meta" >${pkgSold(trip, p)} vendidos</span><button type="button" class="btn btn-ghost btn-sm trip-push-right" data-pkdel="${p.id}" >Remover</button></div></div>`;
   const adRow = (a) => `<div class="cfg-row trip-addon-row" data-ad="${a.id}" ><div class="form-group trip-grow-wide" ><label>Adicional</label><input class="input" data-f="name" value="${esc(a.name)}"/></div><div class="form-group trip-grow" ><label>Preço</label><input class="input" data-f="price" value="${String(a.price || 0).replace('.', ',')}"/></div><button type="button" class="btn btn-ghost btn-sm" data-addel="${a.id}">Excluir</button></div>`;
   const dcRow = (d) => `<div class="cfg-row trip-cover-controls" data-dc="${d.id}" ><input class="input trip-grow" data-f="label" value="${esc(d.label)}" /><label class="opt-chip"><input type="checkbox" data-f="required" ${d.required ? 'checked' : ''}/> Obrigatório</label><button type="button" class="btn btn-ghost btn-sm" data-dcdel="${d.id}">Excluir</button></div>`;
   return {
@@ -636,6 +653,7 @@ function viewConfig(ctx, trip) {
       <div class="card"><label class="opt-chip"><input type="checkbox" name="manageLodging" ${trip.manageLodging?'checked':''}/> Gerenciar hospedagem e quartos (opcional)</label><div class="card-header"><div><div class="card-title">Pacotes</div><div class="card-subtitle">Cada pacote tem preço, preço de sócio, vagas e o que inclui (o ônibus liga o mapa de assentos)</div></div><button type="button" class="btn btn-secondary btn-sm" id="pkAdd">+ Pacote</button></div><div class="stack-16" id="pkList">${trip.packages.map(pkRow).join('')}</div></div>
       <div class="card"><div class="card-header"><div class="card-title">Adicionais</div><button type="button" class="btn btn-secondary btn-sm" id="adAdd">+ Adicional</button></div><div class="stack-16">${(trip.addons || []).map(adRow).join('') || '<p class="text-dim">Camiseta, abadá, seguro…</p>'}</div></div>
       </section>
+      ${restitutionCard(ctx.state, trip)}
       <section class="trip-config-section"><h2>Documentos e prazos</h2><div class="card"><div class="card-header"><div class="card-title">Inscrições e prazos</div></div>
         ${toggleRow('active', 'Inscrições abertas', 'Mostra o botão de inscrição na página pública', trip.active)}
         ${toggleRow('published', 'Mostrar no site', 'A viagem aparece na aba Viagens do site', trip.published !== false)}
@@ -657,6 +675,7 @@ function viewConfig(ctx, trip) {
         if (fd.has('imageFit')) trip.imageFit = fd.get('imageFit') === 'contain' ? 'contain' : 'cover';
         const px = root.querySelector('#tcPosX'), py = root.querySelector('#tcPosY'); if (px && py) trip.imagePos = `${px.value}% ${py.value}%`;
         trip.departure = { date: fd.get('depDate'), time: fd.get('depTime'), place: fd.get('depPlace') }; trip.returnTrip = { date: fd.get('retDate'), time: fd.get('retTime'), place: fd.get('retPlace') };
+        trip.restitutionConfig = { enabled: fd.get('restEnabled') === 'on', dateFrom: fd.get('restFrom') || '', dateTo: fd.get('restTo') || '', freqMode: fd.get('restMode') === 'count' ? 'count' : 'pct', minPct: Math.min(100, Math.max(1, Number(fd.get('restPct')) || 75)), minCount: Math.max(1, Number(fd.get('restCount')) || 4), minTrainingsOccurred: Math.max(1, Number(fd.get('restOccurred')) || 1), poliatletaMinTeams: Math.max(2, Number(fd.get('restPoli')) || 2), calcMode: fd.get('restCalc') === 'fixed' ? 'fixed' : 'package_diff', fixedAmounts: { 'Atleta/Ritmista': money(fd.get('restFixedAtleta') || '0'), Poliatleta: money(fd.get('restFixedPoli') || '0') }, teamIds: fd.getAll('restTeams') };
         f.querySelectorAll('[data-pk]').forEach(row => { const p = trip.packages.find(x => x.id === row.dataset.pk); row.querySelectorAll('[data-f]').forEach(i => { const k = i.dataset.f; p[k] = i.type === 'checkbox' ? i.checked : ['price', 'socioPrice', 'pixFeePct', 'cardFeePct'].includes(k) ? money(i.value) : k === 'capacity' ? Number(i.value) || 0 : i.value; }); });
         f.querySelectorAll('[data-ad]').forEach(row => { const a = trip.addons.find(x => x.id === row.dataset.ad); row.querySelectorAll('[data-f]').forEach(i => a[i.dataset.f] = i.dataset.f === 'price' ? money(i.value) : i.value); });
         f.querySelectorAll('[data-dc]').forEach(row => { const d = trip.requiredDocs.find(x => x.id === row.dataset.dc); row.querySelectorAll('[data-f]').forEach(i => d[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value); });

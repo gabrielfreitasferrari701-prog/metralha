@@ -8,7 +8,7 @@ import { esc, fmtBRL, renderQrSvg, saveState } from './store.js';
 import { memberStatus, findMemberByCard, perksList, planLabel } from './members-core.js';
 import { myTickets } from './public-events.js';
 import { myTripRegs } from './public-trips.js';
-import { regDue, regPaid, tripDateLabel, docStatus } from './trips-core.js';
+import { regDue, regPaid, regTotal, tripDateLabel, docStatus } from './trips-core.js';
 import { eventDateLabel, orderFinance } from './events-core.js';
 
 const KEY = 'metralha_member_session';
@@ -126,7 +126,7 @@ function tripsHtml(state, m) {
     <div class="sf-acc-row" style="align-items:flex-start;">
       <div style="min-width:0;flex:1;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><strong>${esc(t.name)}</strong>${orderPill(r.status)}</div>
         <div class="sf-small">${esc(tripDateLabel(t))} • inscrição ${esc(r.code || '')}${r.seat ? ' • assento ' + esc(r.seat) : ''}</div>
-        <div class="sf-small">Pago ${fmtBRL(paid)} de ${fmtBRL(r.amount)}${due > 0.009 ? ` • <strong style="color:#b45309;">falta ${fmtBRL(due)}</strong>` : ' • quitado ✓'}</div>
+        <div class="sf-small">Pago ${fmtBRL(paid)} de ${fmtBRL(regTotal(r))}${due > 0.009 ? ` • <strong style="color:#b45309;">falta ${fmtBRL(due)}</strong>` : ' • quitado ✓'}</div>
         ${refused ? `<div class="sf-small" style="color:#b91c1c;font-weight:700;">${refused} documento${refused > 1 ? 's' : ''} recusado${refused > 1 ? 's' : ''}: reenvie na página da viagem.</div>` : ''}
       </div>
       <a class="sf-btn sf-btn-outline sf-btn-sm" href="/?viagem=${encodeURIComponent(t.id)}">Abrir</a>

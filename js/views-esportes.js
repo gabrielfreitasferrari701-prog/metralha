@@ -1,5 +1,7 @@
 import {renderSportOps} from './views-diretoria.js';
 import {renderSportCosts} from './views-esportes-custos.js';
+import { normalizeCpf, normalizeName } from './restitution-core.js';
+import { formatCpf } from './trips-core.js';
 /* Esportes: times, modalidades, atletas em vários times, treinos fixos e avulsos, chamada, frequência e inscrições. */
 import { esc } from './store.js';
 import { scheduleLabel } from './migrate.js';
@@ -78,9 +80,10 @@ function renderTeams(ctx) {
       <div class="card-header" style="margin-bottom:6px;"><div style="display:flex;gap:10px;align-items:center;"><span class="team-icon">${s.icon || '🏅'}</span><div><strong>${esc(s.name)}</strong><div class="text-dim" style="font-size:11.5px;">${esc(s.modality)} • ${esc(s.kind || 'Misto')}</div></div></div>${s.published ? badge('No site', 'success') : badge('Oculto', 'neutral')}</div>
       <div class="text-muted" style="font-size:12.5px;margin:6px 0;">🕒 ${esc(scheduleLabel(s.schedule))}</div>
       <div class="text-dim" style="font-size:12px;margin-bottom:10px;">${n} atleta${n === 1 ? '' : 's'}${s.coach ? ` • Técnico(a): ${esc(s.coach)}` : ''}${f !== null ? ` • Frequência média ${f}%` : ''}</div>
-      <div style="display:flex;gap:6px;"><button class="btn btn-primary btn-xs" style="flex:1;" data-open-team="${s.id}">Abrir</button><button class="btn btn-secondary btn-xs" data-edit-team="${s.id}">Editar</button><button class="btn btn-danger btn-xs" data-del-team="${s.id}">Apagar</button></div>
+      <div class="att-card-actions"><button class="btn btn-primary btn-xs" data-roll-today="${s.id}">Fazer chamada</button><button class="btn btn-secondary btn-xs" data-open-team="${s.id}">Abrir</button><button class="btn btn-secondary btn-xs" data-edit-team="${s.id}">Editar</button><button class="btn btn-danger btn-xs" data-del-team="${s.id}">Apagar</button></div>
     </div>`; }).join('')}</div>`,
     bind(root) {
+      root.querySelectorAll('[data-roll-today]').forEach(b => b.addEventListener('click', () => rollToday(ctx, state.sports.find(x => x.id === b.dataset.rollToday))));
       root.querySelectorAll('[data-open-team]').forEach(b => b.addEventListener('click', () => { activeTeamId = b.dataset.openTeam; teamTab = 'atletas'; rerender(); }));
       root.querySelectorAll('[data-edit-team]').forEach(b => b.addEventListener('click', () => openTeamModal(ctx, state.sports.find(x => x.id === b.dataset.editTeam))));
       root.querySelectorAll('[data-del-team]').forEach(b => b.addEventListener('click', () => {
@@ -141,7 +144,7 @@ function openTeamModal(ctx, team = null) {
 function renderTeam(ctx, team) {
   const { state, persist, toast, openModal, closeModal, rerender } = ctx;
   const ath = teamAthletes(state, team);
-  const tabs = [['atletas', `Atletas (${ath.length})`], ['treinos', 'Treinos e chamada'], ['relatorio', 'Relatório de frequência'], ['fotos', `Fotos (${(team.photos || []).length})`]];
+  const tabs = [['atletas', `Atletas (${ath.length})`], ['treinos', 'Treinos e chamada'], ['planilha', 'Planilha'], ['relatorio', 'Relatório de frequência'], ['fotos', `Fotos (${(team.photos || []).length})`]];
   let body = '';
   const isBat = team.id === 'sp-bateria';
   if (teamTab === 'atletas') {
@@ -157,6 +160,8 @@ function renderTeam(ctx, team) {
       <div class="card"><div class="card-header"><div><div class="card-title">Histórico de treinos (${done.length})</div><div class="card-subtitle">Fixos e avulsos, amistosos e preparatórios</div></div><button class="btn btn-primary btn-sm" id="newAvulso">+ Treino avulso</button></div>
         ${done.length ? `<div class="stack-16">${done.map(t => `<div class="product-item" style="justify-content:space-between;"><div><strong>${fmtDate(t.date)} • ${esc(t.start)}${t.end ? '–' + esc(t.end) : ''}</strong> ${badge(t.kind || 'Fixo', t.kind === 'Avulso' ? 'warning' : 'accent')}${t.cancelled ? ' ' + badge('Cancelado', 'danger') : ''}<div class="text-dim" style="font-size:12px;">${esc(t.location || '')}${t.notes ? ' — ' + esc(t.notes) : ''} • ${(t.presentIds || []).length}/${ath.length} presentes</div></div><div style="display:flex;gap:4px;"><button class="btn btn-secondary btn-xs" data-roll="${t.id}">Chamada</button><button class="btn btn-ghost btn-xs" data-del-tr="${t.id}">✕</button></div></div>`).join('')}</div>` : '<div class="text-dim">Nenhuma chamada feita ainda.</div>'}
       </div></div>`;
+  } else if (teamTab === 'planilha') {
+    body = sheetHtml(team, ath);
   } else if (teamTab === 'fotos') {
     body = photoManagerHtml(team.photos || [], { cover: team.image || '-', title: '📸 Fotos do time', hint: 'Aparecem na página da modalidade no site. Use ⇤ para trazer uma foto para o começo e ★ para virar a capa do card.' });
   } else {
@@ -168,6 +173,7 @@ function renderTeam(ctx, team) {
     html: `<div class="page-hero" ${team.image ? `style="background-image:linear-gradient(90deg,rgba(8,10,14,.92),rgba(8,10,14,.45)),url('${esc(team.image)}');background-size:cover;background-position:center;"` : ''}><div><h1>${team.icon || ''} ${esc(team.name)}</h1><p>${esc(scheduleLabel(team.schedule))} • ${ath.length} atletas${team.coach ? ' • Técnico(a): ' + esc(team.coach) : ''}</p></div><div class="hero-actions"><button class="btn btn-glass" id="backTeams">← Todos os times</button><button class="btn btn-white" id="editTeam">Editar time</button></div></div>
     <div class="subtabs">${tabs.map(([id, l]) => `<button class="subtab-btn ${teamTab === id ? 'active' : ''}" data-ttab="${id}">${l}</button>`).join('')}</div>${body}`,
     bind(root) {
+      if (teamTab === 'planilha') bindSheet(root, ctx, team, ath);
       root.querySelector('#backTeams').addEventListener('click', () => { activeTeamId = null; rerender(); });
       root.querySelector('#editTeam').addEventListener('click', () => openTeamModal(ctx, team));
       root.querySelectorAll('[data-ttab]').forEach(b => b.addEventListener('click', () => { teamTab = b.dataset.ttab; rerender(); }));
@@ -204,9 +210,27 @@ function openRollCall(ctx, team, training, isNew) {
   const present = new Set(training.presentIds || []);
   let lastNaipe = null;
   const naipeHead = (a) => { if (!isBat || a.naipe === lastNaipe) return ''; lastNaipe = a.naipe; return `<div class="roll-group">🥁 ${esc(a.naipe || 'Sem naipe')}</div>`; };
-  openModal(`Chamada — ${fmtDate(training.date)} ${esc(training.start)}`, ath.length ? `<div style="display:flex;justify-content:space-between;margin-bottom:10px;"><span class="text-dim" id="rcCount">${present.size}/${ath.length} presentes</span><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-xs" id="rcAll">Todos</button><button class="btn btn-ghost btn-xs" id="rcNone">Ninguém</button></div></div><div class="stack-16" style="max-height:380px;overflow:auto;">${ath.map(a => `${naipeHead(a)}<label class="product-item roll-item" style="cursor:pointer;justify-content:space-between;"><span><strong>${esc(a.name)}</strong> <span class="text-dim" style="font-size:12px;">${esc(a.turma || '')}</span></span><input type="checkbox" value="${a.id}" ${present.has(a.id) ? 'checked' : ''}/></label>`).join('')}</div><div class="form-group" style="margin-top:12px;"><label class="form-label">Observação</label><input class="input" id="rcNotes" value="${esc(training.notes || '')}"/></div>${toggleRow('cancelled', 'Treino cancelado', 'Não conta para a frequência.', !!training.cancelled)}<div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Fechar</button><button class="btn btn-primary" id="rcSave">Salvar chamada</button></div>` : '<p class="text-muted">Adicione atletas ao time antes de fazer a chamada.</p>', (m) => {
+  openModal(`Chamada — ${fmtDate(training.date)} ${esc(training.start)}`, `<input class="input att-search" id="rcSearch" aria-label="Buscar atleta" placeholder="Buscar por nome ou turma"/><button type="button" class="btn btn-ghost btn-xs" id="rcQuick">+ Atleta rápido</button><div class="att-quick hidden" id="rcQuickBox"><input class="input" id="qaName" placeholder="Nome"/><input class="input" id="qaTurma" placeholder="Turma"/><input class="input" id="qaCpf" inputmode="numeric" placeholder="CPF (opcional)"/><button type="button" class="btn btn-secondary btn-sm" id="qaAdd">Adicionar e marcar presente</button></div>` + `<div style="display:flex;justify-content:space-between;margin-bottom:10px;"><span class="text-dim" id="rcCount">${present.size}/${ath.length} presentes</span><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-xs" id="rcAll">Todos</button><button class="btn btn-ghost btn-xs" id="rcNone">Ninguém</button></div></div><div class="stack-16 att-list" id="rcList">${ath.map(a => `${naipeHead(a)}<label class="product-item roll-item att-item" data-q="${esc(normalizeName(a.name + ' ' + (a.turma || '')))}"><span><strong>${esc(a.name)}</strong> <span class="text-dim" style="font-size:12px;">${esc(a.turma || '')}</span></span><input type="checkbox" value="${a.id}" ${present.has(a.id) ? 'checked' : ''}/></label>`).join('')}</div><div class="form-group" style="margin-top:12px;"><label class="form-label">Observação</label><input class="input" id="rcNotes" value="${esc(training.notes || '')}"/></div>${toggleRow('cancelled', 'Treino cancelado', 'Não conta para a frequência.', !!training.cancelled)}<div class="modal-footer"><button class="btn btn-secondary" data-close-modal>Fechar</button><button class="btn btn-primary" id="rcSave">Salvar chamada</button></div>`, (m) => {
     const boxes = () => [...m.querySelectorAll('input[type=checkbox][value]')];
-    const upd = () => { m.querySelector('#rcCount').textContent = `${boxes().filter(b => b.checked).length}/${ath.length} presentes`; };
+    const upd = () => { m.querySelector('#rcCount').textContent = `${boxes().filter(b => b.checked).length}/${boxes().length} presentes`; };
+    m.querySelector('#rcSearch').addEventListener('input', e => { const q = normalizeName(e.target.value); m.querySelectorAll('.att-item').forEach(l => l.classList.toggle('hidden', !!q && !l.dataset.q.includes(q))); });
+    m.querySelector('#rcQuick').addEventListener('click', () => { m.querySelector('#rcQuickBox').classList.toggle('hidden'); m.querySelector('#qaName').focus(); });
+    m.querySelector('#qaAdd').addEventListener('click', () => {
+      const name = m.querySelector('#qaName').value.trim(), turma = m.querySelector('#qaTurma').value.trim(), raw = m.querySelector('#qaCpf').value.trim(), cpf = normalizeCpf(raw);
+      if (!name) return toast('Informe o nome.');
+      if (raw && !cpf) return toast('CPF precisa ter 11 dígitos.');
+      if ((state.athletes || []).some(a => (cpf && normalizeCpf(a.cpf) === cpf) || normalizeName(a.name) === normalizeName(name))) return toast('Já existe atleta com esse nome ou CPF. Use "Adicionar atleta existente".');
+      const a = { id: uid('at'), name, turma, cpf, phone: '', email: '', teamIds: [team.id], joinedAt: todayIso() };
+      (state.athletes ||= []).push(a);
+      if (persist() === false) return closeModal();
+      const label = document.createElement('label');
+      label.className = 'product-item roll-item att-item'; label.dataset.q = normalizeName(name + ' ' + turma);
+      label.innerHTML = `<span><strong>${esc(name)}</strong> <span class="text-dim att-turma">${esc(turma)}</span></span><input type="checkbox" value="${a.id}" checked/>`;
+      label.querySelector('input').addEventListener('change', upd);
+      m.querySelector('#rcList').prepend(label);
+      ['#qaName', '#qaTurma', '#qaCpf'].forEach(s => { m.querySelector(s).value = ''; });
+      upd(); toast('Atleta adicionado.');
+    });
     boxes().forEach(b => b.addEventListener('change', upd));
     m.querySelector('#rcAll')?.addEventListener('click', () => { boxes().forEach(b => { b.checked = true; }); upd(); });
     m.querySelector('#rcNone')?.addEventListener('click', () => { boxes().forEach(b => { b.checked = false; }); upd(); });
@@ -225,6 +249,7 @@ function openAthleteModal(ctx, athlete, team) {
   const { state, persist, toast, openModal, closeModal, rerender } = ctx;
   let attestation = athlete?.attestation || '';
   openModal(athlete ? 'Editar atleta' : 'Novo atleta', `<form id="athForm"><div class="grid-2"><div class="form-group"><label class="form-label">Nome *</label><input class="input" name="name" required value="${esc(athlete?.name || '')}"/></div><div class="form-group"><label class="form-label">Turma</label><input class="input" name="turma" value="${esc(athlete?.turma || '')}" placeholder="Ex.: Turma 79"/></div></div><div class="grid-2"><div class="form-group"><label class="form-label">WhatsApp</label><input class="input" name="phone" value="${esc(athlete?.phone || '')}"/></div><div class="form-group"><label class="form-label">E-mail</label><input class="input" name="email" type="email" value="${esc(athlete?.email || '')}"/></div></div>
+  <div class="form-group"><label class="form-label">CPF (opcional)</label><input class="input" name="cpf" inputmode="numeric" value="${esc(athlete?.cpf ? formatCpf(athlete.cpf) : '')}"/>${athlete?.cpf ? '' : '<span class="att-hint">Sem CPF, o vínculo com as viagens depende do e-mail ou do nome.</span>'}</div>
   <div class="form-group"><label class="form-label">Times</label><div class="chip-row">${state.sports.map(s => `<label class="chip"><input type="checkbox" name="teams" value="${s.id}" ${(athlete ? athlete.teamIds.includes(s.id) : s.id === team?.id) ? 'checked' : ''}/> ${esc(s.name)}</label>`).join('')}</div></div>
   <div class="form-group naipe-field"><label class="form-label">Naipe na Bateria</label><select class="select" name="naipe"><option value="">— Não toca na Bateria —</option>${NAIPES.map(n => `<option ${athlete?.naipe === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><div class="text-dim" style="font-size:11.5px;margin-top:4px;">Usado no quadro de naipes e na chamada dos ensaios.</div></div>
   <div class="form-group"><label class="form-label">Atestado médico</label><input type="file" class="input" id="athAtt" accept="image/*,application/pdf"/>${attestation ? '<div class="text-dim" style="font-size:12px;margin-top:4px;">Já existe um atestado anexado.</div>' : ''}</div>
@@ -233,7 +258,10 @@ function openAthleteModal(ctx, athlete, team) {
     m.querySelector('#athDel')?.addEventListener('click', () => { state.athletes = state.athletes.filter(a => a.id !== athlete.id); if(persist()===false)return; closeModal(); toast('Atleta excluído.'); rerender(); });
     m.querySelector('#athForm').addEventListener('submit', (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
-      const data = { name: fd.get('name').trim(), turma: fd.get('turma'), phone: fd.get('phone'), email: fd.get('email'), teamIds: fd.getAll('teams'), attestation, naipe: fd.getAll('teams').includes('sp-bateria') ? (fd.get('naipe') || '') : '' };
+      const rawCpf = String(fd.get('cpf') || '').trim(), cpf = normalizeCpf(rawCpf);
+      if (rawCpf && !cpf) return toast('CPF precisa ter 11 dígitos.','error');
+      if (cpf && state.athletes.some(a => a !== athlete && normalizeCpf(a.cpf) === cpf)) return toast('CPF já cadastrado em outro atleta.','error');
+      const data = { cpf, name: fd.get('name').trim(), turma: fd.get('turma'), phone: fd.get('phone'), email: fd.get('email'), teamIds: fd.getAll('teams'), attestation, naipe: fd.getAll('teams').includes('sp-bateria') ? (fd.get('naipe') || '') : '' };
       if (!data.name || state.athletes.some(a=>a!==athlete && data.email && String(a.email||'').trim().toLowerCase()===String(data.email).trim().toLowerCase())) return toast('Nome inválido ou e-mail já cadastrado.','error');
       if (athlete) Object.assign(athlete, data); else (state.athletes = state.athletes || []).push({ id: uid('at'), joinedAt: todayIso(), ...data });
       if(persist()===false)return; closeModal(); toast('Atleta salvo!'); rerender();
@@ -314,4 +342,57 @@ function naipeBoard(team, ath) {
   const max = Math.max(1, ...rows.map(r => r.count));
   return `<div class="card" style="margin-bottom:16px;"><div class="card-header"><div><div class="card-title">🥁 Naipes da Bateria</div><div class="card-subtitle">${ath.length} ritmista${ath.length === 1 ? "" : "s"}${sem ? ` • ${sem} sem naipe definido (edite o atleta para escolher)` : ''}</div></div></div>
     <div class="naipe-grid">${rows.map(r => `<div class="naipe-card ${r.count ? '' : 'empty'}"><div class="naipe-img" style="background-image:url('${esc(r.img || '')}')"></div><div class="naipe-body"><strong>${esc(r.n)}</strong><span class="tabular">${r.count} ritmista${r.count === 1 ? '' : 's'}</span><div class="progress-bar"><div class="progress-fill" style="width:${Math.round(r.count / max * 100)}%"></div></div><span class="text-dim" style="font-size:11.5px;">${r.freq === null ? 'sem chamadas ainda' : `presença média ${r.freq}%`}</span></div></div>`).join('')}</div></div>`;
+}
+
+/* ---------- Chamada de hoje em um toque ---------- */
+function rollToday(ctx, team) {
+  const today = todayIso();
+  const found = (team.trainings || []).find(t => t.date === today && !t.cancelled);
+  if (found) return openRollCall(ctx, team, found, false);
+  const slot = (team.schedule || []).find(s => s.weekday === parseDate(today).getDay());
+  openRollCall(ctx, team, { id: uid('tr'), date: today, start: slot?.start || new Date().toTimeString().slice(0, 5), end: slot?.end || '', location: team.location || '', notes: '', kind: slot ? 'Fixo' : 'Avulso', presentIds: [] }, true);
+}
+
+/* ---------- Planilha atletas x treinos ---------- */
+let sheetFrom = '';
+let sheetTo = '';
+const SHEET_MIN = 75;
+const sheetTrainings = team => (team.trainings || []).filter(t => !t.cancelled && t.date <= todayIso() && (!sheetFrom || t.date >= sheetFrom) && (!sheetTo || t.date <= sheetTo)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+function sheetSummary(trainings, athleteId) {
+  const rec = trainings.filter(t => t.attendanceRecorded !== false);
+  const present = rec.filter(t => (t.presentIds || []).includes(athleteId)).length;
+  return { present, total: rec.length, pct: pct(present, rec.length) };
+}
+const sheetSum = s => s.total ? `<span class="tabular">${s.present}/${s.total} · ${s.pct}%</span> ${badge(s.pct >= SHEET_MIN ? 'Apto' : 'Abaixo', s.pct >= SHEET_MIN ? 'success' : 'warning')}` : '<span class="text-dim">sem chamadas</span>';
+const sheetMark = (t, id) => t.attendanceRecorded === false ? '-' : (t.presentIds || []).includes(id) ? 'P' : 'F';
+const sheetClass = mark => mark === 'P' ? 'att-cell att-p' : mark === 'F' ? 'att-cell att-f' : 'att-cell';
+function sheetHtml(team, ath) {
+  const trainings = sheetTrainings(team);
+  const list = ath.slice().sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="card"><div class="att-bar"><label>De<input type="date" class="input" id="attFrom" value="${sheetFrom}"/></label><label>Até<input type="date" class="input" id="attTo" value="${sheetTo}"/></label><button class="btn btn-secondary btn-sm" id="attCsv">Exportar CSV</button></div>
+    <div class="card-subtitle">Toque na célula para marcar presença (P) ou falta (F). Apto a partir de ${SHEET_MIN}%.</div>
+    ${list.length && trainings.length ? `<div class="att-scroll"><table class="att-table"><thead><tr><th class="att-name">Atleta</th>${trainings.map(t => `<th>${fmtDate(t.date).slice(0, 5)}</th>`).join('')}<th>Frequência</th></tr></thead><tbody>${list.map(a => `<tr data-att-row="${esc(a.id)}"><th class="att-name">${esc(a.name)}</th>${trainings.map(t => { const k = sheetMark(t, a.id); return `<td><button type="button" class="${sheetClass(k)}" data-att="${esc(t.id)}" aria-label="${esc(a.name)} em ${fmtDate(t.date)}">${k}</button></td>`; }).join('')}<td class="att-sum">${sheetSum(sheetSummary(trainings, a.id))}</td></tr>`).join('')}</tbody></table></div>` : emptyState('', 'Nada para mostrar', 'Cadastre atletas e registre treinos neste período.')}</div>`;
+}
+function bindSheet(root, ctx, team, ath) {
+  const { persist, rerender } = ctx;
+  root.querySelector('#attFrom')?.addEventListener('change', e => { sheetFrom = e.target.value; rerender(); });
+  root.querySelector('#attTo')?.addEventListener('change', e => { sheetTo = e.target.value; rerender(); });
+  root.querySelector('#attCsv')?.addEventListener('click', () => {
+    const trainings = sheetTrainings(team);
+    downloadCsvRows(`planilha-${team.name}.csv`, ['Atleta', 'Turma', ...trainings.map(t => fmtDate(t.date)), 'Presenças', 'Treinos', 'Frequência'], ath.map(a => { const s = sheetSummary(trainings, a.id); return [a.name, a.turma || '', ...trainings.map(t => sheetMark(t, a.id)), s.present, s.total, s.total ? s.pct + '%' : '']; }));
+  });
+  root.querySelectorAll('[data-att]').forEach(cell => cell.addEventListener('click', () => {
+    const id = cell.closest('[data-att-row]').dataset.attRow;
+    const training = team.trainings.find(t => t.id === cell.dataset.att);
+    const present = new Set(training.attendanceRecorded === false ? [] : training.presentIds || []);
+    present.has(id) ? present.delete(id) : present.add(id);
+    training.presentIds = [...present]; training.attendanceRecorded = true;
+    if (persist() === false) return rerender();
+    const trainings = sheetTrainings(team);
+    root.querySelectorAll('[data-att-row]').forEach(row => {
+      const who = row.dataset.attRow, button = row.querySelector(`[data-att="${training.id}"]`), mark = sheetMark(training, who);
+      button.textContent = mark; button.className = sheetClass(mark);
+      row.querySelector('.att-sum').innerHTML = sheetSum(sheetSummary(trainings, who));
+    });
+  }));
 }

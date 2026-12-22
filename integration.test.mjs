@@ -219,11 +219,11 @@ try{
  s.finObligations.push({id:'existing',title:'Parcela',party:'Pat QA',kind:'in',amount:40,due:'2026-12-21',payments:[]});assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{...data,amount:40,due:'2026-12-21'}));ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'});assert.equal(ops.partnershipSources(s).find(x=>x.id==='c').allocated,100);assert.throws(()=>ops.linkPartnershipCommitment(s,'contract','c',{existingId:'existing'}));assert.throws(()=>ops.linkPartnershipCommitment(s,'purchase','p',data));assert.equal(ops.linkPartnershipCommitment(s,'purchase','p',{kind:'out',amount:80,due:'2026-12-22'}).approved,false);assert.equal(s.transactions.length,0);
  });
  for(const subtab of ['diretorias','prestacao','parcerias']){const v=finance.renderFinanceiro({state:sample,subtab});assert(v.html.includes('Gestão Financeira'));assert(!v.html.includes('NaN'));assert.equal(typeof v.bind,'function');}
- test('Navegação financeira: seleção móvel preserva os 19 destinos e limita transparência',()=>{
+ test('Navegação financeira: seleção móvel preserva os 20 destinos e limita transparência',()=>{
   const v=finance.renderFinanceiro({state:sample,subtab:'planejamento'});
   assert(v.html.includes('id="finMobileSection"'));assert(v.html.includes('value="planejamento" selected'));
   const options=v.html.match(/<select class="select" id="finMobileSection">([\s\S]*?)<\/select>/)[1];
-  assert.equal((options.match(/<option /g)||[]).length,19);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
+  assert.equal((options.match(/<option /g)||[]).length,20);assert.equal((options.match(/<optgroup /g)||[]).length,5);assert(!options.includes('planilha'));assert(v.html.includes('data-label="Disponível"'));
   sessionStorage.setItem('metralha_view_as','Produtos');const limited=finance.renderFinanceiro({state:sample,subtab:'planejamento'});assert(!limited.html.includes('id="finMobileSection"'));assert(limited.html.includes('Prestação de contas mensal'));sessionStorage.removeItem('metralha_view_as');
  });
  test('Orçamento: zero explícito e despesas não orçadas',()=>{
@@ -445,4 +445,43 @@ try{
   const resolved=pdv.resolvePdvCharge(next,charge.id,'Aprovado');assert.equal(resolved.next.orders[0].coupon,'QA10');assert.equal(resolved.next.orders[0].total,90);assert.equal(resolved.next.orders[0].discount,10);assert.equal(resolved.next.coupons[0].uses,1);assert.throws(()=>pdv.createPdvCharge(resolved.next,draft),/usou este cupom/);
  });
  console.log(checks.length+' cenários integrados aprovados.');
+ const rest=await imp('restitution-core'),tc=await imp('trips-core');
+ const sportState=()=>({sports:[{id:'fut',name:'Futsal',trainings:[1,2,3,4].map(n=>({id:'f'+n,date:'2026-12-0'+n,presentIds:n<4?['a1','a2']:[]}))},{id:'bat',name:'Bateria',trainings:[1,2,3,4].map(n=>({id:'b'+n,date:'2026-12-0'+n,presentIds:['a1']})).concat({id:'bx',date:'2026-12-05',cancelled:true,presentIds:[]},{id:'by',date:'2026-12-06',attendanceRecorded:false,presentIds:[]})}],athletes:[{id:'a1',name:'João Antônio',cpf:'529.982.247-25',email:'joao@x.test',teamIds:['fut','bat']},{id:'a2',name:'Maria Souza',email:'MARIA@x.test',teamIds:['fut']}],reimbursements:[]});
+ const trip=(extra={})=>({id:'tp',name:'Intermed',startDate:'2026-12-18',restitutionConfig:{enabled:true,...extra},packages:[{id:'conv',name:'Convidado',tier:'Convidado/Egresso',lote:'1º lote',price:500},{id:'ar',name:'Atleta',tier:'Atleta/Ritmista',lote:'1º lote',price:400},{id:'poli',name:'Poli',tier:'Poliatleta',lote:'1º lote',price:300},{id:'barato',name:'Poli 2',tier:'Poliatleta',lote:'2º lote',price:100}],registrations:[]});
+ const reg=(o={})=>({id:'r1',name:'joao antonio',packageId:'conv',amount:500,status:'Pendente',payments:[],...o});
+ test('Restituição: pareamento por vínculo, CPF, e-mail e nome com acento; dúvida não vincula',()=>{
+  const s=sportState(),m=o=>rest.matchAthleteToRegistration(s,o);
+  assert.equal(m({cpf:'52998224725',name:'Outro'}).matchType,'cpf');assert.equal(m({email:'maria@X.test'}).athlete.id,'a2');
+  assert.equal(m({name:'  joao   ANTONIO '}).athlete.id,'a1');assert.equal(m({athleteId:'a2',cpf:'52998224725'}).matchType,'manual');
+  assert.equal(m({name:'João Antônio',cpf:'11144477735'}).athlete,null);
+  s.athletes.push({id:'a3',name:'Maria Souza',teamIds:[]});assert.equal(m({name:'maria souza'}).ambiguous,true);assert.equal(m({name:'Ninguém'}).matchType,'none');
+ });
+ test('Restituição: elegibilidade por percentual e por contagem',()=>{
+  const s=sportState(),el=(id,c)=>rest.calcAthleteEligibility(s,id,{...rest.DEFAULT_CONFIG,tripDate:'2026-12-18',...c},'2026-12-22');
+  assert.equal(el('a1').earnedTier,'Poliatleta');assert.equal(el('a2').earnedTier,'Atleta/Ritmista');assert.equal(el('a2').teamsSummary[0].pct,75);
+  assert.equal(el('a2',{minPct:80}).earnedTier,'Nenhum');assert.equal(el('a2',{freqMode:'count',minCount:3}).earnedTier,'Atleta/Ritmista');
+  assert.equal(el('a1',{freqMode:'count',minCount:4}).qualifiedTeamsCount,1);assert.equal(el('a1',{teamIds:['fut']}).earnedTier,'Atleta/Ritmista');
+  assert.equal(el('a1').teamsSummary.find(t=>t.teamId==='bat').total,4);
+ });
+ test('Restituição: diferença entre pacotes do mesmo lote, valor fixo e exceção manual',()=>{
+  const s=sportState(),c=(t,r)=>rest.calcRegistrationRestitution(s,t,r,'2026-12-22');
+  assert.equal(c(trip(),reg()).amount,200);assert.equal(c(trip(),reg({name:'Maria Souza'})).amount,100);
+  assert.equal(c(trip({calcMode:'fixed',fixedAmounts:{Poliatleta:150,'Atleta/Ritmista':60}}),reg()).amount,150);
+  assert.equal(c(trip(),reg({packageId:'poli',amount:300})).status,'Sem direito');
+  assert.equal(c(trip(),reg({name:'Zé'})).status,'Sem vínculo');assert.equal(c(trip({enabled:false}),reg()).amount,200);assert.equal(c(trip({enabled:false}),reg()).status,'Sem direito');
+  assert.equal(c(trip(),reg({name:'Zé',restitution:{overrideAmount:80,overrideReason:'lesão'}})).amount,80);
+  assert.equal(c(trip(),reg({restitution:{overrideAmount:9999}})).amount,500);
+  const dup=trip();dup.registrations=[reg(),reg({id:'r2'})];assert.equal(c(dup,dup.registrations[0]).status,'Pendente');assert.throws(()=>rest.applyRestitution(s,dup,dup.registrations[0],{today:'2026-12-22'}));
+ });
+ test('Restituição: abatimento reduz o saldo, estorno gera um único reembolso e reversão é segura',()=>{
+  const s=sportState(),t=trip(),due=reg({payments:[{amount:400}]});
+  const calc=rest.applyRestitution(s,t,due,{by:'QA',today:'2026-12-22'});
+  assert.equal(calc.abatimentoAmount,100);assert.equal(calc.estornoAmount,100);assert.equal(tc.regDue(due),0);assert.equal(tc.regStatus(due),'Quitado');assert.equal(due.status,'Confirmada');
+  assert.equal(s.reimbursements.length,1);assert.equal(s.reimbursements[0].amount,100);assert.equal(s.reimbursements[0].origin,'trip-restitution:tp:r1');
+  assert.throws(()=>rest.applyRestitution(s,t,due));assert.equal(s.reimbursements.length,1);
+  delete due.restitution;assert.throws(()=>rest.applyRestitution(s,t,{...due,payments:[{amount:500}]},{today:'2026-12-22'}));assert.equal(s.reimbursements.length,1);
+  const s2=sportState(),open=reg();rest.applyRestitution(s2,t,open,{today:'2026-12-22'});assert.equal(tc.regDue(open),300);assert.equal(s2.reimbursements.length,0);rest.revertRestitution(s2,t,open);assert.equal(tc.regDue(open),500);
+  const s3=sportState(),full=reg({payments:[{amount:500}],status:'Confirmada'});rest.applyRestitution(s3,t,full,{today:'2026-12-22'});rest.revertRestitution(s3,t,full);assert.equal(s3.reimbursements[0].status,'Cancelado');rest.applyRestitution(s3,t,full,{today:'2026-12-22'});assert.equal(s3.reimbursements.filter(x=>x.status==='Pendente').length,1);
+  s3.reimbursements[0].status='Pago';assert.throws(()=>rest.revertRestitution(s3,t,full));
+ });
 }finally{rmSync(dir,{recursive:true,force:true});}

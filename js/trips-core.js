@@ -18,7 +18,10 @@ export const cpfDuplicate = (trip, cpf, exceptId = '') => { const d = cpfDigits(
 export const rebateOff = (r) => r.rebateType === 'Desconto' ? Math.max(0, Number(r.rebateAmount) || 0) : 0;
 export const paymentFee = (pkg, method, amount) => { const pct = Number(method === 'Pix' ? pkg?.pixFeePct : method === 'Cartão' ? pkg?.cardFeePct : 0) || 0; return Math.round(Number(amount) * pct) / 100; };
 export const regPaid = (r) => (r.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
-export const regDue = (r) => Math.max(0, Math.round((Number(r.amount || 0) - regPaid(r)) * 100) / 100);
+/* Valor da inscrição já descontada a restituição aplicada. */
+export const regTotal = (r) => Math.max(0, Math.round((Number(r.amount || 0) - Number(r.restitution?.abatimentoApplied || 0)) * 100) / 100);
+export const regDue = (r) => Math.max(0, Math.round((regTotal(r) - regPaid(r)) * 100) / 100);
+export const regStatus = (r) => regDue(r) <= 0 ? 'Quitado' : regPaid(r) > 0 ? 'Parcial' : 'Em aberto';
 export const pkgOf = (trip, r) => (trip.packages || []).find(p => p.id === r.packageId) || null;
 export const activeRegs = (trip) => (trip.registrations || []).filter(r => r.status !== 'Cancelada');
 export const confirmedRegs = (trip) => (trip.registrations || []).filter(r => r.status === 'Confirmada');

@@ -120,8 +120,12 @@ function tripCharges(today, trip, r) {
     refuse: review => { slot(key).proofReview = review; }
   });
   const full = toCents(r.amount), total = Math.max(1, Math.floor(Number(r.installments) || 1)), base = Math.floor(full / total), paidSum = toCents(regPaid(r));
+  /* O abatimento da restituição sai das últimas parcelas. */
+  const parts = Array.from({ length: total }, (_, i) => i < total - 1 ? base : full - base * (total - 1));
+  for (let i = total - 1, left = toCents(r.restitution?.abatimentoApplied || 0); i >= 0 && left > 0; i--) { const cut = Math.min(left, parts[i]); parts[i] -= cut; left -= cut; }
   if (full > 0) for (let n = 1; n <= total; n++) {
-    const amount = n < total ? base : full - base * (total - 1), before = base * (n - 1);
+    const amount = parts[n - 1], before = parts.slice(0, n - 1).reduce((s, v) => s + v, 0);
+    if (amount <= 0) continue;
     const inParcel = Math.max(0, Math.min(amount, paidSum - before)), paid = inParcel >= amount;
     let acc = 0, paidAt = '';
     if (paid) for (const p of r.payments || []) { acc += toCents(p.amount); if (acc >= before + amount) { paidAt = p.date || ''; break; } }
