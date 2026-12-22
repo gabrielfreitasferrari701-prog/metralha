@@ -216,8 +216,8 @@ export function openProductModal(ctx, p, isKit) {
     m.querySelector('#imgAdd').onclick=()=>addUrl();
     m.querySelector('#imgUrl').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addUrl();}};
     m.querySelectorAll('[data-opt-del]').forEach(b => b.addEventListener('click', () => { d.options = d.options.filter(o => o !== b.dataset.optDel); if (!d.options.length) d.options = ['Único']; draw(m); }));
-    m.querySelector('#optAdd').addEventListener('click', () => { const v = m.querySelector('#optNew').value.trim(); if (v && !d.options.includes(v)) { d.options = d.options.filter(o => o !== 'Único'); d.options.push(v); draw(m); } });
-    m.querySelector('#optSizes').addEventListener('click', () => { d.options = ['PP', 'P', 'M', 'G', 'GG']; draw(m); });
+    m.querySelector('#optAdd').addEventListener('click', () => { const input = m.querySelector('#optNew'), v = input.value.trim(); if (!v) { toast('Digite o nome da opção antes de adicionar.', 'error'); input.focus(); return; } if (d.options.includes(v)) { toast('Essa opção já existe.'); return; } { d.options = d.options.filter(o => o !== 'Único'); d.options.push(v); draw(m); } });
+    m.querySelector('#optSizes').addEventListener('click', () => { if (d.options.join() === 'PP,P,M,G,GG') return toast('Os tamanhos PP a GG já estão adicionados.'); d.options = ['PP', 'P', 'M', 'G', 'GG']; draw(m); toast('Tamanhos PP a GG adicionados.'); });
     m.querySelectorAll('[data-kit-p],[data-kit-q]').forEach(el=>el.addEventListener('input',()=>{if(el.hasAttribute('data-kit-p'))d.kitItems[+el.dataset.kitP].productId=el.value;else d.kitItems[+el.dataset.kitQ].qty=Math.max(1,+el.value||1);}));
     m.querySelector('#kitAdd')?.addEventListener('click', () => { const first = state.products.find(x => !x.isKit); if (first) { d.kitItems.push({ productId: first.id, qty: 1 }); draw(m); } });
     m.querySelectorAll('[data-kit-del]').forEach(b => b.addEventListener('click', () => { d.kitItems.splice(+b.dataset.kitDel, 1); draw(m); }));

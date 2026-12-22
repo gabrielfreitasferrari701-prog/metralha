@@ -219,7 +219,7 @@ function viewLedger(ctx) {
       root.querySelector('#fcat')?.addEventListener('change', (e) => { f.cat = e.target.value; rerender(); });
       root.querySelector('#fcenter')?.addEventListener('change',e=>{f.center=e.target.value;rerender();});
       root.querySelector('#fsort')?.addEventListener('change',e=>{f.sort=e.target.value;rerender();});
-      root.querySelector('#fReset')?.addEventListener('click',()=>{f=cleanFilter();chosenTx.clear();rerender();});
+      root.querySelector('#fReset')?.addEventListener('click',()=>{f=cleanFilter();chosenTx.clear();rerender();toast('Filtros limpos.');});
       const syncSelection=()=>{ const boxes=[...root.querySelectorAll('[data-fsel]')]; chosenTx=new Set(boxes.filter(x=>x.checked).map(x=>x.dataset.fsel)); const all=root.querySelector('#fSelectAll'); if(all){all.checked=boxes.length>0&&chosenTx.size===boxes.length;all.indeterminate=chosenTx.size>0&&chosenTx.size<boxes.length;} const n=root.querySelector('#fSelected');if(n)n.textContent=chosenTx.size+' selecionado(s)'; const b=root.querySelector('#fBulk');if(b)b.disabled=!chosenTx.size; };
       root.querySelectorAll('[data-fsel]').forEach(b=>b.addEventListener('change',syncSelection));
       root.querySelector('#fSelectAll')?.addEventListener('change',e=>{root.querySelectorAll('[data-fsel]').forEach(b=>b.checked=e.target.checked);syncSelection();});

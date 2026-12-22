@@ -438,7 +438,7 @@ export function renderAgenda(ctx) {
       const move = (n) => { if(['dia','semana'].includes(agView)){agDay=addDays(agDay,n*(agView==='dia'?1:7));agCursor=agDay.slice(0,7);ctx.rerender();return;} const d = new Date(Y, M - 1 + n, 1); agCursor = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; ctx.rerender(); };
       root.querySelector('#agPrev').addEventListener('click', () => move(-1));
       root.querySelector('#agNext').addEventListener('click', () => move(1));
-      root.querySelector('#agToday').addEventListener('click', () => { agCursor = today.slice(0, 7); agDay=today; ctx.rerender(); });
+      root.querySelector('#agToday').addEventListener('click', () => { agCursor = today.slice(0, 7); agDay=today; ctx.rerender(); toast('Mostrando hoje.'); });
       root.querySelectorAll('[data-ag-view]').forEach(b => b.addEventListener('click', () => { if(!['dia','semana'].includes(agView))agDay=agCursor===today.slice(0,7)?today:monthFrom;agView = b.dataset.agView; ctx.rerender(); }));
       root.querySelectorAll('[data-ag-cat]').forEach(b => b.addEventListener('click', () => { const c = b.dataset.agCat; agCats.has(c) ? agCats.delete(c) : agCats.add(c); ctx.rerender(); }));
       root.querySelector('#agTrain').addEventListener('change', (e) => { agTrainings = e.target.checked; if (agTrainings) agCats.add('Esportes'); ctx.rerender(); });
