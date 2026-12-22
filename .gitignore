@@ -6,3 +6,7 @@ node_modules/
 public/
 
 qa-results-*.json
+migracao-saida/
+*.xlsx
+backup-workspace-*.json
+relatorio-*
