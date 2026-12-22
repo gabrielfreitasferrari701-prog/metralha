@@ -19,6 +19,8 @@ import { openSearch } from './search.js';
 import { renderSite, renderHistorico } from './views-site.js';
 import { auditCheck, auditBaseline, auditCheckpoint, auditRestore } from './audit.js';
 import { openProofModal } from './ui.js';
+import { mountPersonProfiles } from './person-profile.js';
+import { openMemberDrawer } from './views-membros.js';
 import { syncPdvWatch } from './views-pdv-central.js';
 
 const state = loadState();
@@ -442,6 +444,9 @@ document.addEventListener('keydown', (e) => {
   }
 });
 mountSearchButtons();
+mountPersonProfiles({ getState: () => state, getContext: searchCtx,
+  allowed: () => allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || ''),
+  manage: id => { navigate('membros'); openMemberDrawer(searchCtx(), id); } });
 
 auditBaseline(state);checkpointSaved();
 render();
