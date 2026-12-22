@@ -1249,38 +1249,6 @@ html, body {
   background: rgba(255, 255, 255, 0.025);
 }
 
-/* Pendências mais limpas: remove borda grossa gritante e deixa só o badge carregar cor */
-.dash-pend {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.dash-pend-row {
-  width: 100% !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  box-sizing: border-box !important;
-  white-space: normal !important;
-  text-align: left !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  border-left: 2px solid rgba(255, 255, 255, 0.18) !important;
-  background: rgba(255, 255, 255, 0.025) !important;
-  border-radius: 10px !important;
-  padding: 11px 14px !important;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
-}
-.dash-pend-row > * {
-  min-width: 0;
-}
-.dash-pend-row strong, .dash-pend-row span, .dash-pend-row small {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.dash-pend-row:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-}
-
 @media (max-width: 768px) {
   /* Fade sutil à direita nas subabas mobile para sinalizar rolagem no dedo */
   .subtabs {
@@ -1933,9 +1901,6 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
 }
 
 /* Revisão de ergonomia: ações próximas dos dados, sem alterar a identidade. */
-.dash-fin-priorities{margin-bottom:14px}
-.dash-fin-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
-.dash-fin-links .btn{display:flex;flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:4px;min-width:0}
 @media(max-width:700px){
  .grid-3:has(>.kpi-card),.grid-4:has(>.kpi-card){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
  .kpi-card{padding:9px!important;min-width:0}
@@ -1943,9 +1908,7 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
  .kpi-card .kpi-meta{font-size:11px;line-height:1.25}
  .chip-row{flex-wrap:nowrap!important;overflow-x:auto;padding-block:3px;scrollbar-width:thin}
  .chip-row .chip{flex:0 0 auto;min-height:40px}
- .order-tools>.btn,.fin-flex>.btn,.dash-task-actions>.btn{min-height:42px}
- .dash-fin-links{grid-template-columns:repeat(2,minmax(0,1fr))}
- .dash-fin-links .btn{min-height:54px;padding:8px;font-size:12px}
+ .order-tools>.btn,.fin-flex>.btn{min-height:42px}
 }
 @media(max-width:340px){.grid-3:has(>.kpi-card),.grid-4:has(>.kpi-card){grid-template-columns:1fr!important}}
 
