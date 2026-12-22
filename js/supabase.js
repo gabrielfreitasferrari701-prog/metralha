@@ -207,6 +207,13 @@ export function hydrateIncomingProofs(state, rows = []) {
 export const PAGBANK_FN_URL = `${SUPABASE_URL}/functions/v1/pagbank-sync`;
 export const PAGBANK_WEBHOOK_URL = `${PAGBANK_FN_URL}?action=webhook`;
 
+/* As ações do PagBank vão com o login de quem está no painel; o servidor confere o papel. */
+async function pagbankPost(action, body = '{}') {
+  const { data } = await supabase.auth.getSession();
+  const r = await fetch(`${PAGBANK_FN_URL}?action=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(data?.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}) }, body });
+  return r.json();
+}
+
 export async function getPagBankStatus() {
   try {
     const r = await fetch(`${PAGBANK_FN_URL}?action=status`);
@@ -231,8 +238,7 @@ export async function fetchPagBankEvents(limit = 100) {
 
 export async function syncPagBankSales() {
   try {
-    const r = await fetch(`${PAGBANK_FN_URL}?action=sync_sales`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    return await r.json();
+    return await pagbankPost('sync_sales');
   } catch (err) {
     return { ok: false, configured: false, synced: 0, error: String(err) };
   }
@@ -240,12 +246,7 @@ export async function syncPagBankSales() {
 
 export async function createPagBankOrder(payload) {
   try {
-    const r = await fetch(`${PAGBANK_FN_URL}?action=create_order`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    return await r.json();
+    return await pagbankPost('create_order', JSON.stringify(payload));
   } catch (err) {
     return { ok: false, error: String(err) };
   }
@@ -260,14 +261,9 @@ export async function markPagBankReconciled(id, eventId = '') {
   }
 }
 
-export async function savePagBankConfig({ token, env = 'production' }) {
+export async function savePagBankConfig({ token, env = 'sandbox' }) {
   try {
-    const r = await fetch(`${PAGBANK_FN_URL}?action=save_config`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, env })
-    });
-    return await r.json();
+    return await pagbankPost('save_config', JSON.stringify({ token, env }));
   } catch (err) {
     return { ok: false, error: String(err) };
   }
@@ -275,8 +271,7 @@ export async function savePagBankConfig({ token, env = 'production' }) {
 
 export async function clearPagBankConfig() {
   try {
-    const r = await fetch(`${PAGBANK_FN_URL}?action=clear_config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    return await r.json();
+    return await pagbankPost('clear_config');
   } catch (err) {
     return { ok: false, error: String(err) };
   }
@@ -284,8 +279,7 @@ export async function clearPagBankConfig() {
 
 export async function testPagBankConnection() {
   try {
-    const r = await fetch(`${PAGBANK_FN_URL}?action=test_connection`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    return await r.json();
+    return await pagbankPost('test_connection');
   } catch (err) {
     return { ok: false, error: String(err) };
   }
