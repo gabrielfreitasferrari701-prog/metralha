@@ -20,7 +20,7 @@ let ordFilter = 'Todos', ordSearch = '', ordStage='Todos', ordChannel='Todos';
 
 
 /* Menu enxuto: 7 itens. As abas antigas continuam válidas como subabas internas, então links de outros módulos seguem funcionando. */
-const TABS = [['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['retirada', 'Retirada'], ['pdv', 'Ponto de Venda'], ['formularios', 'Formulários'], ['pagina', 'Prévia'], ['config', 'Configurações']];
+const TABS = [['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['retirada', 'Retirada'], ['pdv', 'Ponto de Venda'], ['pagina', 'Prévia'], ['config', 'Configurações']];
 const GROUP = { cupons: 'produtos', posvenda: 'pedidos', comercial: 'pedidos', estoque: 'retirada', encomendas: 'retirada' };
 const INNER = { pedidos: [['pedidos', 'Pedidos'], ['posvenda', 'Pós-venda'], ['comercial', 'Desempenho']], retirada: [['retirada', 'Lista de retirada'], ['estoque', 'Estoque'], ['encomendas', 'Encomendas']] };
 
@@ -57,7 +57,7 @@ export function renderLojinha(ctx) {
   const { state, navigate } = ctx;
   const subtab = ctx.subtab || 'produtos';
   const main = GROUP[subtab] || (TABS.some(([id]) => id === subtab) ? subtab : 'produtos');
-  const views = { produtos: viewProducts, cupons: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial: viewPerformance, encomendas: renderProduction, retirada: renderPickup, posvenda: renderShopService, pdv: viewPdvLojinha, formularios: viewForms, pagina: viewPage, config: viewConfig };
+  const views = { produtos: viewProducts, cupons: viewProducts, estoque: renderEstoque, pedidos: viewOrders, comercial: viewPerformance, encomendas: renderProduction, retirada: renderPickup, posvenda: renderShopService, pdv: viewPdvLojinha, pagina: viewPage, config: viewConfig };
   const v = (views[subtab] || viewProducts)(ctx);
   const pend = state.orders.filter(o => o.status === 'Pendente').length;
   const toPick = state.orders.filter(o => o.status === 'Aprovado' && pickupStatus(o) !== 'Concluído').length;
@@ -512,3 +512,4 @@ function viewConfig(ctx) {
     }
   };
 }
+

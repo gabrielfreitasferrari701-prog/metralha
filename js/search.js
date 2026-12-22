@@ -10,7 +10,6 @@ import { openRegDrawer } from './views-viagens.js';
 import { setActiveTeam } from './views-esportes.js';
 
 const PAGES = [
-  ['Indicadores gerenciais','gerencia','indicadores','relatório comparativo mês desempenho'], ['Alertas e tarefas','gerencia','alertas','automação notificações regras'], ['Fila de aprovações','gerencia','aprovacoes','decisões pendências conferência'], ['Automações de tarefas','gerencia','automacoes','agenda execução em lote'], ['Conferência de dados','gerencia','revisao','integridade revisão produção'],
   ['Início', 'dashboard', null, 'painel resumo pendências votação enquete'],
   ['Agenda', 'agenda', null, 'calendário compromissos avisos'],
   ['Lojinha da Metralha', 'lojinha', null, 'loja vendas'],
@@ -37,7 +36,7 @@ const PAGES = [
   ['Retirada de produtos', 'lojinha', 'retirada', 'entrega retirar'],
   ['Ponto de venda da lojinha', 'lojinha', 'pdv', 'pdv vender caixa'],
   ['Cupons', 'lojinha', 'cupons', 'desconto código'],
-  ['Patrimônio institucional','institucional','patrimonio','inventário bens equipamentos'], ['Contratos','institucional','patrocinadores','patrocínio contrato'], ['Estatuto','institucional','documentos','regimento documentos'], ['Transição','institucional','transicao','relatório anual gestão'], ['Comunicados','institucional','comunicados','portal aluno avisos'], ['Formulários', 'formularios', '', 'inscrição respostas seletivo'], ['Tarefas da diretoria','agenda','tarefas','kanban prazo'], ['Reuniões','agenda','reunioes','ata pauta votação'], ['Competições e materiais','esportes','operacao','convocação instrumentos empréstimo'],
+  ['Tarefas da diretoria','agenda','tarefas','kanban prazo'], ['Reuniões','agenda','reunioes','ata pauta votação'], ['Competições e materiais','esportes','operacao','convocação instrumentos empréstimo'],
   ['Prévia da página da loja', 'lojinha', 'pagina', 'banner cor slogan site'],
   ['Configurações da loja', 'lojinha', 'config', 'loja no ar retirada cnpj'],
   ['Todos os eventos', 'eventos', 'lista', 'festa'],
@@ -173,3 +172,4 @@ export function openSearch(ctx) {
   draw();
   setTimeout(() => q.focus(), 0);
 }
+

@@ -2,17 +2,20 @@
    Tudo funciona sobre o JSON único do estado; as migrações ficam em migrateMembers / migrateFinance. */
 import { parseDate, todayIso, uid, shortCode, MONTHS_SHORT } from './ui.js';
 
+// Chaves históricas continuam no estado, mas não concedem acesso a módulos desativados.
+const RETIRED_MODULES = new Set(['gerencia', 'formularios', 'institucional']);
+export const isRetiredModule = id => RETIRED_MODULES.has(id);
 export const MODULES = [
-  ['dashboard', 'Início'], ['gerencia','Central de gestão'], ['agenda', 'Agenda'], ['lojinha', 'Lojinha & Estoque'], ['eventos', 'Eventos & Ingressos'], ['maquininha', 'Maquininha'],
-  ['portaria', 'Portaria (QR)'], ['viagens', 'Minhas Viagens'], ['membros', 'Membros & Sócios'], ['financeiro', 'Gestão Financeira'], ['esportes', 'Esportes & Treinos'], ['formularios','Formulários e seleções'], ['institucional','Administração institucional'], ['site', 'Meu Site'], ['historico', 'Histórico de auditoria']
+  ['dashboard', 'Início'], ['agenda', 'Agenda'], ['lojinha', 'Lojinha & Estoque'], ['eventos', 'Eventos & Ingressos'], ['maquininha', 'Maquininha'],
+  ['portaria', 'Portaria (QR)'], ['viagens', 'Minhas Viagens'], ['membros', 'Membros & Sócios'], ['financeiro', 'Gestão Financeira'], ['esportes', 'Esportes & Treinos'], ['site', 'Meu Site'], ['historico', 'Histórico de auditoria']
 ];
 const ALL_ON = Object.fromEntries(MODULES.map(([k]) => [k, true]));
 /* Cargos = os mesmos da diretoria da atlética. "Tesouraria" e "Presidência" são os únicos que veem o saldo. */
 export const BASE_ROLES = {
   'Presidência': { ...ALL_ON },
   'Vice-presidência': { ...ALL_ON },
-  'Tesouraria': { dashboard: true, gerencia:true, agenda: true, lojinha: true, eventos: true, viagens: true, financeiro: true, membros: true },
-  'Secretaria': { dashboard: true, agenda: true, membros: true, formularios:true, institucional:true },
+  'Tesouraria': { dashboard: true, agenda: true, lojinha: true, eventos: true, viagens: true, financeiro: true, membros: true },
+  'Secretaria': { dashboard: true, agenda: true, membros: true },
   'Produtos': { dashboard: true, agenda: true, lojinha: true },
   'Eventos': { dashboard: true, agenda: true, eventos: true, portaria: true, viagens: true },
   'Esportes': { dashboard: true, agenda: true, esportes: true, viagens: true },
@@ -100,7 +103,7 @@ export function isBanned(state, email, phone) {
 export function permsForRoles(state, roles, isAdmin = false) {
   if (isAdmin || roles.includes('Presidência')) return { ...ALL_ON };
   const out = {};
-  for (const r of roles) Object.entries(state.rolePerms?.[r] || {}).forEach(([k, v]) => { if (v) out[k] = true; });
+  for (const r of roles) Object.entries(state.rolePerms?.[r] || {}).forEach(([k, v]) => { if (v && !isRetiredModule(k)) out[k] = true; });
   if (out.eventos || out.lojinha) { out.maquininha = true; out.pdv = true; }
   return out;
 }
@@ -206,7 +209,7 @@ export function migrateMembers(state) {
   if (rp['Filantropia']) { rp['Filantropia'].site = false; rp['Filantropia'].historico = false; rp['Filantropia'].lojinha = false; rp['Filantropia'].financeiro = false; }
   for (const [r, base] of Object.entries(BASE_ROLES)) {
     if (!rp[r]) rp[r] = { ...Object.fromEntries(MODULES.map(([k]) => [k, false])), ...base };
-    for (const [k] of MODULES) if (rp[r][k] === undefined) rp[r][k] = (k==='formularios'&&!!rp[r].lojinha)||!!base[k] || (k === 'dashboard');
+    for (const [k] of MODULES) if (rp[r][k] === undefined) rp[r][k] = !!base[k] || (k === 'dashboard');
   }
   for (const r of Object.keys(rp)) for (const [k] of MODULES) if (rp[r][k] === undefined) rp[r][k] = k === 'dashboard' || k === 'agenda';
   state.rolePerms = rp;
@@ -359,3 +362,4 @@ export function migrateFinance(state) {
   }
   state.finSettings = state.finSettings || { transparency: false, transparencyRoles: [], monthlyGoal: 0, lowBalanceAlert: 1000 };
 }
+

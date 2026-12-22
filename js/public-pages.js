@@ -1,4 +1,3 @@
-import {formOpen} from './shop-core.js';
 /* Páginas institucionais do site público: Modalidades, Bateria, Atlética, políticas. */
 import { esc, fmtBRL } from './store.js';
 import { scheduleLabel } from './migrate.js';
@@ -97,7 +96,6 @@ export function atleticaHtml(state, BRAND) {
       <div class="sf-card"><strong>E-mail</strong><p class="sf-small"><a href="mailto:${esc(BRAND.email)}">${esc(BRAND.email)}</a></p></div>
       <div class="sf-card"><strong>Endereço</strong><p class="sf-small">${esc(BRAND.address)}</p></div>
     </div>
-    ${(state.forms || []).filter(form=>formOpen(form)).length ? `<div class="sf-card" style="margin-top:18px;"><strong>Formulários abertos</strong><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${state.forms.filter(form=>formOpen(form)).map(f => `<button class="sf-btn sf-btn-navy sf-btn-sm" data-open-form="${f.id}">📝 ${esc(f.title)}</button>`).join('')}</div></div>` : ''}
   </div></section>`;
 }
 
@@ -108,3 +106,4 @@ export function policyHtml(kind, BRAND, state) {
   return `<div class="sf-policy"${mk('pol.' + kind)}>${body.map(t => `<p>${esc(t).replace('WhatsApp de atendimento', `WhatsApp de atendimento <strong>${esc(BRAND.supportWhatsapp)}</strong>`)}</p>`).join('')}</div>`;
 }
 export const POLICY_TITLES = Object.fromEntries(Object.entries(POLICIES).map(([k, v]) => [k, v.title]));
+

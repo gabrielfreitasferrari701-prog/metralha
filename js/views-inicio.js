@@ -195,7 +195,7 @@ export function renderDashboard(ctx) {
   const series = monthlySeries(state, dashPeriod);
   const salesSeries = series.map(s => ({ label: s.label, values: [monthSales(scoped,s.key).total] }));
   const membersSeries = series.map(s => ({ label: s.label, values: [(state.members || []).filter(m => String(m.since || '').startsWith(s.key)).length] }));
-  const shortcuts = [['🛒', 'Vender no PDV', 'lojinha|pdv'], ['🎟️', 'Portaria do evento', 'eventos|porta'], ['🚌', 'Embarque da viagem', 'viagens|onibus'], ['🪪', 'Validar carteirinha', 'membros|carteirinha'], ['➕', 'Lançar no caixa', 'financeiro|extrato'], ['🏅', 'Chamada do treino', 'esportes|calendario'], ['📝', 'Formulários', 'lojinha|formularios'], ['🔗', 'Copiar link do site', 'copy']].filter(x => x[2] === 'copy' || allowed.has(x[2].split('|')[0]));
+  const shortcuts = [['🛒', 'Vender no PDV', 'lojinha|pdv'], ['🎟️', 'Portaria do evento', 'eventos|porta'], ['🚌', 'Embarque da viagem', 'viagens|onibus'], ['🪪', 'Validar carteirinha', 'membros|carteirinha'], ['➕', 'Lançar no caixa', 'financeiro|extrato'], ['🏅', 'Chamada do treino', 'esportes|calendario'], ['🔗', 'Copiar link do site', 'copy']].filter(x => x[2] === 'copy' || allowed.has(x[2].split('|')[0]));
   const poll = state.polls.find(p => pollOpen(p)) || state.polls[0];
   const hr = now.getHours(); const hello = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   const feed = activity(scoped, allowed);
@@ -549,3 +549,4 @@ export function renderAgenda(ctx) {
     }
   };
 }
+
