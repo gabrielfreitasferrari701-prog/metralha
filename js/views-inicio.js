@@ -121,7 +121,7 @@ let dashShowAll = false;
 const severity = { danger: 0, warning: 1, info: 2 };
 
 export function renderDashboard(ctx) {
-  const { state, navigate, persist, openModal, closeModal, toast, openPublicStore } = ctx;
+  const { state, navigate, persist, openModal, closeModal, toast } = ctx;
   state.polls = state.polls || []; state.agenda = state.agenda || [];
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
@@ -190,7 +190,7 @@ export function renderDashboard(ctx) {
           <p>${WEEKDAYS_LONG[now.getDay()]}, ${now.getDate()} de ${month} • ${esc(org.name)} • ${pendTotal ? `${pendTotal} pendência${pendTotal > 1 ? 's' : ''} em aberto` : 'Tudo em dia'}</p>
         </div>
         <div class="dash-header-actions">
-          <button type="button" class="btn btn-secondary" id="dashOpenPublic">Abrir site</button>
+          <a class="btn btn-secondary" id="dashOpenPublic" href="${siteUrl()}/?aba=inicio" target="_blank" rel="noopener">Abrir site</a>
           ${allowed.has('maquininha') || shop ? '<button type="button" class="btn btn-primary" id="dashGoPdv">Abrir PDV</button>' : ''}
         </div>
       </header>
@@ -237,7 +237,6 @@ export function renderDashboard(ctx) {
     `,
     bind(root) {
       const go = (route, sub, set) => { if (!allowed.has(route)) return; if (set) Object.assign(state, set); navigate(route, sub || null); };
-      root.querySelector('#dashOpenPublic')?.addEventListener('click', () => openPublicStore('home'));
       root.querySelector('#dashGoPdv')?.addEventListener('click', () => allowed.has('maquininha') ? navigate('maquininha', 'cobrar') : navigate('lojinha', 'pdv'));
       root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const [r, s] = b.dataset.go.split('|'); go(r, s); }));
       root.querySelector('[data-go-next]')?.addEventListener('click', () => go(...nextThing.go));
