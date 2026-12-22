@@ -2,6 +2,7 @@ import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
+import { scheduleSheetSync } from './sheets-sync.js';
 import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion } from './supabase.js';
 import { renderDashboard, renderAgenda } from './views-inicio.js';
 import { renderLojinha } from './views-lojinha.js';
@@ -85,6 +86,11 @@ const NAV_GROUPS = [
   { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
 ];
 
+/* Só quem cuida do financeiro alimenta a planilha. */
+function mirrorToSheet() {
+  if (allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '').has('financeiro')) scheduleSheetSync(state);
+}
+
 function persist() {
   const checkpoint=auditCheckpoint(), previousAudit=structuredClone(state.audit||[]);
   try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
@@ -96,6 +102,7 @@ function persist() {
   }
   checkpointSaved();
   if (authUser) {
+    mirrorToSheet();
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
       if (status === 'conflict') toast('Outra pessoa salvou antes de você. Sua última alteração não foi para a nuvem: recarregue a página e refaça.');
@@ -445,6 +452,7 @@ async function initCloud() {
     state.user.email = authUser.email || state.user.email;
     if (authUser.user_metadata?.full_name) state.user.name = authUser.user_metadata.full_name;
     render();
+    mirrorToSheet();
   }
 
   supabase.auth.onAuthStateChange(async (_event, session) => {

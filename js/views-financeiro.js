@@ -1,4 +1,5 @@
 import {openReceiptReview} from './receipt-review.js';
+import {viewPlanilhaAuto} from './views-planilha-auto.js';
 import {viewReceber,focusReceivables} from './views-receber.js';
 import {proofsInReview} from './views-comprovantes.js';
 import {collectReceivables} from './receivables-core.js';
@@ -21,7 +22,7 @@ import { updatePaymentProofStatus } from './supabase.js';
 const FIN_GROUPS=[
  ['Visão geral',[['rotina','Rotina da Tesouraria'],['projecao','Projeção de caixa'],['vencimentos','Vencimentos por idade']]],
  ['Movimentações',[['extrato','Extrato'],['receber','A receber'],['pagar','A pagar']]],
- ['Conferência',[['conciliacao','Conciliação'],['reembolsos','Reembolsos']]],
+ ['Conferência',[['conciliacao','Conciliação'],['reembolsos','Reembolsos'],['espelho','Planilha e comprovantes']]],
  ['Gestão',[['planejamento','Planejamento'],['diretorias','Diretorias'],['prestacao','Prestação de contas'],['parcerias','Parcerias'],['relatorios','Relatórios'],['metas','Metas e resultados'],['custos','Custos por operação'],['viabilidade','Rentabilidade'],['consolidado','Consolidado']]],
  ['Configurações',[['contas','Contas'],['config','Categorias e ajustes']]]
 ];
@@ -48,7 +49,7 @@ export function renderFinanceiro(ctx) {
   const { state, navigate } = ctx;
   const writable = finWritable(state);
   const subtab = !writable?'prestacao':TABS.some(([id])=>id===ctx.subtab)?ctx.subtab:!ctx.subtab?'rotina':'extrato';
-  const views = { vencimentos:c=>renderAging(c,financeRoutine(c.state).rows),custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>viewReceber(ctx,c=>viewObligations(c,'in')), pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
+  const views = { espelho:viewPlanilhaAuto,vencimentos:c=>renderAging(c,financeRoutine(c.state).rows),custos:viewCostAllocation,viabilidade:viewViability,consolidado:viewConsolidated,projecao:viewProjection,metas:viewGoals,diretorias:viewDepartments,prestacao:viewTransparency,parcerias:viewPartnerships,rotina:viewFinanceRoutine, extrato: viewLedger, receber: ctx=>viewReceber(ctx,c=>viewObligations(c,'in')), pagar: ctx=>viewObligations(ctx,'out'), planejamento: viewPlanning, conciliacao: viewRecon, reembolsos: viewReimb, relatorios: viewReports, contas: viewAccounts, config: viewConfig };
   const v = (views[subtab] || viewLedger)(ctx);
   const pendRec = (state.reconciliations || []).filter(r => r.status === 'Pendente').length;
   const pendRb = (state.reimbursements || []).filter(r => r.status === 'Pendente' || r.status === 'Aprovado').length;

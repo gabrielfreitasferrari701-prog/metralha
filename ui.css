@@ -1009,3 +1009,4 @@ body.locked #app { display: none; }
 .person-phone summary { cursor: pointer; color: var(--text-muted); }
 .person-phone form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .person-phone .input { flex: 1; min-width: 160px; width: auto; }
+.plan-tabs { padding: 0 16px 14px; flex-wrap: wrap; }
