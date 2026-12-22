@@ -108,7 +108,13 @@ function cashBook(cells, out) {
     const { A, B, C, D, E, F, K, L, M, N, O } = r.c;
     if (C !== undefined || E !== undefined) {
       const v = money(D);
-      if (v === null) { if (C) out.ask.push({ id: 'saida-sem-valor', text: `Entradas e saídas linha ${r.n}: saída para "${C}" sem valor. Não entra até você informar.` }); }
+      if (v === null) {
+        if (C) {
+          add('out', r, A, C, E || '', 0, F);
+          Object.assign(out.transactions.at(-1), { pending: 'Valor não informado na planilha' });
+          out.ask.push({ id: 'saida-sem-valor', text: `Saída para "${C}" (linha ${r.n}) sem valor: entra com R$ 0,00 marcada como pendente.` });
+        }
+      }
       else add('out', r, A, C || B || '', E || '', v, F);
     }
     if (L !== undefined || N !== undefined) { const v = money(M); if (v !== null) add('in', r, K, L || '', N || '', v, O); }
@@ -119,13 +125,13 @@ function cashBook(cells, out) {
   const lump = loose.find(a => rows.some(b => b !== a && b.n < stop && ['K', 'M'].some(k => typeof b.c[k] === 'number' && cents(b.c[k]) === cents(named) + cents(money(a.c.M)))));
   if (lump) {
     out.transactions.push({ externalRef: ref('in', 'bloco', String(money(lump.c.M))), account: 'geral', date: '2026-12-01', kind: 'in', amount: money(lump.c.M), desc: 'Associações 2026 (lançado em bloco na planilha)', category: 'Sócios', proofName: '', row: lump.n });
-    out.ask.push({ id: 'associacoes-bloco', text: `Entrada em bloco de ${brl(money(lump.c.M))} (linha ${lump.n}, sem nome) foi incluída como "Associações 2026": com ela as entradas fecham com o total escrito na planilha (${brl(named + money(lump.c.M))}). Confirma?` });
+    out.ask.push({ id: 'associacoes-bloco', text: `Entrada em bloco de ${brl(money(lump.c.M))} (linha ${lump.n}, sem nome) entra como "Associações 2026": com ela as entradas fecham com o total escrito na planilha (${brl(named + money(lump.c.M))}).` });
   } else if (loose.length) out.ask.push({ id: 'totais-soltos', text: `Entradas sem nome nem motivo (${loose.map(r => `linha ${r.n}: ${brl(money(r.c.M))}`).join(', ')}) não foram importadas.` });
   const listed = sum(out.transactions.filter(t => t.kind === 'in'), t => t.amount);
   out.totals['Entradas do livro-caixa'] = listed;
   out.totals['Saídas do livro-caixa'] = -sum(out.transactions.filter(t => t.kind === 'out'), t => t.amount);
   const sheet = rows.find(r => r.n === stop);
-  out.ask.push({ id: 'saldo', text: `As linhas do livro-caixa dão entradas ${brl(listed)} e saídas ${brl(out.totals['Saídas do livro-caixa'])}${sheet ? ` (o rodapé da planilha diz ${brl(money(sheet.c.B) || 0)} e ${brl(money(sheet.c.C) || 0)})` : ''}. A diferença não é o saldo do banco: informe o saldo real de hoje (--saldo-conta).` });
+  out.ask.push({ id: 'saldo', text: `As linhas do livro-caixa dão entradas ${brl(listed)} e saídas ${brl(out.totals['Saídas do livro-caixa'])}${sheet ? ` (o rodapé da planilha diz ${brl(money(sheet.c.B) || 0)} e ${brl(money(sheet.c.C) || 0)})` : ''}. O saldo do banco não está na planilha: a conta fica com R$ 0,00 marcada como "saldo real pendente".` });
 
   // Caixa Bateria: bloco próprio (colunas Q a W)
   const bat = refs('bateria'), list = [];
@@ -134,7 +140,13 @@ function cashBook(cells, out) {
     const { Q, R, S, T, U, V, W } = r.c;
     if (typeof Q !== 'number' || !date(Q) || !U) continue;
     const inn = money(R) || 0, outv = money(S) || 0;
-    if (!inn && !outv) { if (W !== undefined) out.ask.push({ id: 'bateria-linhas', text: `Caixa Bateria linha ${r.n}: "${U}" ${brl(money(W) || 0)} está fora das colunas de entrada/saída. Não entra até você confirmar se é entrada ou saída.` }); continue; }
+    if (!inn && !outv) {
+      if (W !== undefined) {
+        list.push({ externalRef: bat(date(Q), U, 'fora', String(money(W))), account: 'bateria', date: date(Q), kind: 'in', amount: 0, desc: String(U).trim(), category: 'Operacional', proofName: noProof(V) ? '' : String(V), row: r.n, pending: `Valor de ${brl(money(W) || 0)} anotado fora das colunas de entrada e saída` });
+        out.ask.push({ id: 'bateria-linhas', text: `Caixa Bateria linha ${r.n}: "${U}" tem ${brl(money(W) || 0)} fora das colunas de entrada/saída: entra com R$ 0,00 marcada como pendente.` });
+      }
+      continue;
+    }
     for (const [kind, v] of [['in', inn], ['out', outv]]) if (v) list.push({ externalRef: bat(date(Q), U, kind, String(v)), account: 'bateria', date: date(Q), kind, amount: kind === 'in' ? v : -v, desc: String(U).trim(), category: 'Operacional', proofName: noProof(V) || /^conferir|^calculo/.test(fold(V)) ? '' : String(V), row: r.n });
     if (money(T) !== null) checkpoint = { total: money(T), row: r.n };
   }
@@ -142,7 +154,7 @@ function cashBook(cells, out) {
     const opening = real(cents(checkpoint.total) - list.filter(t => t.row <= checkpoint.row).reduce((s, t) => s + cents(t.amount), 0));
     if (opening) {
       list.unshift({ externalRef: 'tes2026:bateria:saldo-inicial', account: 'bateria', date: list[0].date, kind: opening > 0 ? 'in' : 'out', amount: opening, desc: 'Saldo anterior da Bateria (calculado)', category: 'Operacional', proofName: '', row: 0 });
-      out.ask.push({ id: 'bateria-saldo', text: `Caixa Bateria: para o total fechar em ${brl(checkpoint.total)} é preciso um saldo anterior de ${brl(opening)}. Confirma?` });
+      out.ask.push({ id: 'bateria-saldo', text: `Caixa Bateria: o saldo anterior de ${brl(opening)} foi calculado a partir do total escrito na planilha (${brl(checkpoint.total)}).` });
     }
   }
   out.transactions.push(...list);
@@ -221,15 +233,17 @@ function trip(cells, out, spec, opts) {
       whatsapp: phone(c[col.whatsapp]), email: String(c[col.email] ?? '').trim().toLowerCase(), birth: date(c[col.birth], 2000),
       amount, installments: Math.min(Math.max(values.length, 1), 12), pendingAmount: 0, pendingDue: '',
       facialOk: co && fold(c.R) === 'ok', rebateAmount: rebate || 0, rebateType: rebate ? 'Reembolso' : '', busExtraAmount: 0, busExtraStatus: '',
-      notes: String(c[col.payment] ?? '').slice(0, 200), isDayUse: false, responsibleMember: '' });
+      notes: String(c[col.payment] ?? '').slice(0, 200), isDayUse: false, responsibleMember: '',
+      pending: [...(amount ? [] : ['Valor não informado na planilha']), ...(co ? [] : ['Quitação não marcada na planilha: conferir'])] });
   }
   // Duplicados dentro da mesma viagem
   const groups = new Map();
   for (const r of regs) { const k = r.cpf || personKey(r.name); groups.set(k, [...(groups.get(k) || []), r]); }
   for (const list of groups.values()) if (list.length > 1) {
     const keep = opts.keepLot && list.find(r => fold(r.lot) === fold(opts.keepLot));
-    for (const r of list) if (r !== keep) regs.splice(regs.indexOf(r), 1);
-    if (!keep) out.ask.push({ id: 'duplicado', text: `${spec.label}: ${list[0].name} aparece ${list.length} vezes (${list.map(r => `linha ${r.row}, ${r.lot}, ${brl(r.amount)}`).join(' | ')}). Nenhuma entra até você escolher com --manter-lote.` });
+    if (keep) { for (const r of list) if (r !== keep) regs.splice(regs.indexOf(r), 1); continue; }
+    for (const r of list) r.pending.push('Inscrição duplicada na planilha: conferir qual vale');
+    out.ask.push({ id: 'duplicado', text: `${spec.label}: ${list[0].name} aparece ${list.length} vezes (${list.map(r => `${r.lot}, ${brl(r.amount)}`).join(' | ')}). Entram as duas, marcadas como duplicadas.` });
   }
   if (!co) {
     // Lista de taxa extra de ônibus (colunas N, O, P)
@@ -261,14 +275,14 @@ function trip(cells, out, spec, opts) {
   if (co) {
     for (const r of rows) {
       const { A, B, C, D, E } = r.c;
-      if (r.n < head && /^(egresso|amigo|ex academico)$/.test(fold(A)) && B) regs.push({ externalRef: ref('dayuse', B), row: r.n, name: String(B).trim(), turma: '', cpf: cpf(E), rg: '', lot: '', category: fold(A) === 'egresso' ? 'Egresso' : 'Convidado', whatsapp: phone(D), email: '', birth: '', amount: 0, installments: 1, pendingAmount: 0, pendingDue: '', facialOk: false, rebateAmount: 0, rebateType: '', busExtraAmount: 0, busExtraStatus: '', notes: 'Day Use', isDayUse: true, responsibleMember: String(C ?? '') });
+      if (r.n < head && /^(egresso|amigo|ex academico)$/.test(fold(A)) && B) regs.push({ externalRef: ref('dayuse', B), row: r.n, name: String(B).trim(), turma: '', cpf: cpf(E), rg: '', lot: '', category: fold(A) === 'egresso' ? 'Egresso' : 'Convidado', whatsapp: phone(D), email: '', birth: '', amount: 0, installments: 1, pendingAmount: 0, pendingDue: '', facialOk: false, rebateAmount: 0, rebateType: '', busExtraAmount: 0, busExtraStatus: '', notes: 'Day Use', isDayUse: true, responsibleMember: String(C ?? ''), pending: ['Dia e valor não informados na planilha'] });
     }
-    if (regs.some(r => r.isDayUse)) out.ask.push({ id: 'dayuse', text: `CO: ${regs.filter(r => r.isDayUse).length} pessoas de Day Use sem dia nem valor na planilha. Entram sem valor e sem cobrança.` });
+    if (regs.some(r => r.isDayUse)) out.ask.push({ id: 'dayuse', text: `CO: ${regs.filter(r => r.isDayUse).length} pessoas de Day Use sem dia nem valor na planilha. Entram sem valor e sem cobrança, marcadas como pendentes.` });
   }
   for (const r of regs) r.amount = Math.max(r.amount, r.pendingAmount);
   const unknown = out.alerts.filter(a => a.type === 'valor' && a.where.startsWith(spec.label)).length;
-  if (unknown) out.ask.push({ id: 'valor-viagem', text: `${spec.label}: ${unknown} inscritos têm só o nome do arquivo do comprovante no lugar do valor. Entram com o valor que der para ler (às vezes R$ 0,00) e você completa no painel.` });
-  if (!co) out.ask.push({ id: 'ip-quitado', text: `IP: a planilha não marca parcela por parcela quem pagou. Entram como quitados, menos quem está escrito que deve e a taxa de ônibus sem confirmação.${unclear ? ` ${unclear} parcelas futuras não têm observação.` : ''} Confirma?` });
+  if (unknown) out.ask.push({ id: 'valor-viagem', text: `${spec.label}: ${unknown} inscritos têm só o nome do arquivo do comprovante no lugar do valor. Entram com o valor que der para ler (às vezes R$ 0,00), marcados como pendentes.` });
+  if (!co) out.ask.push({ id: 'ip-quitado', text: `IP: a planilha não marca parcela por parcela quem pagou. Entram como quitados (menos quem está escrito que deve e a taxa de ônibus sem confirmação), com a observação "conferir quitação".${unclear ? ` ${unclear} parcelas futuras não têm observação.` : ''}` });
   out.trips.push({ externalRef: 'tes2026:trip:' + spec.slug, name: spec.name, slug: spec.slug + '-2026', registrations: regs, unmatched });
   out.totals[`${spec.label}: inscritos`] = regs.length;
   out.totals[`${spec.label}: valor dos pacotes`] = sum(regs, r => r.amount);
@@ -325,7 +339,7 @@ function purchases(cells, out) {
   out.totals['Fornecedores: produtos'] = sum(out.purchases, p => p.cost);
   out.totals['Fornecedores: frete'] = sum(out.purchases, p => p.freight);
   out.totals['Fornecedores: custo total'] = real(cents(out.totals['Fornecedores: produtos']) + cents(out.totals['Fornecedores: frete']));
-  if (sheetTotal !== null) out.ask.push({ id: 'custo-lojinha', text: `Custo da lojinha: a planilha mostra ${brl(sheetTotal)}; somando todos os produtos e fretes dá ${brl(out.totals['Fornecedores: custo total'])}. Você citou R$ 47.644,51. Qual vale?` });
+  if (sheetTotal !== null) out.ask.push({ id: 'custo-lojinha', text: `Custo da lojinha: a planilha mostra ${brl(sheetTotal)}; somando todos os produtos e fretes dá ${brl(out.totals['Fornecedores: custo total'])}. Entram os valores das linhas.` });
 }
 
 /* ---------- Esportes ---------- */
@@ -389,7 +403,7 @@ function events(cells, out) {
     const income = sum(e.transactions.filter(t => t.kind === 'in'), t => t.amount), costs = sum(e.transactions.filter(t => t.kind === 'out'), t => t.amount), result = real(cents(income) - cents(costs));
     const sheet = e.name === 'Calourada Musiva' || e.name === 'Open 90 Litrões' ? e.lastNumber : e.sheetResult;
     out.totals[`${e.name}: resultado`] = result;
-    if (sheet !== undefined && sheet !== null && Math.abs(sheet - result) >= 0.01) out.ask.push({ id: 'evento-total', text: `${e.name}: a planilha mostra ${brl(sheet)} e as linhas dão ${brl(result)} (receitas ${brl(income)}, despesas ${brl(costs)}). Qual é o oficial?` });
+    if (sheet !== undefined && sheet !== null && Math.abs(sheet - result) >= 0.01) out.ask.push({ id: 'evento-total', text: `${e.name}: a planilha mostra ${brl(sheet)} e as linhas dão ${brl(result)} (receitas ${brl(income)}, despesas ${brl(costs)}). Entram as linhas.` });
     delete e.lastNumber;
   }
 }
@@ -424,10 +438,14 @@ export function mergeInto(state, data, { newId, now = new Date().toISOString(), 
     put(list(next, 'transactions'), t.externalRef, () => {
       acc.balance = real(cents(acc.balance) + cents(t.amount));
       return { id: newId('tx'), date: t.date, desc: t.desc, category: t.category, account: acc.name, accountId: acc.id, toAccountId: '', toAccount: '', type: t.amount >= 0 ? 'Receita' : 'Despesa', kind: t.kind, amount: t.amount,
-        notes: t.proofName ? `Comprovante na planilha: ${t.proofName}` : 'Sem comprovante', proofName: t.proofName, receiptStatus: t.proofName ? 'Anexar arquivo' : 'Sem comprovante', attachment: '', origin: 'importacao:tes2026', createdAt: now };
+        notes: [t.pending ? `PENDENTE: ${t.pending}` : '', t.proofName ? `Comprovante na planilha: ${t.proofName}` : 'Sem comprovante'].filter(Boolean).join(' · '), proofName: t.proofName, receiptStatus: t.proofName ? 'Anexar arquivo' : 'Sem comprovante', attachment: '', origin: 'importacao:tes2026', createdAt: now };
     }, 'Lançamentos');
   }
-  if (accountBalance !== null) accounts.geral.balance = accountBalance;
+  // O saldo do banco não está na planilha; a soma do histórico não serve de saldo.
+  if (added.Contas) {
+    accounts.geral.balance = accountBalance ?? 0;
+    if (accountBalance === null) accounts.geral.notes = 'Saldo real pendente: não está na planilha';
+  }
 
   const people = list(next, 'members');
   for (const p of data.members) {
@@ -448,6 +466,7 @@ export function mergeInto(state, data, { newId, now = new Date().toISOString(), 
       const reg = { id: newId('reg'), code: newId('TES'), createdAt: now, channel: 'Importado', status: r.pendingAmount ? 'Pendente' : 'Confirmada', packageId: '', addons: [], socio: false, docs: {}, committeeStatus: 'Não enviado', busId: '', seat: '', roomId: '', checkin: {}, history: [], modalities: [], gender: '', shirtSize: '', emergencyName: '', emergencyPhone: '', healthNotes: '',
         payments: paid > 0 ? [{ id: newId('pay'), amount: paid, method: 'Importado', date: now.slice(0, 10), note: 'Planilha 2026' }] : [] };
       for (const k of ['name', 'turma', 'cpf', 'rg', 'lot', 'category', 'whatsapp', 'email', 'birth', 'amount', 'installments', 'facialOk', 'rebateAmount', 'rebateType', 'busExtraAmount', 'busExtraStatus', 'notes', 'isDayUse', 'responsibleMember']) reg[k] = r[k];
+      if (r.pending.length) { reg.pendingNotes = r.pending; reg.notes = [`PENDENTE: ${r.pending.join('; ')}`, r.notes].filter(Boolean).join(' · '); }
       // Uma parcela só para o que está em aberto, para o vencimento ficar certo em A receber.
       if (r.pendingAmount) { reg.installments = 1; if (r.pendingDue) reg.charges = { 1: { due: r.pendingDue } }; }
       return reg;
@@ -478,7 +497,7 @@ export function report(data, merged) {
   }
   lines.push('', 'TOTAIS CALCULADOS:', ...Object.entries(data.totals).map(([k, v]) => `  ${k}: ${/quantidade|inscritos|lan.amentos|cronograma|Pedidos: em aberto/.test(k) ? v : brl(v)}`));
   lines.push(`  Lançamentos sem comprovante: ${data.transactions.filter(t => !t.proofName).length} de ${data.transactions.length}`);
-  lines.push('', `PRECISA DA SUA CONFIRMAÇÃO (${data.ask.length}):`, ...data.ask.map((a, i) => `  ${i + 1}. ${a.text}`));
+  lines.push('', `COMO FICAM AS DÚVIDAS, SEGUINDO A PLANILHA (${data.ask.length}):`, ...data.ask.map((a, i) => `  ${i + 1}. ${a.text}`));
   lines.push('', `PENDÊNCIAS (${data.alerts.length}):`, ...data.alerts.map(a => `  - [${a.type}] ${a.where}: ${a.text}`));
   const open = data.receivables.map(r => `  - ${r.payer}: ${brl(r.amount)} (${r.title})`);
   lines.push('', `COBRANÇAS AVULSAS EM A RECEBER (${open.length}):`, ...open);

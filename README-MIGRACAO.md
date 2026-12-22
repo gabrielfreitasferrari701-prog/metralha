@@ -17,11 +17,11 @@ Para comparar com o que já está no banco, antes rode `export SUPABASE_SERVICE_
 Feche o painel em todos os aparelhos.
 
 ```bash
-node scripts/import_tesouraria_2026.mjs planilha.xlsx --apply --saldo-conta 0,00
+node scripts/import_tesouraria_2026.mjs planilha.xlsx --apply
 ```
 
-- `--saldo-conta`: saldo real da conta hoje.
-- `--manter-lote Promocional`: qual inscrição fica quando a mesma pessoa aparece em dois lotes.
+- `--saldo-conta`: saldo real da conta hoje. Sem ele a conta fica em R$ 0,00, marcada como pendente.
+- `--manter-lote Promocional`: mantém só essa inscrição quando a mesma pessoa aparece em dois lotes. Sem ele entram as duas, marcadas.
 
 O script salva o backup antes, só acrescenta (nada é apagado) e pode rodar de novo sem duplicar.
 
