@@ -17,7 +17,9 @@ const COMUNS = ['agenda', 'polls', 'boardTasks', 'boardMeetings'];
 const SO_LEITURA = ['_mig', 'activeOrgId', 'orgs', 'activeEventId', 'activeTripId', 'rolePerms', 'siteContent', 'siteLists', 'sitePages', 'siteNav', 'siteHome', 'siteExtra', 'storeConfig'];
 const CONTATO = /^(?!seller|support)\w*(cpf|phone|whats|whatsapp|email)$|^(rg|docs|emergencyContact)$/i;
 const SALDO = /^(balance|openingBalance)$/;
-const PAGO = /^(pago|paga|aprovado|aprovada|confirmado|confirmada)$/i;
+const SAUDE = /^(health|emergency|medical|allerg|blood)/i;
+// Dar dinheiro como recebido ou devolvido.
+const PAGO = /^(pago|paga|aprovado|aprovada|confirmado|confirmada|estornado|estornada|reembolsado|reembolsada)$/i;
 // Listas em que apagar um item exige a permissão de apagar.
 const PROTEGIDAS = new Set([...Object.values(porArea).flat(), ...COMUNS, 'orders', 'registrations']);
 // Lançamento que uma venda cria no Financeiro, mesmo por quem não vê o Financeiro.
@@ -44,7 +46,9 @@ function semCampos(v, teste) {
   }
   return out;
 }
-const escondidos = ({ perms }) => k => (!perms.chaves.contato && CONTATO.test(k)) || (!perms.chaves.saldo && SALDO.test(k));
+const escondidos = ({ perms }) => k => (!perms.chaves.contato && (CONTATO.test(k) || k === 'usedBy')) || (!perms.chaves.saldo && SALDO.test(k))
+  // Saúde e emergência: só para quem organiza a viagem.
+  || (SAUDE.test(k) && !(perms.chaves.contato && perms.areas.viagens === 2));
 
 const nivel = (acesso, area) => acesso.perms.areas[area] || 0;
 const areaDe = chave => Object.keys(porArea).find(a => porArea[a].includes(chave));
@@ -87,7 +91,7 @@ const podeGravar = (acesso, k) => {
   if (k === 'storeConfig') return nivel(acesso, 'site') === 2 || (nivel(acesso, 'lojinha') === 2 && acesso.perms.chaves.confirmar);
   const area = areaDe(k);
   if (!area || nivel(acesso, area) !== 2) return false;
-  return !(k === 'events' && soFilantropia(acesso.funcoes));
+  return true;
 };
 
 /* Aplica sobre o dado completo só a diferença entre o que a pessoa recebeu (antes) e o que devolveu (depois). */
@@ -148,6 +152,11 @@ export function mesclar(estado, acesso, recebido) {
       continue;
     }
     novo[k] = aplicar(estado[k], base, depois, ctx, k);
+    // Filantropia só alcança os eventos dela (só eles foram enviados) e o que cria nasce dela.
+    if (k === 'events' && soFilantropia(acesso.funcoes)) {
+      const meus = new Set((base || []).map(e => String(e.id))), antigos = new Set((estado.events || []).map(e => String(e.id)));
+      novo.events = novo.events.map(e => meus.has(String(e.id)) || !antigos.has(String(e.id)) ? { ...e, ownerRole: 'Filantropia' } : e);
+    }
   }
   if (!financeiro && Array.isArray(recebido?.transactions)) {
     const regras = Object.entries(ORIGENS).filter(([a]) => nivel(acesso, a) === 2).map(([, r]) => r);
@@ -166,6 +175,8 @@ export function mesclar(estado, acesso, recebido) {
     }
     if (novas.length) { novo.transactions = [...novas, ...(estado.transactions || [])]; novo.accounts = contas; }
   }
+  // Pagamento sem permissão ou lançamento recusado: nada é gravado, para pedido, estoque e caixa não divergirem.
+  if (ctx.recusado.has('confirmar') || ctx.recusado.has('transactions')) return { estado, recusado: [...ctx.recusado] };
   // Histórico: só entram registros novos, assinados pelo servidor.
   const conhecidos = new Set((estado.audit || []).map(x => x.id));
   const linhas = (Array.isArray(recebido?.audit) ? recebido.audit : []).filter(x => obj(x) && x.id && !conhecidos.has(x.id)).slice(0, 50)

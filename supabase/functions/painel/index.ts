@@ -69,7 +69,13 @@ const acoes: Record<string, (s: Db, req: Request, b: any) => Promise<unknown>> =
     const c = await convitePorToken(s, b.token);
     const senha = String(b.senha || '');
     if (senha.length < 8) throw new Erro(400, 'A senha precisa de pelo menos 8 caracteres.');
+    // Quem convidou precisa continuar podendo convidar.
+    const autorAdmin = (await papeis(s, c.criado_por)).includes('admin');
+    const autor = ok(await s.from('acessos').select('status, funcoes').eq('user_id', c.criado_por).maybeSingle()) as any;
+    if (!autorAdmin && !(autor?.status === 'ativo' && autor.funcoes.includes('presidencia'))) throw new Erro(410, 'Este convite não vale mais. Peça um novo link.');
     const existente = (await contas(s)).find(u => (u.email || '').toLowerCase() === c.email);
+    // Trocar a senha de uma conta que já existe só com link feito por administrador.
+    if (existente && !autorAdmin) throw new Erro(403, 'Este e-mail já tem conta. Peça o link a um administrador.');
     if (existente && (await papeis(s, existente.id)).includes('admin')) throw new Erro(403, 'Este e-mail já é de um administrador. Entre com a senha que você já tem.');
     // Marca como usado antes de tudo: o mesmo link não entra duas vezes.
     const marcado = ok(await s.from('convites').update({ usado_em: new Date().toISOString(), aparelho: texto(req.headers.get('user-agent'), 200) }).eq('id', c.id).is('usado_em', null).is('cancelado_em', null).select('id')) as unknown[];
@@ -141,6 +147,7 @@ const acoes: Record<string, (s: Db, req: Request, b: any) => Promise<unknown>> =
     const u = (await contas(s)).find(x => (x.email || '').toLowerCase() === email);
     if (u && (await papeis(s, u.id)).includes('admin')) throw new Erro(400, 'Este e-mail já é de um administrador.');
     if (u && u.id === q.id) throw new Erro(400, 'Você não pode convidar a si mesmo.');
+    if (u && !q.admin) throw new Erro(403, 'Este e-mail já tem conta. Só um administrador pode mandar um novo link de senha.');
     const token = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
     const perms = limpar(b.perms || modeloDe(funcoes));
     ok(await s.from('convites').update({ cancelado_em: new Date().toISOString() }).eq('email', email).is('usado_em', null).is('cancelado_em', null));
@@ -170,6 +177,8 @@ const acoes: Record<string, (s: Db, req: Request, b: any) => Promise<unknown>> =
     ok(await s.from('acessos').update({ status, funcoes, perms, updated_at: new Date().toISOString(), updated_by: q.id }).eq('user_id', id));
     await sincronizarPapel(s, id, perms, status);
     if (status !== 'ativo') ok(await s.from('convites').update({ cancelado_em: new Date().toISOString() }).eq('email', antes.email).is('usado_em', null).is('cancelado_em', null));
+    // Quem deixa de poder convidar leva junto os convites que fez.
+    if (status !== 'ativo' || !funcoes.includes('presidencia')) ok(await s.from('convites').update({ cancelado_em: new Date().toISOString() }).eq('criado_por', id).is('usado_em', null).is('cancelado_em', null));
     const acao = status !== antes.status ? { ativo: 'Reativou o acesso', pausado: 'Pausou o acesso', encerrado: 'Encerrou o acesso' }[status as 'ativo'] : `Mudou o acesso: ${frase(perms)}`;
     await registrar(s, q, { user_id: id, email: antes.email }, acao);
     return {};

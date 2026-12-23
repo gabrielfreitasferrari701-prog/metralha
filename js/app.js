@@ -511,7 +511,8 @@ async function initDirectorGate() {
       usarModoFiltrado((dados, recusado) => {
         if (dados) { Object.assign(state, dados); if (saveState(state)) { auditBaseline(state); checkpointSaved(); } render(); }
         const area = areaDaRota();
-        if (recusado.includes('confirmar')) toast('Confirmar pagamento não está no seu acesso. Essa parte não foi salva.');
+        if (recusado.includes('confirmar')) toast('Confirmar pagamento ou estornar não está no seu acesso. Nada dessa ação foi salvo.');
+        else if (recusado.includes('transactions')) toast('O lançamento não está no seu acesso. Nada dessa ação foi salvo.');
         else if (recusado.some(k => (AREA_DADOS[area] || []).includes(k))) toast('Essa mudança não está no seu acesso e não foi salva.');
       });
       // Só mostra depois que a cópia liberada chegou: nada que tenha ficado no aparelho aparece antes.

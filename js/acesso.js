@@ -58,6 +58,8 @@ export function limpar(perms) {
     if (fora.length) out.abas[a] = fora;
   }
   for (const [c] of CHAVES) out.chaves[c] = perms?.chaves?.[c] === true;
+  // Quem edita o Financeiro mexe no saldo: sem vê-lo, os lançamentos não bateriam.
+  if (out.areas.financeiro === 2) out.chaves.saldo = true;
   return out;
 }
 

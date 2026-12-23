@@ -121,3 +121,29 @@ test('rotas e saldo', () => {
   assert.ok(accessFromPerms(modeloDe(['presidencia']), ['presidencia']).routes.includes('acessos'));
   assert.match(frase(modeloDe(['lojinha'])), /cuida de Lojinha e Maquininha/);
 });
+
+test('recusa de pagamento ou lançamento não grava metade da operação', () => {
+  const e = base(), a = de(['lojinha']), d = filtrar(e, a);
+  d.orders[0].status = 'Aprovado'; d.products[0].stock = 4;
+  d.transactions.unshift({ id: 't9', origin: 'shop:o1', amount: 30, accountId: 'a1', kind: 'in' });
+  assert.deepEqual(mesclar(e, a, d).estado, e);
+  const r = filtrar(e, a); r.orders[0].status = 'Estornado';
+  assert.deepEqual(mesclar(e, a, r).estado, e);
+});
+
+test('editar o financeiro sempre traz o saldo', () => assert.equal(limpar({ areas: { financeiro: 2 } }).chaves.saldo, true));
+
+test('cupom usado e dados de saúde não vazam e não são apagados ao gravar', () => {
+  const e = base(); e.coupons = [{ id: 'c1', code: 'X', usedBy: ['33344455566'] }]; e.trips[0].registrations[0].healthNotes = 'asma';
+  for (const f of ['marketing', 'bateria', 'secretaria']) { const t = JSON.stringify(filtrar(e, de([f]))); assert.ok(!t.includes('33344455566') && !t.includes('asma'), f); }
+  assert.ok(JSON.stringify(filtrar(e, de(['eventos']))).includes('asma'));
+  const a = de(['lojinha'], p => (p.chaves.contato = false, p)), d = filtrar(e, a); d.coupons[0].code = 'Y';
+  assert.deepEqual(mesclar(e, a, d).estado.coupons[0].usedBy, ['33344455566']);
+});
+
+test('filantropia edita e cria só eventos dela', () => {
+  const e = base(), a = de(['filantropia']), d = filtrar(e, a);
+  d[ 'events' ][0].name = 'Doação de sangue'; d.events.push({ id: 'e3', name: 'Novo', ownerRole: '' });
+  const r = mesclar(e, a, d).estado.events;
+  assert.deepEqual(r.map(x => [x.id, x.name, x.ownerRole]), [['e1', 'Arraiá', undefined], ['e2', 'Doação de sangue', 'Filantropia'], ['e3', 'Novo', 'Filantropia']]);
+});

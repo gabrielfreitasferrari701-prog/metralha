@@ -24,6 +24,10 @@ alter table public.convites enable row level security;
 alter table public.acesso_historico enable row level security;
 revoke all on public.acessos, public.convites, public.acesso_historico from anon, authenticated;
 
+-- Papéis soltos de quem não é administrador deixam de valer: o acesso agora vem do convite.
+update public.org_memberships m set active = false where m.active and m.role <> 'admin'
+  and not exists(select 1 from public.org_memberships a where a.org_id = m.org_id and a.user_id = m.user_id and a.role = 'admin' and a.active);
+
 create or replace function metralha_private.pode(p_areas text[], p_nivel int) returns boolean
 language sql stable security definer set search_path = '' as $$
   select metralha_private.has_role('org-metralha', array['admin','tesouraria'])
