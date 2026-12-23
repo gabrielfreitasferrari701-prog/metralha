@@ -133,7 +133,7 @@ export function renderDashboard(ctx) {
   const month = MONTHS[now.getMonth()].toLowerCase();
 
   const upcomingEv = (allowed.has('eventos') ? scoped.events : []).filter(e => eventStatus(e) === 'Próximo' && parseDate(e.startAt));
-  const upcomingTr = (allowed.has('viagens') ? state.trips || [] : []).filter(t => tripStatus(t) === 'Próxima');
+  const upcomingTr = (allowed.has('viagens') ? state.trips || [] : []).filter(t => tripStatus(t) === 'Próxima' && t.startDate);
   const nextThing = [...upcomingEv.map(e => ({ kind: 'Próximo evento', name: e.name, when: parseDate(e.startAt), label: eventDateLabel(e), go: ['eventos', 'geral', { activeEventId: e.id }] })), ...upcomingTr.map(t => ({ kind: 'Próxima viagem', name: t.name, when: new Date(t.startDate + 'T12:00:00'), label: tripDateLabel(t), go: ['viagens', 'geral', { activeTripId: t.id }] }))].sort((a, b) => a.when - b.when)[0];
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
   const daysTo = nextThing ? Math.max(0, calendarDay(nextThing.when) - calendarDay(now)) : null;

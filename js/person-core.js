@@ -108,6 +108,6 @@ export function personRecord(state, key) {
     const [small, big] = theirs.length < mine.length ? [theirs, mine] : [mine, theirs];
     return small[0] === big[0] && small.every(w => big.includes(w));
   }).slice(0, 8);
-  const files = [...transactions, ...orders].filter(x => x.proofName && !x.attachment && !x.proof).map(x => x.proofName);
+  const files = [...transactions, ...orders].filter(x => x.proofName && !x.attachment && !x.proof && !x.proofLinks).map(x => x.proofName);
   return { contact, members, athletes, orders, eventOrders, trips, dayUse, charges, proofs, transactions, reimbursements, similar, files: [...new Set(files)] };
 }

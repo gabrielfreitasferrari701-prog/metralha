@@ -23,17 +23,6 @@ const MAQ_TABS = [
 const MAQ_ALIASES = { cobradores: 'cobrancas', banco: 'cobrancas', vendas: 'cobrancas', pdv: 'cobrar' };
 
 const DEFAULT_RATES = { debito: 1.99, credito1x: 4.98, creditoParc: 9.9, pixMaq: 0.99 };
-const DEFAULT_MAQ_PRODUCTS = [
-  { id: 'mp-1', name: 'Cerveja Lata', category: 'Bar / Bebidas', price: 8, active: true, sold: 0 },
-  { id: 'mp-2', name: 'Água Mineral', category: 'Bar / Bebidas', price: 5, active: true, sold: 0 },
-  { id: 'mp-3', name: 'Refrigerante / Suco', category: 'Bar / Bebidas', price: 6, active: true, sold: 0 },
-  { id: 'mp-4', name: 'Combo Drink / Dose', category: 'Bar / Bebidas', price: 20, active: true, sold: 0 }
-];
-const DEFAULT_TERMINALS = [
-  { id: 'tm-1', name: 'Moderninha Smart — Bar 01', serial: '', model: 'Moderninha Smart 2', active: true },
-  { id: 'tm-2', name: 'Moderninha Pro — Portaria / Lojinha', serial: '', model: 'Moderninha Pro 2', active: true }
-];
-
 // Estado local — PDV Eventos (usado dentro de Eventos -> Ponto de venda)
 let evSelectedId = '';
 let evChannel = 'PDV';
@@ -57,11 +46,11 @@ let pbCart = []; // [{ key, name, unit, qty }]
 
 function getMaqRates(state) { return { ...DEFAULT_RATES, ...(state.posConfig?.rates || {}) }; }
 function ensureMaqProducts(state) {
-  if (!Array.isArray(state.posMachineProducts)) state.posMachineProducts = DEFAULT_MAQ_PRODUCTS.map(p => ({ ...p }));
+  if (!Array.isArray(state.posMachineProducts)) state.posMachineProducts = [];
   return state.posMachineProducts;
 }
 function ensureTerminals(state) {
-  if (!Array.isArray(state.pagbankTerminals)) state.pagbankTerminals = DEFAULT_TERMINALS.map(t => ({ ...t }));
+  if (!Array.isArray(state.pagbankTerminals)) state.pagbankTerminals = [{ id: 'tm-1', name: 'Maquininha', serial: '', model: '', active: true }];
   return state.pagbankTerminals;
 }
 export function renderMaquininha(ctx) {

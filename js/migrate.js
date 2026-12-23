@@ -107,32 +107,9 @@ function ensurePixAndBanking(state) {
   }
 }
 
-// Os totais de exemplo anteriores a dezembro já fazem parte dos saldos iniciais.
-function expandDemoHistory(state) {
-  const account = state.accounts?.find(a => a.id === 'acc-2');
-  if (!account || !state.transactions?.some(t => t.id === 'tx-1')) return;
-  const months = ['Jul', 'Ago', 'Set', 'Out', 'Nov'];
-  for (const entry of state.financialHistory || []) {
-    const index = months.indexOf(entry.month);
-    if (index < 0) continue;
-    const month = '2026-' + String(index + 7).padStart(2, '0');
-    if (state.transactions.some(t => String(t.date).startsWith(month))) continue;
-    for (const [kind, amount] of [['in', entry.revenue], ['out', -entry.expense]]) {
-      if (!Number.isFinite(amount) || !amount) continue;
-      const income = kind === 'in';
-      state.transactions.push({
-        id: 'demo-' + month + '-' + kind,
-        date: month + '-28',
-        accountId: account.id,
-        account: account.name,
-        kind,
-        amount,
-        type: income ? 'Receita' : 'Despesa',
-        category: income ? 'Outras receitas' : 'Operacional',
-        desc: (income ? 'Receitas' : 'Despesas') + ' de demonstração · ' + entry.month + '/2026'
-      });
-    }
-  }
+// viagens importadas da planilha chegam sem algumas listas, e salvar um item quebrava
+function fillTripLists(st) {
+  for (const t of st.trips || []) for (const k of ['requiredDocs', 'addons', 'buses', 'rooms', 'schedule', 'tasks', 'notices', 'transactions', 'registrations']) t[k] = t[k] || [];
 }
 
 const STEPS = {
@@ -140,9 +117,9 @@ const STEPS = {
   events: [(st) => { (st.events || []).forEach(migrateEvent); }, mediaEvents],
   shop: [migrateShop, migrateInventory],
   members: [migrateMembers, st=>{for(const [role,p] of Object.entries(st.rolePerms||{}))if(p.gerencia===undefined)p.gerencia=['Presidência','Vice-presidência','Tesouraria'].includes(role);}, st => { if (st.rolePerms?.['Tesouraria']) st.rolePerms['Tesouraria'].viagens = true; }],
-  trips: [migrateTrips, mediaTrips, (st) => { for (const t of st.trips || []) if (!t.imageFit && /\.png($|\?)|IntermedCO/i.test(t.image || '')) t.imageFit = 'contain'; }],
+  trips: [migrateTrips, mediaTrips, (st) => { for (const t of st.trips || []) if (!t.imageFit && /\.png($|\?)|IntermedCO/i.test(t.image || '')) t.imageFit = 'contain'; }, fillTripLists],
   site: [(st) => { st.siteContent = st.siteContent || {}; st.audit = st.audit || []; const rp = st.rolePerms || {}; for (const [r, p] of Object.entries(rp)) { if (p.site === undefined) p.site = ['Presidência', 'Vice-presidência', 'Marketing'].includes(r); if (p.historico === undefined) p.historico = ['Presidência', 'Vice-presidência'].includes(r); } }],
-  finance: [migrateFinance, ensurePixAndBanking, expandDemoHistory]
+  finance: [migrateFinance, ensurePixAndBanking]
 };
 
 export function migrateState(state) {

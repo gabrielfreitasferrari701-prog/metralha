@@ -85,7 +85,7 @@ export function refundTransition(state,r,action,{reason='',accountId='',date=tod
   const a=accById(state,accountId);if(r.status!=='Aprovado'||!a||a.active===false||!validFinDate(date)||date>todayIso()||!Number.isFinite(Number(r.amount))||cents(r.amount)<1)throw Error('Revise o pedido, data, conta e valor.');
   const origin='reembolso:'+r.id;const existing=(state.transactions||[]).find(t=>t.origin===origin);
   if(existing&&(cents(existing.amount)!==-cents(r.amount)||existing.accountId!==accountId))throw Error('Já há uma baixa divergente no extrato. Confira antes de continuar.');
-  const t=existing||postTx(state,{date,desc:'Reembolso — '+r.requester+': '+r.desc,category:'Reembolsos',accountId,amount:r.amount,kind:'out',attachment:proof||'',origin,notes:'Baixa demonstrativa'});
+  const t=existing||postTx(state,{date,desc:'Reembolso — '+r.requester+': '+r.desc,category:'Reembolsos',accountId,amount:r.amount,kind:'out',attachment:proof||'',origin,notes:'Baixa manual'});
   r.status='Pago';r.paidAt=txDate(t);r.paidFromId=t.accountId;r.paidTxId=t.id;r.paymentProof=proof||t.attachment||'';log('Baixa registrada no extrato');return t;
  }
  throw Error('Ação inválida.');

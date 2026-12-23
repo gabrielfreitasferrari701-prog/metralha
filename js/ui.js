@@ -60,6 +60,12 @@ export function discountLabel(disc) {
 
 /* ---------- HTML helpers ---------- */
 export const badge = (text, kind = 'neutral') => `<span class="badge badge-${kind}">${esc(text)}</span>`;
+/* Comprovantes que a planilha antiga guardava como link do Drive. Só abre para quem tem acesso à pasta. */
+export function proofLinks(links) {
+  const safe = (links || []).filter(u => String(u).startsWith('https://drive.google.com/'));
+  return safe.map((u, i) => `<a class="btn btn-ghost btn-xs" href="${esc(u)}" target="_blank" rel="noopener">Comprovante${safe.length > 1 ? ' ' + (i + 1) : ''} (planilha)</a>`).join(' ');
+}
+
 export function statusBadge(status) {
   const map = { Aprovado: 'success', Pago: 'success', Quitado: 'success', Ativo: 'success', Concluído: 'success', Realizado: 'success', 'Em venda': 'success', 'EM VENDA': 'success', Aberta: 'success', Pendente: 'warning', 'A pagar': 'warning', 'Em análise': 'accent', 'Comprovante enviado': 'accent', Parcial: 'warning', Atrasado: 'danger', Atrasada: 'danger', Rejeitado: 'danger', Recusado: 'danger', Estornado: 'danger', Vencido: 'danger', Revogado: 'danger', Esgotado: 'danger', ESGOTADO: 'danger', Encerrado: 'neutral', Encerrada: 'neutral', 'Não sócio': 'neutral', Cancelado: 'danger' };
   return badge(status, map[status] || 'neutral');

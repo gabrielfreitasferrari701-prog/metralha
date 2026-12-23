@@ -8,7 +8,8 @@ try{
  cpSync(new URL('./js/',import.meta.url),join(dir,'js'),{recursive:true});
  writeFileSync(join(dir,'package.json'),'{"type":"module"}');
  const imp=n=>import(pathToFileURL(join(dir,'js',n)).href);
- const {DEFAULT_STATE,migrateState}=await imp('store.js');
+ const {migrateState}=await imp('store.js');
+ const {DEFAULT_STATE}=await import('./test-demo-state.mjs');
  const {scopeFor,monthlyMetrics,currentAlerts,makeAlertTask,integrityChecks,alertInbox,triageAlert,approvalQueue,automationPreview,runTaskAutomation,automationSelection}=await imp('management-core.js');
  const {renderManagement}=await imp('views-management.js');
  let role='';globalThis.sessionStorage={getItem:()=>role};

@@ -3,7 +3,7 @@ import { plansOf, cachedPlans, planLink } from './especial-core.js';
 import { esc, fmtBRL } from './store.js';
 import { personIndex, personRecord, phoneIndex, dialable } from './person-core.js';
 import { pixKeyOf } from './views-receber.js';
-import { todayIso, fmtDate, badge, statusBadge, kpi, sum, avatar, openDrawer, closeDrawer, openProofModal } from './ui.js';
+import { proofLinks, todayIso, fmtDate, badge, statusBadge, kpi, sum, avatar, openDrawer, closeDrawer, openProofModal } from './ui.js';
 import { personKey } from './comprovantes-core.js';
 
 const SKIP = 'a,input,textarea,select,option,label,svg,script,style,h1,.person-head,.person-link,.sheet-table,.subtabs,[contenteditable],.person-phone,.acc-list';
@@ -108,6 +108,12 @@ function profileHtml(name, data, can, hasOriginal, phone, phoneFrom, pixKey) {
   const charges = data.charges.filter(showMoney);
   const chargeRow = x => [esc(x.title), date(x.paid ? x.paidAt : x.due), fmtBRL(x.amount), statusBadge(x.status)];
   const proofs = money ? data.proofs : [];
+  const sheetRows = money ? [
+    ...data.members.flatMap(m => (m.memberships || []).map(x => [`Associação ${x.planName || x.kind || ''}`, x])),
+    ...data.trips.map(({ trip, reg }) => [trip.name, reg]),
+    ...data.orders.map(o => [`Pedido: ${typeof o.items === 'string' ? o.items : o.code}`, o]),
+    ...data.transactions.map(t => [t.desc, t])
+  ].filter(([, x]) => x.proofLinks?.length) : [];
   const body = [
     facts.length ? `<dl class="person-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '',
     section('Em aberto', list(charges.filter(x => !x.paid), ['Referente a', 'Vencimento', 'Valor', 'Situação'], chargeRow)),
@@ -126,7 +132,8 @@ function profileHtml(name, data, can, hasOriginal, phone, phoneFrom, pixKey) {
     money ? section('Reembolsos', list(data.reimbursements, ['Descrição', 'Valor', 'Situação'], r => [esc(r.desc || '—'), fmtBRL(r.amount), statusBadge(r.status || '—')])) : '',
     money ? section('Comprovantes', list(proofs.map((p, i) => ({ p, i })), ['Referente a', 'Valor', 'Arquivo'], ({ p, i }) => [esc(p.title), fmtBRL(p.amount), `<button type="button" class="btn btn-secondary btn-xs" data-proof="${i}">Ver comprovante</button>`])
       + (data.files.length ? `<p class="text-dim fin-small">Citados na planilha e ainda não enviados: ${data.files.slice(0, 20).map(esc).join(', ')}</p>` : '')
-      || '<p class="text-dim fin-small">Nenhum comprovante enviado.</p>') : ''
+      || (sheetRows.length ? '' : '<p class="text-dim fin-small">Nenhum comprovante enviado.</p>')) : '',
+    section('Comprovantes da planilha antiga', list(sheetRows, ['Referente a', 'Arquivo'], ([title, x]) => [esc(title), proofLinks(x.proofLinks)]))
   ].join('');
   const kpis = [money ? kpi('Em aberto', fmtBRL(sum(open, x => x.amount)), `${open.length} cobrança(s)`, open.length ? 'warning' : 'success') : '',
     money ? kpi('Atrasado', fmtBRL(sum(open.filter(x => x.status === 'Atrasado'), x => x.amount)), '', '') : '',

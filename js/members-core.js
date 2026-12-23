@@ -375,10 +375,7 @@ export function migrateFinance(state) {
     if (r.category === 'Vendas Lojinha') r.category = 'Lojinha';
     if (r.category === 'Taxas Bancárias') r.category = 'Taxas bancárias';
   }
-  state.reimbursements = state.reimbursements || [
-    { id: 'rb-1', requester: 'Diretoria de Esportes', desc: 'Compra de bolas oficiais de futsal e gelo para os treinos', amount: 340.00, date: '2026-12-15', status: 'Pendente' },
-    { id: 'rb-2', requester: 'Isabela Pizzol - T75', desc: 'Embalagens e etiquetas da Lojinha', amount: 118.50, date: '2026-12-12', status: 'Pago' }
-  ];
+  state.reimbursements = state.reimbursements || [];
   for (const r of state.reimbursements) {
     if (r.phone !== undefined) continue;
     r.date = iso(r.date) || todayIso(); r.phone = ''; r.pixKey = ''; r.category = r.category || 'Operacional';
