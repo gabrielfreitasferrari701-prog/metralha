@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const assets = ['admin.html', 'admin.webmanifest', 'index.html', 'parcelamento.html', 'site.webmanifest', 'styles.css', 'ui.css', 'storefront.css'];
+const assets = ['admin.html', 'admin.webmanifest', 'index.html', 'parcelamento.html', 'site.webmanifest', 'styles.css', 'ui.css', 'storefront.css', 'redesenho.css'];
 const modules = fs.readdirSync('js').filter(name => name.endsWith('.js'));
 for (const entry of ['js/app.js', 'js/storefront.js', 'js/parcelamento.js']) fs.accessSync(entry);
 for (const name of modules) {

@@ -51,6 +51,7 @@ const S = (k, vars) => stext(state, k, vars);
 let isMemberLogged = discountActive(state);
 const refreshMember = () => { isMemberLogged = discountActive(state); };
 const accountApi = () => ({ state, openModal, closeModal, toast, setTab, onChange: () => { refreshMember(); render(); } });
+let filtrosAbertos = false;
 let searchQuery = '';
 let selectedCat = 'Todas';
 let priceRange = 'Todos', availability='Todos', catalogSort='destaques';
@@ -528,6 +529,7 @@ function render() {
 
   if (currentTab === 'inicio') {
     main.innerHTML = `
+      <nav class="sf-atalhos" aria-label="Atalhos">${[['loja', 'Comprar'], ['eventos', 'Ingressos'], ['associado', 'Ser sócio'], ['modalidades', 'Treinos']].filter(([id]) => !navItems(state).some(n => n.id === id && n.hidden)).map(([id, nome]) => `<button type="button" data-sf-tab="${id}">${nome}</button>`).join('')}</nav>
       <section class="sf-container" data-hs="hero">
         <div class="hero-trio">
           <div class="hero-tile" data-sf-tab="associado">
@@ -606,8 +608,9 @@ function render() {
             <h2>${S('loja.title', { n: filtered.length })}</h2>
             <p>${S('loja.sub')} • ${isMemberLogged ? 'Exibindo preços com desconto de Associado 2026 ✓' : 'Associado? Entre no topo da página para ver seus descontos.'}</p>
           </div>
-          <div class="sf-filter-bar">
+          <div class="sf-filter-bar${filtrosAbertos || selectedCat !== 'Todas' || priceRange !== 'Todos' || availability !== 'Todos' ? ' aberto' : ''}">
             <input class="sf-input" id="sfCatalogSearch" placeholder="Buscar camiseta, caneca, moletom..." value="${esc(searchQuery)}" aria-label="Buscar produtos" style="flex:1;min-width:0;" />
+            <button type="button" class="sf-btn sf-btn-outline sf-filtros" id="sfFiltros">Filtros e ordem</button>
             <select class="sf-select" id="sfCatSelect" aria-label="Categoria">${categories.map(c => `<option value="${esc(c)}" ${selectedCat === c ? 'selected' : ''}>${c === 'Todas' ? 'Categorias' : esc(c)}</option>`).join('')}</select>
             <select class="sf-select" id="sfPriceSelect" aria-label="Faixa de preço">
               <option value="Todos" ${priceRange === 'Todos' ? 'selected' : ''}>Preços</option>
@@ -678,6 +681,7 @@ function render() {
 
   applyBlocks(main);
   // Bind dynamic interactions
+  main.querySelector('#sfFiltros')?.addEventListener('click', e => { filtrosAbertos = e.currentTarget.closest('.sf-filter-bar').classList.toggle('aberto'); });
   main.querySelectorAll('[data-sf-tab]').forEach(el => el.addEventListener('click', () => setTab(el.dataset.sfTab)));
   main.querySelectorAll('[data-lk-ev]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openTripId = ''; openEventId = el.dataset.lkEv; currentTab = 'eventos'; window.scrollTo({ top: 0 }); render(); }));
   main.querySelectorAll('[data-lk-trip]').forEach(el => el.addEventListener('click', () => { openModalidade = ''; openEventId = ''; openTripId = el.dataset.lkTrip; currentTab = 'viagens'; window.scrollTo({ top: 0 }); render(); }));

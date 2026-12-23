@@ -970,3 +970,13 @@ body:has(#sfModalRoot:not(.hidden)) .sf-mobile-dock { display:none; }
 @media (max-width: 420px) {
   .sf-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+
+/* Atalhos no alto do início e filtros recolhidos, só no celular. */
+.sf-atalhos, .sf-filtros { display: none; }
+@media (max-width: 768px) {
+  .sf-atalhos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 14px 0; }
+  .sf-atalhos button { min-height: 52px; border-radius: 12px; border: 1px solid var(--border, #e5e5ee); background: var(--surface); color: var(--navy); font-weight: 700; font-size: 12.5px; }
+  .sf-atalhos button:first-child { background: var(--red); border-color: var(--red); color: #fff; }
+  .sf-filtros { display: block; grid-column: 1 / -1; min-height: 40px; }
+  .sf-filter-bar:not(.aberto) select { display: none; }
+}
