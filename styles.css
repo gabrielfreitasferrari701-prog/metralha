@@ -1876,7 +1876,6 @@ body:has(#modalRoot:not(.hidden)) .admin-mobile-dock { display:none; }
  .fin-navigation .fin-group-nav,.fin-navigation .fin-tabs{display:none}
  .fin-forecast-controls,.fin-goal-grid{grid-template-columns:minmax(0,1fr)}
  .fin-horizon .btn{padding:8px 3px}
- .fin-forecast .chart-svg{height:165px}
  .fin-goal-value{font-size:21px}
 }
 @media print{.fin-navigation,.fin-forecast-controls{display:none!important}}

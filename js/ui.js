@@ -181,45 +181,8 @@ export async function copyText(text,toast){
  }
 }
 
-/* ---------- Gráficos SVG simples ---------- */
-export function lineChart(points, { height = 220, color = '#10b981', fmt = (v) => fmtBRL(v) } = {}) {
-  if (!points.length) return '<div class="text-dim">Sem dados no período.</div>';
-  const W = 640, H = height, pad = 36;
-  const max = Math.max(...points.map(p => p.value), 1), min = Math.min(0, ...points.map(p => p.value));
-  const x = (i) => pad + (i * (W - pad * 2)) / Math.max(points.length - 1, 1);
-  const y = (v) => H - pad - ((v - min) / (max - min || 1)) * (H - pad * 2);
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const area = `${path} L${x(points.length - 1)},${H - pad} L${x(0)},${H - pad} Z`;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => min + (max - min) * t);
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" preserveAspectRatio="none">
-    ${ticks.map(t => `<line x1="${pad}" x2="${W - pad}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(255,255,255,.06)"/><text x="4" y="${y(t) + 4}" class="chart-tick">${fmt(t).replace('R$', 'R$ ').replace(/,00$/, '')}</text>`).join('')}
-    <defs><linearGradient id="lg${color.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <path d="${area}" fill="url(#lg${color.slice(1)})"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.5"/>
-    ${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="${color}"><title>${esc(p.label)}: ${fmt(p.value)}</title></circle><text x="${x(i)}" y="${H - 10}" text-anchor="middle" class="chart-tick">${esc(p.label)}</text>`).join('')}
-  </svg>`;
-}
-export function barChart(groups, { height = 220, colors = ['#10b981', '#ef4444'], fmt = (v) => fmtBRL(v) } = {}) {
-  if (!groups.length) return '<div class="text-dim">Sem dados no período.</div>';
-  const W = 640, H = height, pad = 30;
-  const max = Math.max(1, ...groups.flatMap(g => g.values));
-  const gw = (W - pad * 2) / groups.length, bw = Math.min(26, (gw - 10) / groups[0].values.length);
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" preserveAspectRatio="none">
-    <line x1="${pad}" x2="${W - pad}" y1="${H - pad}" y2="${H - pad}" stroke="rgba(255,255,255,.12)"/>
-    ${groups.map((g, gi) => g.values.map((v, vi) => { const h = (v / max) * (H - pad * 2); const xx = pad + gi * gw + (gw - bw * g.values.length) / 2 + vi * bw; return `<rect x="${xx}" y="${H - pad - h}" width="${bw - 3}" height="${h}" rx="3" fill="${colors[vi % colors.length]}"><title>${esc(g.label)}: ${fmt(v)}</title></rect>`; }).join('') + `<text x="${pad + gi * gw + gw / 2}" y="${H - 10}" text-anchor="middle" class="chart-tick">${esc(g.label)}</text>`).join('')}
-  </svg>`;
-}
-export function donutChart(items, { size = 170, colors = ['#ef4444', '#f97316', '#8b5cf6', '#3b82f6', '#10b981', '#eab308', '#ec4899', '#14b8a6'], fmt = (v) => fmtBRL(v) } = {}) {
-  const total = sum(items, i => i.value);
-  if (!total) return '<div class="text-dim">Sem dados no período.</div>';
-  const r = 60, c = 2 * Math.PI * r; let off = 0;
-  const arcs = items.map((it, i) => { const len = (it.value / total) * c; const s = `<circle r="${r}" cx="85" cy="85" fill="none" stroke="${colors[i % colors.length]}" stroke-width="22" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 85 85)"><title>${esc(it.label)}: ${fmt(it.value)}</title></circle>`; off += len; return s; }).join('');
-  return `<div class="donut-wrap"><svg width="${size}" height="${size}" viewBox="0 0 170 170">${arcs}</svg><div class="legend">${items.map((it, i) => `<div><svg class="fin-dot" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="${colors[i % colors.length]}"/></svg>${esc(it.label)} <strong class="tabular">${fmt(it.value)}</strong> <span class="text-dim">${pct(it.value, total)}%</span></div>`).join('')}</div></div>`;
-}
-export function hbars(items, { color = '#10b981', fmt = (v) => fmtBRL(v) } = {}) {
-  const max = Math.max(1, ...items.map(i => i.value));
-  if (!items.length) return '<div class="text-dim">Sem dados.</div>';
-  return `<div class="hbars">${items.map(i => `<div class="hbar-row"><span class="hbar-label">${esc(i.label)}</span><div class="hbar-track"><div class="hbar-fill" style="width:${(i.value / max) * 100}%;background:${i.color || color}"></div></div><strong class="tabular">${fmt(i.value)}</strong></div>`).join('')}</div>`;
-}
+/* ---------- Gráficos: ver charts.js ---------- */
+export { lineChart, barChart, donutChart, hbars } from './charts.js';
 
 /* ---------- Imagens: grade com capa e reordenação ---------- */
 export function imageGrid(images, max = 6, name = 'images') {
