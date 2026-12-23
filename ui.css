@@ -868,8 +868,11 @@ body.theme-light .card, body.theme-light .kpi-card { box-shadow: 0 2px 8px rgba(
 .pick-list { display: grid; gap: 8px; }
 .pick-card.is-open { border-color: var(--border-strong); }
 .pick-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pick-toggle { flex: 1 1 220px; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; color: inherit; }
+.pick-who { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.pick-tags { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pick-toggle { align-self: stretch; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; color: inherit; }
 .pick-toggle span { font-size: 12px; }
+@media (max-width: 650px) { .pick-row { row-gap: 0; } .pick-who { flex-basis: 100%; } .pick-toggle { justify-content: flex-start; } .pick-tags { width: 100%; } .pick-tags .icon-btn { margin-left: auto; } }
 .pick-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: grid; gap: 8px; }
 .pick-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg-card); cursor: pointer; }
 .pick-line input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
@@ -1159,7 +1162,7 @@ body.locked #app { display: none; }
   /* Alvos de toque de pelo menos 40px. */
   #mainContent .btn, #mainContent .chip, #mainContent .subtab-btn, #mainContent .trip-tab, #mainContent .shop-subnav-btn, #mainContent .event-tab,
   #modalRoot .btn, #drawerRoot .btn { min-height: 40px; }
-  #mainContent .pick-toggle { min-height: 56px; }
+  #mainContent .pick-toggle { min-height: 32px; }
   #mainContent .icon-btn, #mainContent .reg-person-button { min-width: 40px; min-height: 40px; }
   #mainContent summary { min-height: 40px; align-content: center; }
   #mainContent input[type="range"] { min-height: 40px; }

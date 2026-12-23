@@ -101,7 +101,7 @@ function profileHtml(name, data, can, hasOriginal, phone, pixKey) {
   const open = data.charges.filter(x => !x.paid);
   const debt = money ? overdueMessage(name, data.charges, plansOf(name, personKey), pixKey) : '';
   const personal = money || can('membros') || can('viagens');
-  const facts = personal ? [['CPF', c.cpf], ['RG', c.rg], ['E-mail', c.email], ['WhatsApp', phone.slice(2)], ['Turma', c.turma]].filter(f => f[1]) : [['Turma', c.turma]].filter(f => f[1]);
+  const facts = personal ? [['CPF', c.cpf], ['RG', c.rg], ['E-mail', c.email], ['WhatsApp', phone && phone.slice(2).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')], ['Turma', c.turma]].filter(f => f[1]) : [['Turma', c.turma]].filter(f => f[1]);
   const contact = personal || can('lojinha') || can('eventos') || can('esportes');
   const phoneForm = contact ? `<details class="person-phone"><summary>${phone ? 'Trocar número do WhatsApp' : 'Adicionar WhatsApp'}</summary><form data-phone><input class="input" name="phone" type="tel" inputmode="tel" required placeholder="DDD + número" aria-label="Número do WhatsApp"/><button type="submit" class="btn btn-secondary btn-sm">Salvar</button></form></details>` : '';
   const showMoney = x => money || can({ Viagens: 'viagens', Associação: 'membros', Lojinha: 'lojinha', Eventos: 'eventos' }[x.source] || 'financeiro');

@@ -60,7 +60,7 @@ function viewList(ctx) {
       <td data-label="Plano">${m.socio ? esc(m.plan || '—') : '<span class="text-dim">—</span>'}</td>
       <td data-label="Validade">${m.validUntil ? `${fmtD(m.validUntil)}${s === 'Ativo' && days !== null && days <= 30 ? `<div class="text-warning" style="font-size:11px;">vence em ${days} dia(s)</div>` : ''}` : '—'}</td>
       <td data-label="Status">${statusBadge(s)}</td>
-      <td data-label="Ações"><div class="pill-btns">${m.phone ? `<a class="btn btn-ghost btn-xs" href="${waLink(m.phone, `Olá, ${m.name.split(' ')[0]}!`)}" target="_blank" rel="noopener" data-stop>WhatsApp</a>` : ''}<button class="btn btn-secondary btn-xs" data-open-member="${m.id}">Detalhes</button></div></td></tr>`;
+      <td data-label="Ações"><div class="pill-btns"><button class="btn btn-secondary btn-xs" data-open-member="${m.id}">Detalhes</button></div></td></tr>`;
   };
 
   return {

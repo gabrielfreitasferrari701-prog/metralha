@@ -294,7 +294,7 @@ function syncAdminDock() {
   let n=1;
   dock.querySelectorAll('[data-dock-r]').forEach(b=>{
     const r=b.dataset.dockR; b.hidden=!allowed.has(r);if(!b.hidden)n++;
-    const active=r===currentRoute; b.classList.toggle('active',active);
+    const active=r===currentRoute&&(r!=='eventos'||['porta','operacao'].includes(currentSubtab)); b.classList.toggle('active',active);
     if(active&&!b.hidden)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
   dock.style.gridTemplateColumns='repeat('+n+', minmax(0,1fr))';
