@@ -182,6 +182,14 @@ export function renderDashboard(ctx) {
   const hr = now.getHours(); const hello = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   const firstName = String(state.user.name || '').split(' ')[0];
 
+  /* Atalhos pela função: quem cuida do dinheiro começa por conferir; quem cuida de evento, pela porta. */
+  const atalhos = [
+    ['maquininha', 'cobrar', 'Vender'],
+    ...(finance ? [['conferir', '', 'Conferir'], ['financeiro', 'extrato', 'Lançar'], ['financeiro', 'receber', 'Cobrar']]
+      : allowed.has('eventos') ? [['eventos', 'porta', 'Ler QR'], ['eventos', '', 'Ingressos'], ['agenda', '', 'Agenda']]
+      : [['lojinha', 'retirada', 'Entregar'], ['conferir', '', 'Conferir'], ['agenda', '', 'Agenda']])
+  ].filter(([rota]) => allowed.has(rota)).slice(0, 4);
+
   return {
     html: `
       <header class="dash-header">
@@ -191,9 +199,10 @@ export function renderDashboard(ctx) {
         </div>
         <div class="dash-header-actions">
           <a class="btn btn-secondary" id="dashOpenPublic" href="${siteUrl()}/?aba=inicio" target="_blank" rel="noopener">Abrir site</a>
-          ${allowed.has('maquininha') || shop ? '<button type="button" class="btn btn-primary" id="dashGoPdv">Abrir PDV</button>' : ''}
-        </div>
+          </div>
       </header>
+
+      <nav class="dash-atalhos" aria-label="Atalhos">${atalhos.map(([rota, aba, nome]) => `<button type="button" data-go="${rota}|${aba}">${nome}</button>`).join('')}</nav>
 
       ${kpis.length ? `<div class="dash-kpis">${kpis.join('')}</div>` : ''}
 

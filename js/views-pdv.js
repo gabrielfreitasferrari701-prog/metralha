@@ -44,6 +44,7 @@ let pbChargeResult = null;
 let pbCatalogTab = 'maq'; // 'maq' | 'lojinha' | 'eventos'
 let pbCart = []; // [{ key, name, unit, qty }]
 
+const modoFesta = () => { try { return localStorage.getItem('metralha_modo_festa') === '1'; } catch { return false; } };
 function getMaqRates(state) { return { ...DEFAULT_RATES, ...(state.posConfig?.rates || {}) }; }
 function ensureMaqProducts(state) {
   if (!Array.isArray(state.posMachineProducts)) state.posMachineProducts = [];
@@ -64,10 +65,11 @@ export function renderMaquininha(ctx) {
   const v = views[subtab](ctx);
   const hero = `<div class="page-hero maq-hero">
     <div>
-      <h1>Caixa e maquininha</h1>
+      <h1>Vender</h1>
       <p>${esc(pdvActor(state).name)} · ${shift?'turno aberto em '+esc(shift.point):'sem turno aberto'} · <button type="button" class="link-btn" id="pbChangeOperator">trocar cobrador</button></p>
     </div>
     <div class="hero-actions">
+      <button class="btn btn-glass" id="pbFesta" aria-pressed="${modoFesta()}">Modo festa</button>
       ${shift?'<button class="btn btn-glass" id="pbCashMove">Movimentar caixa</button><button class="btn btn-white" id="pbTopClose">Fechar turno</button>':'<button class="btn btn-white" id="pbTopOpen">Abrir turno</button>'}
     </div>
   </div>`;
@@ -79,6 +81,8 @@ export function renderMaquininha(ctx) {
     ${v.html}`,
     bind(root) {
       root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('maquininha', b.dataset.subtab)));
+      document.body.classList.toggle('modo-festa', modoFesta());
+      root.querySelector('#pbFesta')?.addEventListener('click', e => { const on = !modoFesta(); try { localStorage.setItem('metralha_modo_festa', on ? '1' : ''); } catch {} document.body.classList.toggle('modo-festa', on); e.currentTarget.setAttribute('aria-pressed', String(on)); if (on && generalPdvDraft.catalog === 'lojinha') { generalPdvDraft.catalog = 'eventos'; generalPdvDraft.pickedCat = true; ctx.rerender(); } });
       root.querySelector('#pbTopClose')?.addEventListener('click', () => openMaqCloseModal(ctx));
       root.querySelector('#pbTopOpen')?.addEventListener('click',()=>openShiftModal(ctx));
       root.querySelector('#pbCashMove')?.addEventListener('click',()=>moveShiftModal(ctx));
@@ -289,7 +293,7 @@ function renderUnifiedPdv(ctx, opts = {}) {
   const rates = getMaqRates(state);
   const shopAll = (state.products || []).filter(p => p.published !== false);
   // Sem produto de bar cadastrado, a maquininha abre onde há o que vender.
-  if (simple && !uPdv.pickedCat && uPdv.catalog === 'maq' && shopAll.length && !maqProds.some(p => p.active !== false)) uPdv.catalog = 'lojinha';
+  if (simple && !modoFesta() && !uPdv.pickedCat && uPdv.catalog === 'maq' && shopAll.length && !maqProds.some(p => p.active !== false)) uPdv.catalog = 'lojinha';
 
   const activeEv = events.find(e => e.id === (uPdv.evId || opts.forcedEvId || state.activeEventId)) || events[0] || null;
   if (activeEv) uPdv.evId = activeEv.id;
