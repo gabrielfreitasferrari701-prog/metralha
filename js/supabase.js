@@ -13,8 +13,23 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 let saveTimer = null;
 
+/* Função "painel": convites, acessos e os dados de quem não é administrador. */
+export async function painel(acao, corpo = {}) {
+  const { data, error } = await supabase.functions.invoke('painel', { body: { ...corpo, acao } });
+  if (!error) return data;
+  let msg = 'Sem resposta do servidor. Confira a internet.', status = 0;
+  try { status = error.context.status; msg = (await error.context.json()).erro || msg; } catch {}
+  throw Object.assign(new Error(msg), { status });
+}
+
+// Quem não é administrador lê e grava só a parte liberada, pelo servidor.
+let filtrado = false, aoRecusar = null;
+export function usarModoFiltrado(onRecusa) { filtrado = true; aoRecusar = onRecusa; }
+export const modoFiltrado = () => filtrado;
+
 export async function fetchCloudWorkspace(workspaceId = 'org-metralha') {
   try {
+    if (filtrado) { const r = await painel('ler'); return { data: r.data, updatedAt: r.versao, error: null }; }
     const { data, error } = await supabase
       .from('metralha_workspaces')
       .select('data, updated_at')
@@ -36,6 +51,13 @@ export function useCloudVersion(version) { cloudVersion = version; }
 async function saveWorkspace(state, user) {
   if (cloudVersion === undefined) return 'error';
   if (cloudVersion === 'conflict') return 'conflict';
+  if (filtrado) {
+    const r = await painel('gravar', { data: state, versao: cloudVersion });
+    if (r.conflito) { cloudVersion = 'conflict'; return 'conflict'; }
+    cloudVersion = r.versao;
+    if (r.recusado?.length) aoRecusar?.(r.data, r.recusado);
+    return 'synced';
+  }
   const row = { id: 'org-metralha', name: 'Atlética Metralha', data: state, updated_by: user.id, updated_at: new Date().toISOString() };
   const table = supabase.from('metralha_workspaces');
   const { data, error } = cloudVersion === null

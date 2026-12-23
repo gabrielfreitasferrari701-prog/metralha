@@ -57,7 +57,7 @@ const PAGES = [
   ['Planos de sócio', 'membros', 'planos', 'associação preço'],
   ['Parceiros', 'membros', 'parceiros', 'benefícios descontos'],
   ['Carteirinha', 'membros', 'carteirinha', 'cartão sócio qr'],
-  ['Cargos e permissões', 'membros', 'cargos', 'acesso diretoria'],
+  ['Acessos e convites', 'acessos', null, 'acesso diretoria convite permissões'],
   ['Rotina da Tesouraria', 'financeiro', 'rotina', 'visão geral vencimentos prioridades agenda financeiro'],
   ['Extrato', 'financeiro', 'extrato', 'caixa saldo transações lançamentos'],
   ['A receber', 'financeiro', 'receber', 'parcelas cobrança links pix'],

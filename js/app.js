@@ -4,7 +4,7 @@ import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
 import { scheduleSheetSync } from './sheets-sync.js';
-import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion } from './supabase.js';
+import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
 import { renderDashboard, renderAgenda } from './views-inicio.js';
 import { renderLojinha } from './views-lojinha.js';
 import { renderEventos } from './views-eventos.js';
@@ -14,7 +14,7 @@ import { renderTurmas, renderPerfil, applyAppearance } from './views-gestao.js';
 import { renderMembros } from './views-membros.js';
 import { renderFinanceiro } from './views-financeiro.js';
 import { allowedRoutes, isRetiredModule, setServerAccess } from './members-core.js';
-import { accessFor } from './acesso.js';
+import { accessFor, accessFromPerms, AREAS } from './acesso.js';
 import { renderAcessos } from './views-acessos.js';
 import { renderEsportes } from './views-esportes.js';
 import { renderRestituicoesPage } from './views-restituicoes.js';
@@ -26,7 +26,62 @@ import { mountPersonProfiles } from './person-profile.js';
 import { openMemberDrawer } from './views-membros.js';
 import { syncPdvWatch } from './views-pdv-central.js';
 
+// O link de convite vem depois do # (não vai para os registros do servidor) e é guardado antes de a navegação mexer no endereço.
+let conviteToken = /^#convite=([a-f0-9]{48})$/.exec(location.hash)?.[1] || '';
+if (conviteToken) history.replaceState(null, '', location.pathname + location.search);
 const state = loadState();
+let meuAcesso = null;                 // o que o banco liberou para quem entrou
+let vendoComo = null;                 // administrador conferindo o painel de outra pessoa
+
+/* ---- O que o acesso esconde na tela ---- */
+const ROTA_AREA = { lojinha: 'lojinha', eventos: 'eventos', viagens: 'viagens', maquininha: 'maquininha', pdv: 'maquininha', membros: 'membros', financeiro: 'financeiro', esportes: 'esportes', site: 'site' };
+// Abas de dentro que pertencem a uma aba principal.
+const ABA_MAE = {
+  lojinha: { cupons: 'produtos', posvenda: 'pedidos', comercial: 'pedidos', estoque: 'retirada', encomendas: 'retirada' },
+  eventos: { geral: 'ingressos', analises: 'ingressos', operacao: 'porta', config: 'financeiro' },
+  viagens: { tarefas: 'programacao', checklist: 'programacao', config: 'financeiro', restituicoes: 'financeiro' }
+};
+const acessoNaTela = () => vendoComo || (meuAcesso && !meuAcesso.admin ? meuAcesso : null);
+const areaDaRota = () => currentRoute === 'restituicoes' ? (acessoNaTela()?.perms.areas.viagens === 2 ? 'viagens' : 'financeiro') : ROTA_AREA[currentRoute];
+const soConsulta = () => { const a = acessoNaTela(), area = areaDaRota(); return !!a && !!area && a.perms.areas[area] === 1; };
+const abaEscondida = () => {
+  const a = acessoNaTela(), area = areaDaRota(), fora = a?.perms.abas[area];
+  if (!fora?.length) return false;
+  const aba = currentSubtab || AREAS.find(x => x[0] === area)[3][0]?.[0];
+  return fora.includes(ABA_MAE[area]?.[aba] || aba);
+};
+function aplicarAcesso() {
+  const a = acessoNaTela();
+  document.body.classList.toggle('so-consulta', soConsulta());
+  if (!a) return;
+  const esconder = el => el.classList.add('acesso-oculto');
+  const main = document.getElementById('mainContent');
+  for (const aba of a.perms.abas[areaDaRota()] || []) main.querySelectorAll(`[data-subtab="${aba}"], option[value="${aba}"]`).forEach(esconder);
+  const botoes = document.querySelectorAll('#mainContent button, #mainContent a, #modalRoot button, #modalRoot a, #drawerRoot button');
+  if (!a.perms.chaves.exportar) botoes.forEach(el => { if (/\b(CSV|PDF|Excel|XLSX|Exportar|Baixar)\b/i.test(el.textContent)) esconder(el); });
+  if (!a.perms.chaves.apagar) botoes.forEach(el => { if ([el.textContent, el.getAttribute('aria-label'), el.title].some(t => /^\s*(Apagar|Excluir)\b/i.test(t || ''))) esconder(el); });
+}
+let aplicando = 0;
+new MutationObserver(() => { if (!aplicando) aplicando = requestAnimationFrame(() => { aplicando = 0; aplicarAcesso(); }); }).observe(document.body, { childList: true, subtree: true });
+
+function verComo(pessoa) {
+  vendoComo = { perms: pessoa.perms, funcoes: pessoa.funcoes, nome: pessoa.nome };
+  setServerAccess(accessFromPerms(pessoa.perms, pessoa.funcoes));
+  navigate('dashboard');
+}
+function voltarAoMeu() {
+  vendoComo = null;
+  setServerAccess(accessFor(['admin']));
+  navigate('acessos');
+}
+
+/* Sai e não deixa cópia dos dados no aparelho. */
+async function sairDoAparelho(apagar = true) {
+  if (apagar) { try { localStorage.removeItem('metralha_gestao_v4'); localStorage.removeItem('metralha_sheet_sync_v1'); } catch {} }
+  try { await supabase.auth.signOut(); } catch {}
+  sessionStorage.removeItem('metralha_director_ok');
+  sessionStorage.removeItem('metralha_view_as');
+}
 let restoreSavedState=stateCheckpoint(state);
 const checkpointSaved=()=>{restoreSavedState=stateCheckpoint(state);};
 let currentRoute = 'dashboard';
@@ -111,10 +166,12 @@ const NAV_GROUPS = [
 
 /* Só quem cuida do financeiro alimenta a planilha. */
 function mirrorToSheet() {
-  if (allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '').has('financeiro')) scheduleSheetSync(state);
+  // Quem recebe só parte dos dados não escreve na planilha: ela ficaria incompleta.
+  if (!modoFiltrado() && !vendoComo && allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '').has('financeiro')) scheduleSheetSync(state);
 }
 
 function persist() {
+  if (vendoComo || soConsulta()) { restoreSavedState(); toast(vendoComo ? 'Você está só conferindo: nada é salvo.' : 'Seu acesso aqui é só de consulta.'); return false; }
   const checkpoint=auditCheckpoint(), previousAudit=structuredClone(state.audit||[]);
   try { auditCheck(state); } catch (e) { console.warn('auditoria', e); }
   if (!saveState(state)) {
@@ -189,7 +246,7 @@ function renderAuthBanner() {
       </div>
     `;
     box.querySelector('#btnLogoutCloud')?.addEventListener('click', async () => {
-      await supabase.auth.signOut();
+      await sairDoAparelho(modoFiltrado() || syncState === 'synced');
       location.reload();
     });
   } else {
@@ -330,7 +387,13 @@ function render() {
   const screen = `${currentRoute}/${currentSubtab || ''}`;
   main.classList.toggle('is-still', screen === lastScreen);
   lastScreen = screen;
-  const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render };
+  const ctx = { state, subtab: currentSubtab || undefined, navigate, persist, openModal, closeModal, toast, openPublicStore, syncIncomingProofs, rerender: render, verComo, sair: async () => { await sairDoAparelho(modoFiltrado() || syncState === 'synced'); location.href = '/admin'; } };
+  // Aba tirada do acesso: cai na primeira liberada.
+  if (abaEscondida()) {
+    const area = areaDaRota(), fora = acessoNaTela().perms.abas[area];
+    currentSubtab = AREAS.find(x => x[0] === area)[3].map(t => t[0]).find(t => !fora.includes(t)) || null;
+    ctx.subtab = currentSubtab || undefined;
+  }
   const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
@@ -340,14 +403,18 @@ function render() {
       html: '<div class="card"><h2>Página não encontrada</h2><button class="btn btn-primary" id="goHome">Voltar ao início</button></div>',
       bind: root => root.querySelector('#goHome').addEventListener('click', () => navigate('dashboard'))
     };
-  } else if (!allowed.has(currentRoute)) {
+  } else if (!allowed.has(currentRoute) || abaEscondida()) {
     const first = ['dashboard', 'agenda', 'lojinha', 'eventos', 'viagens', 'membros', 'financeiro', 'esportes', 'perfil'].find(r => allowed.has(r));
     view = { html: `<div class="card" style="max-width:560px;margin:40px auto;text-align:center;padding:32px;"><div style="font-size:34px;">🔒</div><h2>Sem acesso a este módulo</h2><p class="text-muted">O seu cargo não libera esta área. Fale com a Presidência para ajustar as permissões.</p>${first ? `<button class="btn btn-primary" data-route-go="${first}">Ir para o que você pode acessar</button>` : ''}</div>`, bind: (r) => r.querySelector('[data-route-go]')?.addEventListener('click', (e) => navigate(e.target.dataset.routeGo)) };
   } else view = (map[currentRoute] || renderDashboard)(ctx);
   main.innerHTML = (viewAs ? `<div class="card" style="margin-bottom:14px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-color:rgba(245,208,24,.4);background:rgba(245,208,24,.08);"><span>👁️ Vendo o painel como <strong>${esc(viewAs)}</strong></span><button class="btn btn-secondary btn-xs" id="exitViewAs">Voltar ao meu acesso</button></div>` : '') + view.html;
+  if (vendoComo) main.insertAdjacentHTML('afterbegin', `<div class="so-consulta-aviso">Vendo o painel como ${esc(vendoComo.nome)}. Nada é salvo. <button type="button" class="btn btn-secondary btn-sm" id="voltarMeu">Voltar ao meu acesso</button></div>`);
+  else if (soConsulta()) main.insertAdjacentHTML('afterbegin', '<div class="so-consulta-aviso">Somente consulta</div>');
+  main.querySelector('#voltarMeu')?.addEventListener('click', voltarAoMeu);
   main.querySelector('#exitViewAs')?.addEventListener('click', () => { sessionStorage.removeItem('metralha_view_as'); render(); });
   try { syncPdvWatch(state, navigate, currentRoute); } catch (error) { console.error('Aviso de cobranças indisponível', error); }
   try { if (view.bind) view.bind(main); } catch (error) { console.error("Falha ao ativar a tela",currentRoute,currentSubtab,error); toast("Algumas ações desta tela não carregaram. Reabra o módulo para tentar novamente."); }
+  aplicarAcesso();
   /* Abas que não cabem: mostra a ativa e um degradê indicando que dá para arrastar. */
   main.querySelectorAll('.subtabs').forEach(bar => {
     const act = bar.querySelector('.subtab-btn.active');
@@ -388,43 +455,35 @@ async function initDirectorGate() {
   const errEl = document.getElementById('gateErr');
   const btn = document.getElementById('gateSubmitBtn');
   const okEl = document.getElementById('gateOk');
-  const modeBtn = document.getElementById('gateModeBtn');
-  let creating = false;
-  const setMode = create => {
-    creating = create;
-    for (const [group, field] of [['gateNameGroup', 'name'], ['gateRepeatGroup', 'repeat']]) {
-      document.getElementById(group).classList.toggle('hidden', !create);
-      form.elements[field].required = create;
-    }
-    form.elements.password.minLength = create ? 8 : 6;
-    form.elements.password.autocomplete = create ? 'new-password' : 'current-password';
-    btn.disabled = false; btn.textContent = create ? 'Criar minha conta' : 'Entrar no Painel';
-    modeBtn.textContent = create ? 'Já tenho conta' : 'Criar conta';
-    errEl.textContent = ''; okEl.textContent = '';
-  };
-  const lock = message => { errEl.textContent = message || ''; gate.classList.remove('hidden'); btn.disabled = false; btn.textContent = creating ? 'Criar minha conta' : 'Entrar no Painel'; };
-  modeBtn.addEventListener('click', () => setMode(!creating));
+  let convite = null;
+  const lock = message => { errEl.textContent = message || ''; gate.classList.remove('hidden'); btn.disabled = false; btn.textContent = convite ? 'Entrar no painel' : 'Entrar no Painel'; };
 
-  // A conta nasce sem nenhum acesso: o administrador libera as áreas em Acessos.
-  async function createAccount(fd) {
-    const password = String(fd.get('password'));
-    if (password !== String(fd.get('repeat'))) return lock('As duas senhas não são iguais.');
-    btn.disabled = true; btn.textContent = 'Criando...'; errEl.textContent = ''; okEl.textContent = '';
-    const { data, error } = await supabase.auth.signUp({
-      email: String(fd.get('email')).trim(), password,
-      options: { data: { full_name: String(fd.get('name')).trim() }, emailRedirectTo: location.origin + location.pathname }
-    });
-    if (error) {
-      const text = `${error.code || ''} ${error.message || ''}`;
-      return lock(/not.authorized|sending confirmation|rate.limit/i.test(text) ? 'Não foi possível enviar o e-mail de confirmação. Avise o administrador.'
-        : /already/i.test(text) ? 'Este e-mail já tem conta. Use "Já tenho conta".'
-        : /password/i.test(text) ? 'Senha fraca. Use pelo menos 8 caracteres, com letras e números.'
-        : 'Não foi possível criar a conta. Tente de novo.');
-    }
-    if (data?.session) await supabase.auth.signOut();
-    form.reset(); setMode(false);
-    okEl.textContent = data?.session ? 'Conta criada. Falta o administrador liberar seu acesso.'
-      : 'Confira seu e-mail para confirmar a conta. Depois o administrador libera seu acesso.';
+  // Quem chega pelo link só cria a senha.
+  async function abrirConvite() {
+    try { convite = await painel('verConvite', { token: conviteToken }); }
+    catch (e) { conviteToken = ''; return lock(e.message); }
+    okEl.textContent = `${convite.nome}, ${convite.de || 'a diretoria'} liberou seu acesso como ${convite.funcoes.join(' e ')}. Você ${convite.resumo} Crie uma senha de pelo menos 8 caracteres.`;
+    form.elements.email.value = convite.email;
+    form.elements.email.readOnly = true;
+    form.elements.password.minLength = 8;
+    form.elements.password.autocomplete = 'new-password';
+    document.getElementById('gateRepeatGroup').classList.remove('hidden');
+    form.elements.repeat.required = true;
+    lock();
+  }
+  async function aceitarConvite(fd) {
+    const senha = String(fd.get('password'));
+    if (senha !== String(fd.get('repeat'))) return lock('As duas senhas não são iguais.');
+    btn.disabled = true; btn.textContent = 'Criando...'; errEl.textContent = '';
+    try { await painel('aceitar', { token: conviteToken, senha }); } catch (e) { return lock(e.message); }
+    await sairDoAparelho();
+    const { error } = await supabase.auth.signInWithPassword({ email: convite.email, password: senha });
+    if (error) return lock('Senha criada. Recarregue a página e entre com ela.');
+    conviteToken = ''; convite = null; form.reset();
+    form.elements.email.readOnly = false;
+    document.getElementById('gateRepeatGroup').classList.add('hidden');
+    form.elements.repeat.required = false; okEl.textContent = '';
+    await enter();
   }
   async function enter() {
     try {
@@ -433,13 +492,31 @@ async function initDirectorGate() {
       if (!user) return lock();
       const { data: rows, error } = await supabase.from('org_memberships').select('role').eq('org_id', 'org-metralha').eq('user_id', user.id).eq('active', true);
       if (error) return lock('Não foi possível conferir seu acesso. Verifique a internet e recarregue a página.');
-      if (!rows.length) { await supabase.auth.signOut(); return lock('Seu usuário ainda não foi liberado. Peça ao administrador.'); }
       sessionStorage.removeItem('metralha_view_as');
-      setServerAccess(accessFor(rows.map(row => row.role)));
-      document.body.classList.remove('locked');
-      gate.classList.add('hidden');
-      render();
-      initCloud();
+      const roles = rows.map(row => row.role);
+      if (roles.includes('admin')) {
+        meuAcesso = accessFor(roles);
+        setServerAccess(meuAcesso);
+        abrirPainel();
+        return initCloud();
+      }
+      let eu;
+      try { eu = await painel('eu'); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) await sairDoAparelho();
+        return lock(e.message);
+      }
+      meuAcesso = accessFromPerms(eu.perms, eu.funcoes);
+      setServerAccess(meuAcesso);
+      usarModoFiltrado((dados, recusado) => {
+        if (dados) { Object.assign(state, dados); if (saveState(state)) { auditBaseline(state); checkpointSaved(); } render(); }
+        const area = areaDaRota();
+        if (recusado.includes('confirmar')) toast('Confirmar pagamento não está no seu acesso. Essa parte não foi salva.');
+        else if (recusado.some(k => (AREA_DADOS[area] || []).includes(k))) toast('Essa mudança não está no seu acesso e não foi salva.');
+      });
+      // Só mostra depois que a cópia liberada chegou: nada que tenha ficado no aparelho aparece antes.
+      if (!await initCloud()) return lock('Não foi possível carregar os dados. Confira a internet e recarregue a página.');
+      abrirPainel();
     } catch {
       lock('Não foi possível conferir seu acesso. Verifique a internet e recarregue a página.');
     }
@@ -447,15 +524,21 @@ async function initDirectorGate() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    if (creating) return createAccount(fd).catch(() => lock('Não foi possível criar a conta. Verifique a internet.'));
+    if (convite) return aceitarConvite(fd).catch(() => lock('Não foi possível criar o acesso. Verifique a internet.'));
     okEl.textContent = '';
     btn.disabled = true; btn.textContent = 'Entrando...'; errEl.textContent = '';
     const { error } = await supabase.auth.signInWithPassword({ email: String(fd.get('email')).trim(), password: String(fd.get('password')) });
     if (error) return lock(/invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : error.message);
     enter();
   });
-  await enter();
+  function abrirPainel() {
+    document.body.classList.remove('locked');
+    gate.classList.add('hidden');
+    render();
+  }
+  if (conviteToken) await abrirConvite(); else await enter();
 }
+const AREA_DADOS = { lojinha: ['products', 'orders', 'coupons', 'forms'], eventos: ['events'], viagens: ['trips'], membros: ['members', 'plans', 'partners'], financeiro: ['transactions', 'accounts', 'paymentLinks'], esportes: ['sports', 'athletes', 'sportCosts'], maquininha: ['pdvShifts', 'pdvCharges'], site: ['siteContent'] };
 
 /* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
 async function initCloud() {
@@ -463,12 +546,15 @@ async function initCloud() {
   if (!cloudError && !cloudData) useCloudVersion(null);
   if (cloudError) toast('Não foi possível ler a nuvem. Nada será gravado nela até você recarregar a página.');
   if (cloudData && typeof cloudData === 'object') {
+    // Cópia filtrada substitui tudo: o que outra conta deixou no aparelho não fica.
+    if (modoFiltrado()) { localStorage.removeItem('metralha_gestao_v4'); const vazio = loadState(); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, vazio); }
     Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
     if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
     if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
     render();
   }
-  await syncIncomingProofs(true);
+  if (modoFiltrado() && !cloudData) return false;
+  if (!modoFiltrado() || ['lojinha', 'eventos', 'financeiro'].some(a => meuAcesso.perms.areas[a] === 2)) await syncIncomingProofs(true);
 
   const { data: sessData } = await supabase.auth.getSession();
   if (sessData?.session?.user) {
@@ -500,6 +586,7 @@ async function initCloud() {
     }
     render();
   });
+  return true;
 }
 
 /* Busca global: Ctrl+K / ⌘K, "/" fora de campos, ou o botão da barra lateral. */
