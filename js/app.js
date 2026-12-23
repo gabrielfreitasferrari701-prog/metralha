@@ -1,10 +1,11 @@
+import { merge, aplicarNoLugar } from './merge.js';
 import { loadPlans } from './especial-core.js';
 import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
 import { scheduleSheetSync } from './sheets-sync.js';
-import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
+import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, quandoJuntar, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
 import { renderDashboard, renderAgenda } from './views-inicio.js';
 import { renderLojinha } from './views-lojinha.js';
 import { renderEventos } from './views-eventos.js';
@@ -185,7 +186,7 @@ function persist() {
     mirrorToSheet();
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
-      if (status === 'conflict') toast('Outra pessoa salvou antes de você. Sua última alteração não foi para a nuvem: recarregue a página e refaça.');
+      if (status === 'conflict') toast('Outra pessoa mexeu na mesma venda ou pagamento. Sua última alteração não foi para a nuvem: recarregue a página, confira e refaça.');
       renderAuthBanner();
     });
   }
@@ -541,6 +542,18 @@ async function initDirectorGate() {
 }
 const AREA_DADOS = { lojinha: ['products', 'orders', 'coupons', 'forms'], eventos: ['events'], viagens: ['trips'], membros: ['members', 'plans', 'partners'], financeiro: ['transactions', 'accounts', 'paymentLinks'], esportes: ['sports', 'athletes', 'sportCosts'], maquininha: ['pdvShifts', 'pdvCharges'], site: ['siteContent'] };
 
+/* Outra pessoa salvou primeiro: a nuvem já recebeu as duas mudanças juntas; aqui a tela acompanha. */
+quandoJuntar((enviado, junto, repetidos) => {
+  const agora = merge(enviado, JSON.parse(JSON.stringify(state)), junto);
+  const antes = JSON.parse(JSON.stringify(state));
+  aplicarNoLugar(state, agora);
+  if (!saveState(state)) { aplicarNoLugar(state, antes); return false; }
+  auditBaseline(state); checkpointSaved();
+  // Não redesenha por cima de quem está digitando.
+  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render();
+  if (repetidos.some(p => !/^\.(activeOrgId|activeEventId|user|_mig|audit|finSettings)(\.|$)/.test(p))) toast('Outra pessoa mudou a mesma informação antes de você. Ficou a dela: confira.');
+});
+
 /* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
 async function initCloud() {
   const { data: cloudData, updatedAt, error: cloudError } = await fetchCloudWorkspace('org-metralha');
@@ -549,8 +562,9 @@ async function initCloud() {
   if (cloudData && typeof cloudData === 'object') {
     // Cópia filtrada substitui tudo: o que outra conta deixou no aparelho não fica.
     if (modoFiltrado()) { localStorage.removeItem('metralha_gestao_v4'); const vazio = loadState(); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, vazio); }
+    const lido = structuredClone(cloudData);
     Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
-    if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
+    if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt, lido);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
     if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
     render();
   }
