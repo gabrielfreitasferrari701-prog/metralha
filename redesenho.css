@@ -29,9 +29,12 @@
 #mainContent .page-hero::before, #mainContent .page-hero::after { display: none; }
 #mainContent .page-hero .btn-glass[aria-pressed="true"] { background: var(--accent); color: #fff; }
 
-/* Modo festa: produtos grandes, um toque e pronto. */
-body.modo-festa #mainContent .pdv-tile { min-height: 132px; font-size: 1.12em; }
-body.modo-festa #mainContent .pdv-tile img { display: none; }
+/* Venda em botões grandes: o produto inteiro é o botão. */
+body.modo-festa #mainContent .pdv-grid .pdv-tile { min-height: 140px; cursor: pointer; text-align: center; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; }
+body.modo-festa #mainContent .pdv-grid .pdv-tile strong { font-size: 17px; line-height: 1.25; }
+body.modo-festa #mainContent .pdv-grid .pdv-tile .tabular { font-size: 24px !important; }
+body.modo-festa #mainContent .pdv-grid .pdv-tile .shop-pdv-photo { display: none; }
+body.modo-festa #mainContent .pdv-grid .pdv-tile:active { transform: scale(0.97); }
 
 @media (max-width: 768px) {
   /* Nenhuma aba escondida fora da borda. */
@@ -54,8 +57,8 @@ body.modo-festa #mainContent .pdv-tile img { display: none; }
   .sidebar-nav .nav-section-label { grid-column: 1 / -1; margin-bottom: 0; }
   .sidebar-nav [data-route] { flex-direction: column; justify-content: center; align-items: center; gap: 6px; min-height: 76px; margin: 0; padding: 8px 4px; border: 1px solid var(--border-subtle); border-radius: 14px; text-align: center; font-size: 12px; line-height: 1.2; }
 }
-body.modo-festa #mainContent [data-u-cat="lojinha"] { display: none; }
 @media (max-width: 768px) {
+  body.modo-festa #mainContent .pdv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #mainContent .shop-pdv-photo { aspect-ratio: 16 / 10; height: auto; min-height: 0; }
   #mainContent .shop-pdv-photo img { width: 100%; height: 100%; object-fit: cover; }
 }
@@ -68,3 +71,4 @@ body.modo-festa #mainContent [data-u-cat="lojinha"] { display: none; }
   #scanResult .scan-result:only-child * { color: #fff; }
   #scanResult .scan-result:only-child::after { content: "Toque para continuar"; font-size: 13px; font-weight: 500; opacity: .8; margin-top: 18px; }
 }
+body.modo-festa #mainContent .pdv-grid .pdv-tile .tabular small { display: block; font-size: 13px; }

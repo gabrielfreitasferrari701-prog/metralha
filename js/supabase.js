@@ -55,7 +55,8 @@ const clone = v => JSON.parse(JSON.stringify(v));
 
 async function gravar(data, user, cloudVersion) {
   if (filtrado) {
-    const r = await painel('gravar', { data, versao: cloudVersion });
+    const { _gravacoes, ...semHistorico } = data; // controle interno do administrador; o filtro não aceita
+    const r = await painel('gravar', { data: semHistorico, versao: cloudVersion });
     if (r.conflito) return { conflito: true };
     return { versao: r.versao, data: r.recusado?.length ? r.data : data, recusado: r.recusado };
   }
