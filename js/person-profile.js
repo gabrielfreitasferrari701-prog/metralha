@@ -204,11 +204,25 @@ export function mountPersonProfiles({ getState, getContext, allowed, manage }) {
     }, 720);
   }
 
+  /* O nome não precisa de mira: vale o bloco da pessoa (avatar, nome e a linha de baixo) e,
+     nas listas em que a linha não faz mais nada, a linha inteira. */
+  const personZone = target => {
+    if (!target.closest || target.closest('a,button,input,select,textarea,label,summary,[contenteditable],.dash-pend-row')) return null;
+    const zone = target.closest('#mainContent td, #mainContent .event-door-person, #mainContent .pick-row, #mainContent .event-door-row, #mainContent .ops-row');
+    const links = zone ? zone.querySelectorAll('.person-link') : [];
+    if (links.length === 1) return links[0];
+    /* Na portaria, o bloco é do titular do ingresso (o primeiro nome); o comprador continua clicável no nome dele. */
+    if (zone?.matches('.event-door-person, .event-door-row') && links.length) return links[0];
+    const row = target.closest('#mainContent .ledger-table tbody tr');
+    const inRow = row ? row.querySelectorAll('.person-link') : [];
+    return inRow.length === 1 ? inRow[0] : null;
+  };
+
   const activate = event => {
     if (passing) return;
     // O WhatsApp abre sem acionar a linha onde ele está.
     if (event.target.closest?.('.person-wa')) { event.stopPropagation(); return; }
-    const link = event.target.closest?.('.person-link');
+    const link = event.target.closest?.('.person-link') || (event.type === 'click' ? personZone(event.target) : null);
     if (!link || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
     event.preventDefault();
     event.stopPropagation();

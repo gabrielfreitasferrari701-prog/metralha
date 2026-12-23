@@ -1,0 +1,176 @@
+/* Celular do painel: disposição escolhida tela por tela. O computador não muda.
+   body[data-celular="grade"] ou "lista" é definido em js/app.js conforme a tela. */
+@media (max-width:767px){
+body[data-celular="grade"] #mainContent{padding-left:10px!important;padding-right:10px!important}
+body[data-celular="grade"] #mainContent .page-hero,body[data-celular="grade"] #mainContent .page-hero.maq-hero{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important;overflow:visible!important;margin:0 0 8px!important;display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 10px!important}
+body[data-celular="grade"] #mainContent .page-hero h1,body[data-celular="grade"] #mainContent .shop-head h1,body[data-celular="grade"] #mainContent .event-header h1,body[data-celular="grade"] #mainContent .trip-header h1,body[data-celular="grade"] #mainContent .fin-header h1,body[data-celular="grade"] #mainContent .dash-header h1,body[data-celular="grade"] #mainContent .spc-header h1,body[data-celular="grade"] #mainContent .ac-top h1{font-size:19px!important;line-height:1.2!important;margin:0!important}
+body[data-celular="grade"] #mainContent .page-hero p,body[data-celular="grade"] #mainContent .shop-head p,body[data-celular="grade"] #mainContent .event-header p,body[data-celular="grade"] #mainContent .trip-header p,body[data-celular="grade"] #mainContent .fin-header p,body[data-celular="grade"] #mainContent .dash-header p,body[data-celular="grade"] #mainContent .spc-header p,body[data-celular="grade"] #mainContent .ac-top p{font-size:11.5px!important;line-height:1.35!important;margin:1px 0 0!important}
+body[data-celular="grade"] #mainContent .page-hero>div:first-child{flex:1 1 180px!important;min-width:0}
+body[data-celular="grade"] #mainContent .page-hero .hero-actions,body[data-celular="grade"] #mainContent .trip-header .trip-actions,body[data-celular="grade"] #mainContent .fin-header-actions,body[data-celular="grade"] #mainContent .dash-header-actions,body[data-celular="grade"] #mainContent .ac-actions{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin:0!important;width:auto!important}
+body[data-celular="grade"] #mainContent .page-hero .hero-actions .btn{flex:0 0 auto!important;background:var(--bg-elevated)!important;color:var(--text-primary)!important;border:1px solid var(--border-subtle)!important;font-size:12px!important;padding:0 10px!important}
+body[data-celular="grade"] #mainContent .shop-head,body[data-celular="grade"] #mainContent .event-header,body[data-celular="grade"] #mainContent .trip-header,body[data-celular="grade"] #mainContent .fin-header,body[data-celular="grade"] #mainContent .dash-header{margin:0 0 8px!important;gap:6px!important;flex-wrap:wrap!important}
+body[data-celular="grade"] #mainContent .shop-head>div{flex:1 1 200px!important;min-height:0!important}
+body[data-celular="grade"] #mainContent .shop-head .btn,body[data-celular="grade"] #mainContent .event-header .btn,body[data-celular="grade"] #mainContent .trip-actions .btn,body[data-celular="grade"] #mainContent .fin-header-actions .btn{font-size:12px!important;padding:0 10px!important}
+body[data-celular="grade"] #mainContent .subtabs,body[data-celular="grade"] #mainContent .shop-nav.subtabs,body[data-celular="grade"] #mainContent .event-nav.subtabs,body[data-celular="grade"] #mainContent .trip-nav.subtabs,body[data-celular="grade"] #mainContent .spc-subnav,body[data-celular="grade"] #mainContent .trip-subnav,body[data-celular="grade"] #mainContent .event-subnav{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;mask-image:none!important;-webkit-mask-image:none!important;gap:4px!important;margin:0 0 8px!important;padding:4px!important;height:auto!important}
+body[data-celular="grade"] #mainContent .subtabs::before,body[data-celular="grade"] #mainContent .subtabs::after{display:none!important}
+body[data-celular="grade"] #mainContent .subtabs .subtab-btn,body[data-celular="grade"] #mainContent .trip-subnav .trip-tab,body[data-celular="grade"] #mainContent .event-subnav .event-tab{flex:1 1 auto!important;justify-content:center!important;min-height:38px!important;font-size:12px!important;padding:0 8px!important;white-space:nowrap}
+body[data-celular="grade"] #mainContent .shop-subnav{margin:0 0 8px!important}
+body[data-celular="grade"] #mainContent .chip-row,body[data-celular="grade"] #mainContent .shop-bar .shop-bar-left{flex-wrap:wrap!important;overflow:visible!important;row-gap:6px!important}
+body[data-celular="grade"] #mainContent .chip-row{margin-bottom:8px!important}
+body[data-celular="grade"] #mainContent .chip{min-height:36px!important;padding:0 10px!important;font-size:12px!important}
+body[data-celular="grade"] #mainContent .card{padding:10px!important}
+body[data-celular="grade"] #mainContent .card-header{margin-bottom:8px!important;gap:6px!important}
+body[data-celular="grade"] #mainContent .page-header:has(.fav-btn),body[data-celular="grade"] #mainContent .page-header:has([data-fav]){height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important}
+body[data-celular="grade"] #mainContent .shop-head p,body[data-celular="grade"] #mainContent .event-header p,body[data-celular="grade"] #mainContent .trip-header p,body[data-celular="grade"] #mainContent .page-hero p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body[data-celular="grade"] #mainContent .shop-head>div:first-child,body[data-celular="grade"] #mainContent .event-header>div:first-child,body[data-celular="grade"] #mainContent .trip-header>div:first-child{padding-right:0}
+body[data-celular="grade"] .navigation-context{padding-top:52px!important;padding-bottom:0!important;min-height:0!important}
+body[data-celular="grade"] .context-inner{min-height:26px!important;height:26px!important;margin:0!important;padding:0!important;justify-content:flex-end!important}
+body[data-celular="grade"] .context-favorite{height:26px!important;min-height:26px!important;padding:0 6px!important}
+body[data-celular="grade"] #mainContent .grid-4,body[data-celular="grade"] #mainContent .dash-kpis,body[data-celular="grade"] #mainContent .grid-3:has(>.kpi-card){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;margin-bottom:8px!important}
+body[data-celular="grade"] #mainContent :is(.grid-4,.grid-3,.dash-kpis)>:is(.kpi-card,.dash-kpi){padding:9px 10px!important;min-height:0!important;margin:0!important}
+body[data-celular="grade"] #mainContent .grid-3:has(>.kpi-card)>.kpi-card:last-child:nth-child(odd){grid-column:1/-1}
+body[data-celular="grade"] #mainContent :is(.kpi-value,.dash-kpi-value){font-size:19px!important;margin:3px 0!important}
+body[data-celular="grade"] #mainContent .dash-kpi-name{font-size:13px!important;line-height:1.25}
+body[data-celular="grade"] #mainContent .subtabs,body[data-celular="grade"] #mainContent .shop-nav.subtabs,body[data-celular="grade"] #mainContent .event-nav.subtabs,body[data-celular="grade"] #mainContent .trip-nav.subtabs,body[data-celular="grade"] #mainContent .spc-subnav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body[data-celular="grade"] #mainContent .subtabs .subtab-btn,body[data-celular="grade"] #mainContent .spc-subnav .trip-tab{min-height:44px!important;white-space:normal!important;line-height:1.2;text-align:center;border:1px solid var(--border-subtle)!important}
+body[data-celular="grade"] #mainContent .prod-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+body[data-celular="grade"] #mainContent .prod-tile{padding:8px!important;display:flex;flex-direction:column;min-width:0}
+body[data-celular="grade"] #mainContent .prod-tile-top{display:flex!important;flex-direction:column!important;gap:6px!important;align-items:stretch!important;position:relative;flex:1}
+body[data-celular="grade"] #mainContent .prod-tile-thumb{width:100%!important;height:auto!important;aspect-ratio:1;flex:none!important}
+body[data-celular="grade"] #mainContent .prod-tile-info{font-size:12px!important;min-width:0}
+body[data-celular="grade"] #mainContent .prod-tile-top>.shop-pill{position:absolute;top:6px;right:6px;background:#0b1022e6!important}
+body[data-celular="grade"] #mainContent .prod-tile-foot{display:flex!important;flex-direction:column!important;gap:4px!important;margin-top:6px!important;padding-top:6px!important}
+body[data-celular="grade"] #mainContent .prod-tile-pub{font-size:11px!important}
+body[data-celular="grade"] #mainContent .prod-tile-actions{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;width:100%!important;gap:0!important}
+body[data-celular="grade"] #mainContent .prod-tile-actions>*{min-width:0!important;width:100%!important;padding:0!important}
+body[data-celular="grade"] #mainContent .pdv-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+body[data-celular="grade"] #mainContent .pdv-tile{padding:8px!important;min-width:0}
+body[data-celular="grade"] #mainContent .pdv-tile .shop-pdv-photo{width:100%!important;height:auto!important;aspect-ratio:1}
+body[data-celular="grade"] #mainContent .pdv-tile .qty-ctrl{width:100%!important;justify-content:space-between!important}
+body[data-celular="grade"] #mainContent .data-table tbody tr{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px 8px!important;padding:10px!important;margin-bottom:8px!important}
+body[data-celular="grade"] #mainContent .data-table tbody td{display:block!important;width:auto!important;padding:0!important;border:0!important;text-align:left!important;font-size:12px!important;position:static!important;box-shadow:none!important;background:none!important;min-width:0;grid-column:auto!important;overflow-wrap:anywhere}
+body[data-celular="grade"] #mainContent .data-table tbody td[data-label]:not([data-label=""])::before{display:block!important;content:attr(data-label)!important;font-size:9.5px!important;text-transform:uppercase;color:var(--text-muted);margin:0 0 2px!important}
+body[data-celular="grade"] #mainContent .data-table tbody td:first-child,body[data-celular="grade"] #mainContent .data-table tbody td[data-label="Membro"],body[data-celular="grade"] #mainContent .data-table tbody td[data-label="Descrição"],body[data-celular="grade"] #mainContent .data-table tbody td[data-label="Ações"]{grid-column:1/-1!important}
+body[data-celular="grade"] #mainContent .data-table tbody td .btn{min-height:40px!important}
+body[data-celular="grade"] #mainContent .data-table tbody td[data-label="Ações"] .btn{width:100%}
+body[data-celular="grade"] #mainContent .trip-reg-table,body[data-celular="grade"] #mainContent .trip-reg-table tbody{display:block!important;width:100%!important}
+body[data-celular="grade"] #mainContent .trip-reg-table thead{display:none!important}
+body[data-celular="grade"] #mainContent .trip-reg-table tbody tr{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px 8px!important;padding:10px!important;margin-bottom:8px!important;border:1px solid var(--border-subtle);border-radius:10px}
+body[data-celular="grade"] #mainContent .trip-reg-table tbody td{display:block!important;width:auto!important;padding:0!important;border:0!important;font-size:12px!important;text-align:left!important;min-width:0}
+body[data-celular="grade"] #mainContent .trip-reg-table tbody td:nth-child(2){grid-column:span 2}
+body[data-celular="grade"] #mainContent .shop-bar{gap:6px!important;margin-bottom:8px!important}
+body[data-celular="grade"] #mainContent .shop-bar-right,body[data-celular="grade"] #mainContent .event-export-actions,body[data-celular="grade"] #mainContent .trip-reg-exports,body[data-celular="grade"] #mainContent .fin-inline{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;width:100%!important}
+body[data-celular="grade"] #mainContent :is(.shop-bar-right,.event-export-actions,.trip-reg-exports,.fin-inline)>.btn{min-height:44px!important;font-size:12px!important;white-space:normal!important;line-height:1.2}
+body[data-celular="grade"] #mainContent .card:has(>.table-wrap .member-table)>.card-header>div{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important;width:100%!important}
+body[data-celular="grade"] #mainContent .stack-16:has(>.card img){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+body[data-celular="grade"] #mainContent .stack-16:has(>.card img)>.card{min-width:0;padding:8px!important;flex-direction:column!important;align-items:stretch!important}
+body[data-celular="grade"] #mainContent .stack-16:has(>.card img)>.card>*{min-width:0;width:auto!important;max-width:100%}
+body[data-celular="grade"] #mainContent .stack-16:has(>.card img)>.card img{width:100%!important;height:110px!important;object-fit:cover}
+body[data-celular="grade"] #mainContent .fin-routine-priorities{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
+body[data-celular="grade"] #mainContent .fin-routine-task{margin:0!important;min-height:72px!important;text-align:left}
+body[data-celular="grade"] #mainContent .dash-pend{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
+body[data-celular="grade"] #mainContent .dash-pend-row{display:grid!important;grid-template-columns:1fr auto!important;grid-template-rows:1fr auto;gap:6px!important;padding:8px!important;margin:0!important}
+body[data-celular="grade"] #mainContent .dash-pend-row .dash-pend-text{grid-column:1/-1}
+body[data-celular="grade"] #mainContent .dash-pend-row strong{font-size:12px!important}
+body[data-celular="grade"] #mainContent .vote-opts{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
+body[data-celular="grade"] #mainContent .vote-opt{margin:0!important;padding:8px!important;font-size:12px!important}
+body[data-celular="lista"] #mainContent{padding-left:10px!important;padding-right:10px!important}
+body[data-celular="lista"] #mainContent .page-hero,body[data-celular="lista"] #mainContent .page-hero.maq-hero{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important;overflow:visible!important;margin:0 0 8px!important;display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 10px!important}
+body[data-celular="lista"] #mainContent .page-hero h1,body[data-celular="lista"] #mainContent .shop-head h1,body[data-celular="lista"] #mainContent .event-header h1,body[data-celular="lista"] #mainContent .trip-header h1,body[data-celular="lista"] #mainContent .fin-header h1,body[data-celular="lista"] #mainContent .dash-header h1,body[data-celular="lista"] #mainContent .spc-header h1,body[data-celular="lista"] #mainContent .ac-top h1{font-size:19px!important;line-height:1.2!important;margin:0!important}
+body[data-celular="lista"] #mainContent .page-hero p,body[data-celular="lista"] #mainContent .shop-head p,body[data-celular="lista"] #mainContent .event-header p,body[data-celular="lista"] #mainContent .trip-header p,body[data-celular="lista"] #mainContent .fin-header p,body[data-celular="lista"] #mainContent .dash-header p,body[data-celular="lista"] #mainContent .spc-header p,body[data-celular="lista"] #mainContent .ac-top p{font-size:11.5px!important;line-height:1.35!important;margin:1px 0 0!important}
+body[data-celular="lista"] #mainContent .page-hero>div:first-child{flex:1 1 180px!important;min-width:0}
+body[data-celular="lista"] #mainContent .page-hero .hero-actions,body[data-celular="lista"] #mainContent .trip-header .trip-actions,body[data-celular="lista"] #mainContent .fin-header-actions,body[data-celular="lista"] #mainContent .dash-header-actions,body[data-celular="lista"] #mainContent .ac-actions{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin:0!important;width:auto!important}
+body[data-celular="lista"] #mainContent .page-hero .hero-actions .btn{flex:0 0 auto!important;background:var(--bg-elevated)!important;color:var(--text-primary)!important;border:1px solid var(--border-subtle)!important;font-size:12px!important;padding:0 10px!important}
+body[data-celular="lista"] #mainContent .shop-head,body[data-celular="lista"] #mainContent .event-header,body[data-celular="lista"] #mainContent .trip-header,body[data-celular="lista"] #mainContent .fin-header,body[data-celular="lista"] #mainContent .dash-header{margin:0 0 8px!important;gap:6px!important;flex-wrap:wrap!important}
+body[data-celular="lista"] #mainContent .shop-head>div{flex:1 1 200px!important;min-height:0!important}
+body[data-celular="lista"] #mainContent .shop-head .btn,body[data-celular="lista"] #mainContent .event-header .btn,body[data-celular="lista"] #mainContent .trip-actions .btn,body[data-celular="lista"] #mainContent .fin-header-actions .btn{font-size:12px!important;padding:0 10px!important}
+body[data-celular="lista"] #mainContent .subtabs,body[data-celular="lista"] #mainContent .shop-nav.subtabs,body[data-celular="lista"] #mainContent .event-nav.subtabs,body[data-celular="lista"] #mainContent .trip-nav.subtabs,body[data-celular="lista"] #mainContent .spc-subnav,body[data-celular="lista"] #mainContent .trip-subnav,body[data-celular="lista"] #mainContent .event-subnav{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;mask-image:none!important;-webkit-mask-image:none!important;gap:4px!important;margin:0 0 8px!important;padding:4px!important;height:auto!important}
+body[data-celular="lista"] #mainContent .subtabs::before,body[data-celular="lista"] #mainContent .subtabs::after{display:none!important}
+body[data-celular="lista"] #mainContent .subtabs .subtab-btn,body[data-celular="lista"] #mainContent .trip-subnav .trip-tab,body[data-celular="lista"] #mainContent .event-subnav .event-tab{flex:1 1 auto!important;justify-content:center!important;min-height:38px!important;font-size:12px!important;padding:0 8px!important;white-space:nowrap}
+body[data-celular="lista"] #mainContent .shop-subnav{margin:0 0 8px!important}
+body[data-celular="lista"] #mainContent .chip-row,body[data-celular="lista"] #mainContent .shop-bar .shop-bar-left{flex-wrap:wrap!important;overflow:visible!important;row-gap:6px!important}
+body[data-celular="lista"] #mainContent .chip-row{margin-bottom:8px!important}
+body[data-celular="lista"] #mainContent .chip{min-height:36px!important;padding:0 10px!important;font-size:12px!important}
+body[data-celular="lista"] #mainContent .card{padding:10px!important}
+body[data-celular="lista"] #mainContent .card-header{margin-bottom:8px!important;gap:6px!important}
+body[data-celular="lista"] #mainContent .page-header:has(.fav-btn),body[data-celular="lista"] #mainContent .page-header:has([data-fav]){height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important}
+body[data-celular="lista"] #mainContent .shop-head p,body[data-celular="lista"] #mainContent .event-header p,body[data-celular="lista"] #mainContent .trip-header p,body[data-celular="lista"] #mainContent .page-hero p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body[data-celular="lista"] #mainContent .shop-head>div:first-child,body[data-celular="lista"] #mainContent .event-header>div:first-child,body[data-celular="lista"] #mainContent .trip-header>div:first-child{padding-right:0}
+body[data-celular="lista"] .navigation-context{padding-top:52px!important;padding-bottom:0!important;min-height:0!important}
+body[data-celular="lista"] .context-inner{min-height:26px!important;height:26px!important;margin:0!important;padding:0!important;justify-content:flex-end!important}
+body[data-celular="lista"] .context-favorite{height:26px!important;min-height:26px!important;padding:0 6px!important}
+body[data-celular="lista"] #mainContent .grid-4,body[data-celular="lista"] #mainContent .dash-kpis,body[data-celular="lista"] #mainContent .shop-kpis,body[data-celular="lista"] #mainContent .event-kpis,body[data-celular="lista"] #mainContent .grid-3:has(>.kpi-card){display:flex!important;flex-direction:column!important;gap:0!important;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:2px 12px!important;margin-bottom:8px!important}
+body[data-celular="lista"] #mainContent :is(.grid-4,.grid-3,.dash-kpis)>:is(.kpi-card,.dash-kpi){display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"l v" "m v"!important;align-items:center!important;text-align:left!important;background:none!important;border:0!important;border-bottom:1px solid var(--border-subtle)!important;border-radius:0!important;box-shadow:none!important;padding:7px 0!important;min-height:0!important;height:auto!important;margin:0!important;column-gap:10px!important}
+body[data-celular="lista"] #mainContent :is(.grid-4,.grid-3,.dash-kpis)>:last-child{border-bottom:0!important}
+body[data-celular="lista"] #mainContent :is(.kpi-label,.dash-kpi-label){grid-area:l;font-size:12px!important;margin:0!important;justify-content:flex-start!important;gap:6px}
+body[data-celular="lista"] #mainContent :is(.kpi-value,.dash-kpi-value){grid-area:v;font-size:17px!important;margin:0!important;text-align:right}
+body[data-celular="lista"] #mainContent :is(.kpi-meta,.dash-kpi-meta){grid-area:m;font-size:11px!important;margin:0!important}
+body[data-celular="lista"] #mainContent .dash-kpi-name{font-size:12.5px!important;max-width:170px;line-height:1.25}
+body[data-celular="lista"] #mainContent .prod-grid{display:flex!important;flex-direction:column!important;gap:6px!important}
+body[data-celular="lista"] #mainContent .prod-tile{padding:8px!important}
+body[data-celular="lista"] #mainContent .prod-tile-top{display:flex!important;gap:10px!important;min-height:0!important}
+body[data-celular="lista"] #mainContent .prod-tile-thumb{width:52px!important;height:52px!important;flex:none!important}
+body[data-celular="lista"] #mainContent .prod-tile-info{min-width:0;flex:1;font-size:12px!important}
+body[data-celular="lista"] #mainContent .prod-tile-foot{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;margin-top:4px!important;padding-top:4px!important}
+body[data-celular="lista"] #mainContent .prod-tile-pub{font-size:11px!important;margin:0!important}
+body[data-celular="lista"] #mainContent .prod-tile-actions{width:auto!important;display:flex!important;gap:2px!important}
+body[data-celular="lista"] #mainContent .prod-tile-actions>*{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important}
+body[data-celular="lista"] #mainContent .pdv-grid{display:flex!important;flex-direction:column!important;gap:6px!important}
+body[data-celular="lista"] #mainContent .pdv-tile{display:grid!important;grid-template-columns:56px minmax(0,1fr) auto!important;column-gap:10px!important;row-gap:4px!important;align-items:center!important;text-align:left!important;padding:8px!important;min-height:0!important;height:auto!important}
+body[data-celular="lista"] #mainContent .pdv-tile .shop-pdv-photo{grid-column:1;grid-row:1/span 3;width:56px!important;height:56px!important;min-height:0!important;align-self:start}
+body[data-celular="lista"] #mainContent .pdv-tile>strong{grid-column:2/span 2;font-size:13px!important;min-height:0!important;margin:0!important}
+body[data-celular="lista"] #mainContent .pdv-tile>.text-dim{grid-column:2/span 2;margin:0!important}
+body[data-celular="lista"] #mainContent .pdv-tile>.tabular{grid-column:2;margin:0!important;min-height:0!important}
+body[data-celular="lista"] #mainContent .pdv-tile select{grid-column:2/span 2;min-height:40px!important;margin:0!important}
+body[data-celular="lista"] #mainContent .pdv-tile>div:has(>select){grid-column:2/span 2;display:flex!important;gap:6px}
+body[data-celular="lista"] #mainContent .pdv-tile .qty-ctrl{grid-column:3;margin:0!important;width:auto!important}
+body[data-celular="lista"] #mainContent .data-table tbody tr{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:3px 8px!important;padding:8px 10px!important;margin-bottom:6px!important;position:relative}
+body[data-celular="lista"] #mainContent .data-table tbody td{display:block!important;width:auto!important;padding:0!important;border:0!important;text-align:left!important;font-size:12px!important;position:static!important;box-shadow:none!important;background:none!important;min-width:0;grid-column:auto!important}
+body[data-celular="lista"] #mainContent .data-table tbody td::before{display:none!important;content:none!important}
+body[data-celular="lista"] #mainContent .data-table tbody td:first-child,body[data-celular="lista"] #mainContent .data-table tbody td[data-label="Membro"],body[data-celular="lista"] #mainContent .data-table tbody td[data-label="Descrição"]{flex:1 1 100%!important}
+body[data-celular="lista"] #mainContent .data-table tbody td .btn{min-height:36px!important}
+body[data-celular="lista"] #mainContent .data-table tbody td .avatar{width:30px!important;height:30px!important}
+body[data-celular="lista"] #mainContent .trip-reg-table,body[data-celular="lista"] #mainContent .trip-reg-table tbody{display:block!important;width:100%!important}
+body[data-celular="lista"] #mainContent .trip-reg-table thead{display:none!important}
+body[data-celular="lista"] #mainContent .trip-reg-table tbody tr{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:3px 8px!important;padding:8px 10px!important;margin-bottom:6px!important;border:1px solid var(--border-subtle);border-radius:10px}
+body[data-celular="lista"] #mainContent .trip-reg-table tbody td{display:block!important;width:auto!important;padding:0!important;border:0!important;font-size:12px!important;text-align:left!important}
+body[data-celular="lista"] #mainContent .trip-reg-table tbody td::before{display:none!important}
+body[data-celular="lista"] #mainContent .trip-reg-table tbody td.reg-person,body[data-celular="lista"] #mainContent .trip-reg-table tbody td:nth-child(2){flex:1 1 70%!important}
+body[data-celular="lista"] #mainContent .shop-bar{gap:6px!important;margin-bottom:8px!important}
+body[data-celular="lista"] #mainContent .shop-bar-right,body[data-celular="lista"] #mainContent .event-export-actions,body[data-celular="lista"] #mainContent .trip-reg-exports,body[data-celular="lista"] #mainContent .fin-inline,body[data-celular="lista"] #mainContent .member-card .card-header>div{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;width:100%!important}
+body[data-celular="lista"] #mainContent :is(.shop-bar-right,.event-export-actions,.trip-reg-exports,.fin-inline)>.btn{font-size:11.5px!important;padding:2px 6px!important;white-space:normal!important;line-height:1.2}
+body[data-celular="lista"] #mainContent .card:has(>.table-wrap .member-table)>.card-header>div{display:grid!important;grid-template-columns:1fr 1fr 1fr!important;gap:6px!important;width:100%!important}
+body[data-celular="lista"] #mainContent .card:has(>.table-wrap .member-table)>.card-header select{grid-column:1/-1}
+body[data-celular="lista"] #mainContent .pick-card,body[data-celular="lista"] #mainContent .event-door-row,body[data-celular="lista"] #mainContent .ops-row,body[data-celular="lista"] #mainContent .product-item,body[data-celular="lista"] #mainContent .promoter-row,body[data-celular="lista"] #mainContent .fin-routine-row,body[data-celular="lista"] #mainContent .doc-card{padding:8px 10px!important;min-height:0!important}
+body[data-celular="lista"] #mainContent .pick-list,body[data-celular="lista"] #mainContent .stack-16{gap:6px!important}
+body[data-celular="lista"] #mainContent .fin-routine-task{min-height:48px!important;padding:6px 10px!important}
+body[data-celular="lista"] #mainContent .dash-pend-row{padding:6px 10px!important;min-height:48px!important}
+body[data-celular="lista"] #mainContent .dash-pend,body[data-celular="lista"] #mainContent .dash-grid,body[data-celular="lista"] #mainContent .dash-week{gap:6px!important}
+body[data-celular="lista"] #mainContent .vote-opt{min-height:40px!important;padding:6px 10px!important}
+body[data-celular="lista"] #mainContent .grid-4,body[data-celular="lista"] #mainContent .dash-kpis,body[data-celular="lista"] #mainContent .shop-kpis,body[data-celular="lista"] #mainContent .event-kpis,body[data-celular="lista"] #mainContent .grid-3:has(>.kpi-card){display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex-direction:initial!important;padding:0!important;gap:0!important}
+body[data-celular="lista"] #mainContent :is(.grid-4,.grid-3,.dash-kpis)>:is(.kpi-card,.dash-kpi){display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;text-align:center!important;border:0!important;border-right:1px solid var(--border-subtle)!important;padding:8px 3px!important}
+body[data-celular="lista"] #mainContent :is(.grid-4,.grid-3,.dash-kpis)>:last-child{border-right:0!important}
+body[data-celular="lista"] #mainContent :is(.kpi-label,.dash-kpi-label){font-size:9.5px!important;line-height:1.2;justify-content:center!important;flex-wrap:wrap;text-align:center}
+body[data-celular="lista"] #mainContent :is(.kpi-value,.dash-kpi-value){font-size:13px!important;text-align:center!important;margin:3px 0!important;overflow-wrap:anywhere}
+body[data-celular="lista"] #mainContent :is(.kpi-meta,.dash-kpi-meta){font-size:8.5px!important;line-height:1.2;text-align:center}
+body[data-celular="lista"] #mainContent .dash-kpi-name{font-size:10px!important}
+body[data-celular="lista"] #mainContent .subtabs,body[data-celular="lista"] #mainContent .shop-nav.subtabs,body[data-celular="lista"] #mainContent .event-nav.subtabs,body[data-celular="lista"] #mainContent .trip-nav.subtabs,body[data-celular="lista"] #mainContent .spc-subnav,body[data-celular="lista"] #mainContent .trip-subnav,body[data-celular="lista"] #mainContent .event-subnav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body[data-celular="lista"] #mainContent .subtabs .subtab-btn,body[data-celular="lista"] #mainContent .trip-subnav .trip-tab,body[data-celular="lista"] #mainContent .event-subnav .event-tab{min-height:32px!important;font-size:11.5px!important;padding:0 4px!important;white-space:nowrap;overflow:hidden}
+body[data-celular="lista"] #mainContent details.mais{position:relative;margin:0!important;flex:none}
+body[data-celular="lista"] #mainContent details.mais>summary{list-style:none;width:40px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border-subtle);background:var(--bg-elevated);border-radius:9px;font-weight:900;font-size:16px;cursor:pointer}
+body[data-celular="lista"] #mainContent details.mais:not([open])>div{display:none!important}
+body[data-celular="lista"] #mainContent details.mais[open]>div{position:absolute;right:0;top:40px;z-index:40;min-width:200px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+body[data-celular="lista"] #mainContent .has-mais{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;width:100%!important;grid-template-columns:none!important}
+body[data-celular="lista"] #mainContent .has-mais>.btn{flex:1!important;min-height:36px!important;white-space:nowrap!important}
+body[data-celular="lista"] #mainContent .prod-tile{display:flex!important;align-items:center;gap:4px}
+body[data-celular="lista"] #mainContent .prod-tile-top{flex:1;min-width:0}
+body[data-celular="lista"] #mainContent .prod-tile-info{line-height:1.3}
+body[data-celular="lista"] #mainContent .prod-tile{flex-direction:row!important}
+body[data-celular="lista"] #mainContent .prod-tile>details.mais{align-self:center}
+body[data-celular="lista"] #mainContent .prod-tile-top{position:relative}
+body[data-celular="lista"] #mainContent .prod-tile-top>.shop-pill{position:absolute;right:0;bottom:0;font-size:9px!important;padding:2px 6px!important}
+body[data-celular="lista"] #mainContent .prod-tile-info{font-size:11.5px!important}
+body[data-celular="lista"] #mainContent :is(.kpi-value,.dash-kpi-value){font-size:12px!important;letter-spacing:-.02em;white-space:nowrap}
+body[data-celular="lista"] #mainContent .dash-kpi-name{white-space:normal!important}
+body[data-celular="lista"] #mainContent .spc-subnav .trip-tab,body[data-celular="lista"] #mainContent .subtabs .subtab-btn{white-space:normal!important;line-height:1.15}
+}

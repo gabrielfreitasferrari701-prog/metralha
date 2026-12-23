@@ -395,6 +395,9 @@ function render() {
     currentSubtab = AREAS.find(x => x[0] === area)[3].map(t => t[0]).find(t => !fora.includes(t)) || null;
     ctx.subtab = currentSubtab || undefined;
   }
+  // Disposição no celular (mobile.css). Só Minhas Turmas fica como sempre foi.
+  const comoAntes = currentRoute === 'turmas';
+  document.body.dataset.celular = comoAntes ? '' : currentRoute === 'agenda' ? 'lista' : 'grade';
   const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);

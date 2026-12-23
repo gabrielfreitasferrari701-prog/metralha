@@ -156,7 +156,7 @@ export function renderDashboard(ctx) {
   }
   if (allowed.has('eventos') || allowed.has('viagens')) {
     kpis.push(nextThing
-      ? `<button type="button" class="dash-kpi" data-go-next="1"><span class="dash-kpi-label">${nextThing.kind}<span class="badge badge-accent">${daysTo === 0 ? 'Hoje' : `Em ${daysTo} dia${daysTo > 1 ? 's' : ''}`}</span></span><strong class="dash-kpi-value dash-kpi-name">${esc(nextThing.name)}</strong><span class="dash-kpi-meta">${esc(nextThing.label)}</span></button>`
+      ? `<button type="button" class="dash-kpi" data-go-next="1"><span class="dash-kpi-label">${nextThing.kind}<span class="badge badge-accent">${daysTo === 0 ? 'Hoje' : `Em ${daysTo} dia${daysTo > 1 ? 's' : ''}`}</span></span><strong class="dash-kpi-value dash-kpi-days tabular">${daysTo === 0 ? 'Hoje' : `${daysTo} dia${daysTo > 1 ? 's' : ''}`}</strong><strong class="dash-kpi-value dash-kpi-name">${esc(nextThing.name)}</strong><span class="dash-kpi-meta">${esc(nextThing.label)}</span></button>`
       : `<div class="dash-kpi dash-kpi-static"><span class="dash-kpi-label">Próximo evento</span><strong class="dash-kpi-value dash-kpi-name">Nada marcado</strong>${allowed.has('eventos') ? '<button type="button" class="dash-link" data-go="eventos|lista">Criar evento</button>' : ''}</div>`);
   }
 
@@ -197,33 +197,21 @@ export function renderDashboard(ctx) {
 
       ${kpis.length ? `<div class="dash-kpis">${kpis.join('')}</div>` : ''}
 
-      <div class="dash-grid">
-        <section class="card dash-card">
+      <div class="dash-grid dash-inicio">
+        <div class="dash-col">
+        <section class="card dash-card dash-pendencias">
           <div class="card-header"><div><div class="card-title">Pendências prioritárias</div><div class="card-subtitle">Itens que precisam de ação agora</div></div>${pendTotal ? `<span class="badge badge-neutral tabular">${pendTotal}</span>` : ''}</div>
           ${pend.length ? `<div class="dash-pend">${pendRows}</div>` : '<div class="dash-empty"><strong>Tudo em dia</strong><p>Nenhuma pendência nas suas áreas agora.</p></div>'}
           ${pend.length > 5 ? `<button type="button" class="btn btn-ghost btn-sm dash-show-all" id="dashShowAll" aria-expanded="${dashShowAll}">${dashShowAll ? 'Mostrar menos' : `Ver todas (${pend.length})`}</button>` : ''}
         </section>
-
-        <section class="card dash-card">
+        </div>
+        <div class="dash-col">
+        <section class="card dash-card dash-semana">
           <div class="card-header"><div><div class="card-title">Próximos 14 dias</div><div class="card-subtitle">Agenda, eventos e viagens</div></div>${allowed.has('agenda') ? '<div class="dash-card-actions"><button type="button" class="btn btn-secondary btn-xs" id="dashAddAg">+ Compromisso</button><button type="button" class="btn btn-ghost btn-xs" data-go="agenda|">Agenda completa</button></div>' : ''}</div>
           ${week.length ? `<div class="dash-week">${Object.entries(byDay).map(([d, items]) => `<div class="dash-day ${d === today ? 'today' : ''}"><div class="dash-day-h">${d === today ? 'Hoje' : d === addDays(today, 1) ? 'Amanhã' : dShort(d)}</div>${items.map(it => `<button type="button" class="dash-ag" style="--c:${catColor(it.cat)}" data-ag-open="${esc(it.src)}|${esc(it.ref)}"><span class="dash-ag-t tabular">${esc(it.time || '—')}</span><span class="dash-ag-title">${esc(stripEmoji(it.title))}</span><span class="dash-ag-cat">${esc(it.cat)}</span></button>`).join('')}</div>`).join('')}${rest ? `<p class="dash-note">+${rest} compromisso${rest > 1 ? 's' : ''} na agenda completa</p>` : ''}</div>` : '<div class="dash-empty"><strong>Semana livre</strong><p>Nada marcado nos próximos 14 dias.</p></div>'}
         </section>
-      </div>
 
-      <div class="dash-grid ${shop ? '' : 'dash-grid-one'}">
-        <section class="card dash-card">
-          <div class="card-header">
-            <div><div class="card-title">Votação</div><div class="card-subtitle">${poll ? `${esc(poll.audience || 'Toda a turma')} • ${pollOpen(poll) ? 'aberta' : 'encerrada'}` : 'Urna da Metralha'}</div></div>
-            <div class="dash-card-actions">
-              ${state.polls.some(pollOpen) ? '<button type="button" class="btn btn-ghost btn-xs" id="btnNewPoll" title="Encerre a votação ativa para criar outra">Encerre a ativa</button>' : '<button type="button" class="btn btn-primary btn-xs" id="btnNewPoll">+ Nova</button>'}
-              <details class="act-menu"><summary class="btn btn-secondary btn-xs">⋯ Opções</summary><div class="act-menu-pop">${poll ? `<button type="button" class="btn btn-ghost btn-xs" id="btnEditPoll">Editar</button>${pollOpen(poll) ? '<button type="button" class="btn btn-ghost btn-xs" id="btnClosePoll">Encerrar</button>' : ''}` : ''}<button type="button" class="btn btn-ghost btn-xs" id="btnPollHistory">Histórico (${state.polls.length})</button>${poll ? '<button type="button" class="btn btn-danger btn-xs" id="btnDelPoll">Apagar</button>' : ''}</div></details>
-            </div>
-          </div>
-          ${poll ? `<p class="dash-question">${esc(poll.question)}</p>` : ''}
-          <div id="urnaWrap">${urnaHtml(poll)}</div>
-        </section>
-
-        ${shop ? `<section class="card dash-card">
+        ${shop ? `<section class="card dash-card dash-loja">
           <div class="card-header"><div><div class="card-title">Lojinha da Metralha</div><div class="card-subtitle">${(state.products || []).length} produtos cadastrados</div></div><span class="badge badge-${online ? 'success' : 'neutral'}">${online ? 'Loja no ar' : 'Pausada'}</span></div>
           <div class="dash-shop-metrics">
             ${metric('Faturamento aprovado', fmtBRL(sum(approved, o => o.total)))}
@@ -233,6 +221,20 @@ export function renderDashboard(ctx) {
           </div>
           <div class="dash-card-foot"><button type="button" class="btn btn-secondary btn-sm" id="dashCopyStore">Copiar link da loja</button><button type="button" class="btn btn-primary btn-sm" data-go="lojinha|produtos">Abrir Lojinha</button></div>
         </section>` : ''}
+
+        <section class="card dash-card dash-poll">
+          <div class="card-header">
+            <div><div class="card-title">Votação</div><div class="card-subtitle">${poll ? `${esc(poll.audience || 'Toda a turma')} • ${pollOpen(poll) ? 'aberta' : 'encerrada'}` : 'Urna da Metralha'}</div></div>
+            <div class="dash-card-actions">
+              ${state.polls.some(pollOpen) ? '<button type="button" class="btn btn-ghost btn-xs" id="btnNewPoll" title="Encerre a votação ativa para criar outra">Encerre a ativa</button>' : '<button type="button" class="btn btn-primary btn-xs" id="btnNewPoll">+ Nova</button>'}
+              <details class="act-menu"><summary class="btn btn-secondary btn-xs">⋯ Opções</summary><div class="act-menu-pop">${poll ? `<button type="button" class="btn btn-ghost btn-xs" id="btnEditPoll">Editar</button>${pollOpen(poll) ? '<button type="button" class="btn btn-ghost btn-xs" id="btnClosePoll">Encerrar</button>' : ''}` : ''}<button type="button" class="btn btn-ghost btn-xs" id="btnPollHistory">Histórico (${state.polls.length})</button>${poll ? '<button type="button" class="btn btn-danger btn-xs" id="btnDelPoll">Apagar</button>' : ''}</div></details>
+            </div>
+          </div>
+          ${poll ? `<p class="dash-question">${esc(poll.question)}</p>` : ''}
+          ${poll && pollOpen(poll) && !poll.votedOptionId ? `<div class="dash-vote-closed"><button type="button" class="btn btn-primary btn-sm" id="dashVoteOpen">Votar</button><button type="button" class="btn btn-ghost btn-sm" id="dashVotePeek">Ver parcial</button><span class="dash-note">${pollTotal(poll)} votos até agora</span></div>` : ''}
+          <div id="urnaWrap" class="${poll && pollOpen(poll) && !poll.votedOptionId ? 'dobravel' : ''}">${urnaHtml(poll)}</div>
+        </section>
+        </div>
       </div>
     `,
     bind(root) {
@@ -240,7 +242,14 @@ export function renderDashboard(ctx) {
       root.querySelector('#dashGoPdv')?.addEventListener('click', () => allowed.has('maquininha') ? navigate('maquininha', 'cobrar') : navigate('lojinha', 'pdv'));
       root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const [r, s] = b.dataset.go.split('|'); go(r, s); }));
       root.querySelector('[data-go-next]')?.addEventListener('click', () => go(...nextThing.go));
-      root.querySelectorAll('[data-pend]').forEach(b => b.addEventListener('click', () => go(...pend[+b.dataset.pend].go)));
+      root.querySelectorAll('[data-pend]').forEach(b => {
+        const open = () => go(...pend[+b.dataset.pend].go);
+        b.addEventListener('click', open);
+        b.closest('.dash-pend-row').addEventListener('click', e => { if (!e.target.closest('button,a,.person-link')) open(); });
+      });
+      /* No computador a votação começa fechada, para as duas colunas fecharem juntas. */
+      root.querySelector('#dashVoteOpen')?.addEventListener('click', e => { e.currentTarget.closest('.dash-poll').classList.add('aberta'); });
+      root.querySelector('#dashVotePeek')?.addEventListener('click', e => { e.currentTarget.closest('.dash-poll').classList.add('aberta'); root.querySelector('#urnaPeek')?.click(); });
       root.querySelector('#dashShowAll')?.addEventListener('click', () => { dashShowAll = !dashShowAll; ctx.rerender(); document.getElementById('dashShowAll')?.focus({ preventScroll: true }); });
       root.querySelector('#dashCopyStore')?.addEventListener('click', () => copyText(siteUrl() + '/?aba=loja', toast));
       root.querySelectorAll('[data-ag-open]').forEach(el => el.addEventListener('click', () => {

@@ -1237,3 +1237,30 @@ body.so-consulta .main-content .btn-primary, body.so-consulta .main-content .btn
   .ac-two, .ac-roles, .ac-keys { grid-template-columns:1fr; }
   .ac-kpis { grid-template-columns:1fr; }
 }
+
+/* Início: duas colunas que começam e terminam juntas (computador). */
+.dash-kpi-days, .dash-vote-closed { display: none; }
+.dash-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-col > .card { margin: 0; }
+.dash-pend-row { cursor: pointer; }
+@media (min-width: 901px) {
+  .dash-inicio { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: stretch; }
+  .dash-pendencias, .dash-loja { flex: 1; display: flex; flex-direction: column; }
+  .dash-pendencias .dash-pend { flex: 1; display: flex; flex-direction: column; }
+  .dash-pendencias .dash-pend-row { flex: 1; max-height: 96px; }
+  .dash-pend-row > .btn { font-size: 0; width: 28px; padding: 0; background: none; border-color: transparent; }
+  .dash-pend-row > .btn::after { content: '\203A'; font-size: 22px; color: var(--text-muted); }
+  .dash-loja .dash-shop-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1; }
+  .dash-kpi-days { display: block; }
+  .dash-kpi-name { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+  .dash-poll:not(.aberta) .dash-vote-closed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dash-poll:not(.aberta) .dobravel { display: none; }
+}
+@media (max-width: 900px) {
+  /* no celular os cartões seguem a ordem de antes: pendências, agenda, votação, lojinha */
+  .dash-inicio .dash-col { display: contents; }
+  .dash-loja { order: 2; }
+}
+
+#mainContent td:has(.person-link), .event-door-person:has(.person-link), .pick-row:has(.person-link), .ops-row:has(.person-link) { cursor: pointer; }
+.dash-loja .dash-shop-metrics strong { font-size: clamp(14px, 1.2vw, 18px); white-space: nowrap; }
