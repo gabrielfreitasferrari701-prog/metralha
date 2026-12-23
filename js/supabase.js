@@ -1,4 +1,4 @@
-import { merge } from './merge.js';
+import { merge, perigoso } from './merge.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 export const SUPABASE_URL = 'https://vakrcuhpxkscvvqpqbvt.supabase.co';
@@ -53,7 +53,7 @@ export function useCloudVersion(version, data) { cloudVersion = version; cloudBa
 export function quandoJuntar(fn) { aoJuntar = fn; }
 const clone = v => JSON.parse(JSON.stringify(v));
 
-async function gravar(data, user) {
+async function gravar(data, user, cloudVersion) {
   if (filtrado) {
     const r = await painel('gravar', { data, versao: cloudVersion });
     if (r.conflito) return { conflito: true };
@@ -69,24 +69,36 @@ async function gravar(data, user) {
   return { versao: saved[0].updated_at, data };
 }
 
+// Tentativa que ficou sem resposta: pode ter entrado na nuvem, e não pode ser somada de novo.
+let pendente = null;
+
 async function saveWorkspace(state, user) {
   if (cloudVersion === undefined) return 'error';
   const mine = clone(state);
-  let data = mine, juntou = false, repetidos = [];
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  // A versão só é confirmada depois que a gravação e a tela derem certo.
+  let data = mine, versao = cloudVersion, juntou = false, repetidos = [];
   for (let tentativa = 0; tentativa < 5; tentativa++) {
-    const r = await gravar(data, user);
-    if (r.erro) return 'error';
+    if (!filtrado) data = { ...data, _gravacoes: [...new Set([...(cloudBase?._gravacoes || []), ...(data._gravacoes || [])])].filter(x => x !== id).slice(-29).concat(id) };
+    const r = await gravar(data, user, versao);
+    if (r.erro) { pendente = { id, mine, data }; return 'error'; }
     if (r.conflito) {
       const nuvem = await fetchCloudWorkspace('org-metralha');
       if (nuvem.error || !nuvem.data) return 'error';
+      if (pendente && ((nuvem.data._gravacoes || []).includes(pendente.id) || JSON.stringify(nuvem.data) === JSON.stringify(pendente.data))) {
+        cloudBase = clone(pendente.mine); pendente = null;
+      }
+      const base = cloudBase || {};
       repetidos = [];
-      data = merge(cloudBase || {}, mine, nuvem.data, '', repetidos);
-      cloudVersion = nuvem.updatedAt; juntou = true;
+      data = merge(base, mine, nuvem.data, '', repetidos);
+      if (perigoso(base, mine, nuvem.data, data)) return 'conflict';
+      versao = nuvem.updatedAt; juntou = true;
       continue;
     }
-    cloudVersion = r.versao; cloudBase = clone(r.data);
-    if (r.recusado?.length) aoRecusar?.(r.data, r.recusado);
-    else if (juntou) aoJuntar?.(mine, clone(r.data), repetidos);
+    pendente = null;
+    if (r.recusado?.length) { cloudVersion = r.versao; cloudBase = clone(r.data); aoRecusar?.(r.data, r.recusado); }
+    else if (juntou && aoJuntar?.(mine, clone(r.data), repetidos) === false) cloudBase = mine; // tela não atualizou: junta de novo na próxima
+    else { cloudVersion = r.versao; cloudBase = clone(r.data); }
     return 'synced';
   }
   return 'conflict';

@@ -46,7 +46,7 @@ export function renderConferir(ctx) {
       <p class="text-dim">${esc(c.source)}${c.turma ? ' · ' + esc(c.turma) : ''}${c.due ? ' · ' + fmtDate(c.due) : ''}</p>
       ${c.proof ? '<button type="button" class="btn btn-secondary" id="confVer">Ver comprovante</button>' : ''}
       <p class="conf-aviso">Só confirme depois de ver o dinheiro no extrato. Imagem de comprovante pode ser falsa.</p>
-      ${podeConfirmar ? `<div class="conf-acoes">${c.proof ? '<button type="button" class="btn btn-secondary" id="confNao">Recusar comprovante</button>' : ''}<button type="button" class="btn btn-success" id="confSim">Confirmar</button></div>` : '<p class="text-dim">Seu acesso não confirma pagamentos.</p>'}
+      ${c && podeConfirmar(AREA[c.source]) ? `<div class="conf-acoes">${c.proof ? '<button type="button" class="btn btn-secondary" id="confNao">Recusar comprovante</button>' : ''}<button type="button" class="btn btn-success" id="confSim">Confirmar</button></div>` : '<p class="text-dim">Seu acesso não confirma este pagamento.</p>'}
       ${c.o ? '<button type="button" class="btn btn-ghost btn-sm" id="confAbrir">Abrir a área deste pedido</button>' : ''}
     </section>` : '<section class="card conf-card conf-vazio"><strong>Tudo conferido</strong><p class="text-dim">Nenhum pagamento esperando confirmação.</p></section>';
   const linha = x => `<button type="button" class="conf-linha${x.key === c?.key ? ' ativa' : ''}" data-conf="${esc(x.key)}"><span><b>${esc(x.payer)}</b><small>${esc(x.title)}</small></span><strong class="tabular">${fmtBRL(x.amount)}</strong></button>`;

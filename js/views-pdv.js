@@ -44,7 +44,7 @@ let pbChargeResult = null;
 let pbCatalogTab = 'maq'; // 'maq' | 'lojinha' | 'eventos'
 let pbCart = []; // [{ key, name, unit, qty }]
 
-const modoFesta = () => { try { return localStorage.getItem('metralha_modo_festa') === '1'; } catch { return false; } };
+export const modoFesta = () => { try { return localStorage.getItem('metralha_modo_festa') === '1'; } catch { return false; } };
 function getMaqRates(state) { return { ...DEFAULT_RATES, ...(state.posConfig?.rates || {}) }; }
 function ensureMaqProducts(state) {
   if (!Array.isArray(state.posMachineProducts)) state.posMachineProducts = [];

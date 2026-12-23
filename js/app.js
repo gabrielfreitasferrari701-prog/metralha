@@ -1,9 +1,10 @@
-import { merge } from './merge.js';
+import { merge, aplicarNoLugar } from './merge.js';
 import { loadPlans } from './especial-core.js';
 import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
 import { renderConferir, filaConferir } from './views-conferir.js';
+import { modoFesta } from './views-pdv.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
 import { scheduleSheetSync } from './sheets-sync.js';
 import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, quandoJuntar, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
@@ -192,7 +193,7 @@ function persist() {
     mirrorToSheet();
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
-      if (status === 'conflict') toast('Muita gente salvando ao mesmo tempo. Sua última alteração ainda não foi para a nuvem: recarregue a página e refaça.');
+      if (status === 'conflict') toast('Outra pessoa mexeu na mesma venda ou pagamento. Sua última alteração não foi para a nuvem: recarregue a página, confira e refaça.');
       renderAuthBanner();
     });
   }
@@ -377,7 +378,9 @@ function render() {
   const map = { conferir: renderConferir, acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
-  ctx.allowed = allowed; ctx.podeConfirmar = !viewAs && !vendoComo && (!acessoNaTela() || !!acessoNaTela().perms.chaves.confirmar);
+  // Confirmar exige a permissão e edição na área da cobrança; senão o banco gravaria só metade.
+  ctx.allowed = allowed; ctx.podeConfirmar = area => !viewAs && !vendoComo && (!acessoNaTela() || (!!acessoNaTela().perms.chaves.confirmar && acessoNaTela().perms.areas[area] === 2));
+  document.body.classList.toggle('modo-festa', ['maquininha', 'pdv'].includes(currentRoute) && modoFesta());
   let view;
   if (!Object.hasOwn(map, currentRoute)) {
     view = {
@@ -525,8 +528,9 @@ const AREA_DADOS = { lojinha: ['products', 'orders', 'coupons', 'forms'], evento
 /* Outra pessoa salvou primeiro: a nuvem já recebeu as duas mudanças juntas; aqui a tela acompanha. */
 quandoJuntar((enviado, junto, repetidos) => {
   const agora = merge(enviado, JSON.parse(JSON.stringify(state)), junto);
-  Object.keys(state).forEach(k => delete state[k]); Object.assign(state, agora);
-  if (!saveState(state)) return;
+  const antes = JSON.parse(JSON.stringify(state));
+  aplicarNoLugar(state, agora);
+  if (!saveState(state)) { aplicarNoLugar(state, antes); return false; }
   auditBaseline(state); checkpointSaved();
   // Não redesenha por cima de quem está digitando.
   if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render();
