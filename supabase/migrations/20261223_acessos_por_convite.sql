@@ -57,3 +57,6 @@ create policy comprovantes_membros_ler on storage.objects for select to authenti
   metralha_private.pode(array['financeiro'], 1) or (coalesce((storage.foldername(name))[2], '') in ('eventos','lojinha','pdv','esportes') and metralha_private.pode(array['lojinha','eventos','viagens','esportes','maquininha'], 1))));
 create policy comprovantes_membros_enviar on storage.objects for insert to authenticated with check (bucket_id = 'comprovantes' and (storage.foldername(name))[1] = 'org-metralha' and (
   metralha_private.pode(array['financeiro'], 2) or (coalesce((storage.foldername(name))[2], '') in ('eventos','lojinha','pdv','esportes') and metralha_private.pode(array['lojinha','eventos','viagens','esportes','maquininha'], 2))));
+
+-- A função "painel" usa a chave de serviço (aplicada como acessos_permissao_servidor).
+grant select, insert, update, delete on public.acessos, public.convites, public.acesso_historico to service_role;
