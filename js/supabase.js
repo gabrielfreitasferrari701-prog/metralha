@@ -1,4 +1,3 @@
-import { merge, perigoso } from './merge.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 export const SUPABASE_URL = 'https://vakrcuhpxkscvvqpqbvt.supabase.co';
@@ -44,65 +43,30 @@ export async function fetchCloudWorkspace(workspaceId = 'org-metralha') {
 }
 
 // Versão (updated_at) da cópia que este aparelho carregou. undefined = não carregou, então não grava;
-// null = ainda não existe cópia na nuvem. Só grava por cima da mesma versão; se outra pessoa gravou
-// antes, lê a cópia nova, junta as duas (merge.js) e grava de novo.
-let cloudVersion, cloudBase = null;
+// null = ainda não existe cópia na nuvem. Só grava por cima da mesma versão, nunca da de outra pessoa.
+let cloudVersion;
 let saving = Promise.resolve();
-let aoJuntar = null;
-export function useCloudVersion(version, data) { cloudVersion = version; cloudBase = data ? clone(data) : null; }
-export function quandoJuntar(fn) { aoJuntar = fn; }
-const clone = v => JSON.parse(JSON.stringify(v));
-
-async function gravar(data, user, cloudVersion) {
-  if (filtrado) {
-    const { _gravacoes, ...semHistorico } = data; // controle interno do administrador; o filtro não aceita
-    const r = await painel('gravar', { data: semHistorico, versao: cloudVersion });
-    if (r.conflito) return { conflito: true };
-    return { versao: r.versao, data: r.recusado?.length ? r.data : data, recusado: r.recusado };
-  }
-  const row = { id: 'org-metralha', name: 'Atlética Metralha', data, updated_by: user.id, updated_at: new Date().toISOString() };
-  const table = supabase.from('metralha_workspaces');
-  const { data: saved, error } = cloudVersion === null
-    ? await table.insert(row).select('updated_at')
-    : await table.update(row).eq('id', row.id).eq('updated_at', cloudVersion).select('updated_at');
-  if (error && error.code !== '23505') return { erro: true };
-  if (error || !saved?.length) return { conflito: true };
-  return { versao: saved[0].updated_at, data };
-}
-
-// Tentativa que ficou sem resposta: pode ter entrado na nuvem, e não pode ser somada de novo.
-let pendente = null;
+export function useCloudVersion(version) { cloudVersion = version; }
 
 async function saveWorkspace(state, user) {
   if (cloudVersion === undefined) return 'error';
-  const mine = clone(state);
-  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  // A versão só é confirmada depois que a gravação e a tela derem certo.
-  let data = mine, versao = cloudVersion, juntou = false, repetidos = [];
-  for (let tentativa = 0; tentativa < 5; tentativa++) {
-    if (!filtrado) data = { ...data, _gravacoes: [...new Set([...(cloudBase?._gravacoes || []), ...(data._gravacoes || [])])].filter(x => x !== id).slice(-29).concat(id) };
-    const r = await gravar(data, user, versao);
-    if (r.erro) { pendente = { id, mine, data }; return 'error'; }
-    if (r.conflito) {
-      const nuvem = await fetchCloudWorkspace('org-metralha');
-      if (nuvem.error || !nuvem.data) return 'error';
-      if (pendente && ((nuvem.data._gravacoes || []).includes(pendente.id) || JSON.stringify(nuvem.data) === JSON.stringify(pendente.data))) {
-        cloudBase = clone(pendente.mine); pendente = null;
-      }
-      const base = cloudBase || {};
-      repetidos = [];
-      data = merge(base, mine, nuvem.data, '', repetidos);
-      if (perigoso(base, mine, nuvem.data, data)) return 'conflict';
-      versao = nuvem.updatedAt; juntou = true;
-      continue;
-    }
-    pendente = null;
-    if (r.recusado?.length) { cloudVersion = r.versao; cloudBase = clone(r.data); aoRecusar?.(r.data, r.recusado); }
-    else if (juntou && aoJuntar?.(mine, clone(r.data), repetidos) === false) cloudBase = mine; // tela não atualizou: junta de novo na próxima
-    else { cloudVersion = r.versao; cloudBase = clone(r.data); }
+  if (cloudVersion === 'conflict') return 'conflict';
+  if (filtrado) {
+    const r = await painel('gravar', { data: state, versao: cloudVersion });
+    if (r.conflito) { cloudVersion = 'conflict'; return 'conflict'; }
+    cloudVersion = r.versao;
+    if (r.recusado?.length) aoRecusar?.(r.data, r.recusado);
     return 'synced';
   }
-  return 'conflict';
+  const row = { id: 'org-metralha', name: 'Atlética Metralha', data: state, updated_by: user.id, updated_at: new Date().toISOString() };
+  const table = supabase.from('metralha_workspaces');
+  const { data, error } = cloudVersion === null
+    ? await table.insert(row).select('updated_at')
+    : await table.update(row).eq('id', row.id).eq('updated_at', cloudVersion).select('updated_at');
+  if (error && error.code !== '23505') return 'error';
+  if (error || !data?.length) { cloudVersion = 'conflict'; return 'conflict'; }
+  cloudVersion = data[0].updated_at;
+  return 'synced';
 }
 
 export function scheduleCloudSave(state, user, onStatus) {

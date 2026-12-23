@@ -388,7 +388,6 @@ function viewDoor(ctx, ev) {
           const origBackdrop = m.onclick;
           m.onclick = (evClick) => { if (evClick.target === m) { stop(); origBackdrop?.(evClick); rerender(); } };
           m.querySelector('#drAutoChk')?.addEventListener('change', (e) => { doorAutoConfirm = e.target.checked; });
-          m.querySelector('#scanResult').onclick = e => e.target.closest('.scan-result:only-child')?.remove();
           const showMsg = (ok, html) => { m.querySelector('#scanResult').innerHTML = `<div class="scan-result ${ok ? 'ok' : 'bad'}">${html}</div>`; m.querySelector('#drModalCount').textContent = modalCounter(); };
           const finalizeCheckIn = (t, o) => {
             if (!checkIn(t)) return;

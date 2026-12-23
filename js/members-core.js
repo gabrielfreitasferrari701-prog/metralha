@@ -173,7 +173,7 @@ export function queueSalesRecon(state) {
   return n;
 }
 export function allowedRoutes(state, viewAsRole = '') {
-  if (serverAccess) return comConferir(new Set(serverAccess.routes));
+  if (serverAccess) return new Set(serverAccess.routes);
   let perms;
   if (viewAsRole) perms = permsForRoles(state, [viewAsRole], false);
   else { const me = currentMember(state); perms = me ? permsForRoles(state, memberRoles(me), !!me.isAdmin) : { ...ALL_ON }; }
@@ -181,11 +181,6 @@ export function allowedRoutes(state, viewAsRole = '') {
   if (state.finSettings?.transparency && roles.some(r => (state.finSettings.transparencyRoles || []).includes(r))) perms.financeiro = true;
   const routes = new Set(ALWAYS_ROUTES);
   Object.entries(perms).forEach(([k, v]) => { if (v) routes.add(k === 'portaria' ? 'eventos' : k); });
-  return comConferir(routes);
-}
-/* A fila de conferência aparece para quem tem alguma área que recebe pagamento. */
-function comConferir(routes) {
-  if (['financeiro', 'lojinha', 'eventos', 'membros', 'viagens', 'maquininha'].some(r => routes.has(r))) routes.add('conferir');
   return routes;
 }
 

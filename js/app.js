@@ -1,13 +1,10 @@
-import { merge, aplicarNoLugar } from './merge.js';
 import { loadPlans } from './especial-core.js';
 import {demoRole,stateCheckpoint} from './local-commit.js';
 import {modalA11y,releaseModalFocus} from './ui.js';
 import './img-fix.js';
-import { renderConferir, filaConferir } from './views-conferir.js';
-import { modoFesta } from './views-pdv.js';
 import { loadState, saveState, fmtBRL, esc, migrateState } from './store.js';
 import { scheduleSheetSync } from './sheets-sync.js';
-import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, quandoJuntar, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
+import { supabase, fetchCloudWorkspace, scheduleCloudSave, logPublicOrder, logFormResponse, fetchPendingPaymentProofs, hydrateIncomingProofs, useCloudVersion, painel, usarModoFiltrado, modoFiltrado } from './supabase.js';
 import { renderDashboard, renderAgenda } from './views-inicio.js';
 import { renderLojinha } from './views-lojinha.js';
 import { renderEventos } from './views-eventos.js';
@@ -160,13 +157,8 @@ const ICONS = {
   perfil: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
 };
 
-Object.assign(ICONS, {
-  conferir: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 4h14l2 9v7H3v-7z"/></svg>',
-  mais: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
-});
-
 const NAV_GROUPS = [
-  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Vender' }, { id: 'conferir', label: 'Conferir' }, { id: 'viagens', label: 'Minhas Viagens' }, { id: 'restituicoes', label: 'Restituições' }] },
+  { label: 'Principal', items: [{ id: 'dashboard', label: 'Início' }, { id: 'agenda', label: 'Agenda' }, { id: 'lojinha', label: 'Lojinha da Metralha' }, { id: 'eventos', label: 'Eventos & Ingressos' }, { id: 'maquininha', label: 'Maquininha' }, { id: 'viagens', label: 'Minhas Viagens' }, { id: 'restituicoes', label: 'Restituições' }] },
   { label: 'Gestão', items: [{ id: 'membros', label: 'Membros & Sócios' }, { id: 'financeiro', label: 'Gestão Financeira' }, { id: 'esportes', label: 'Esportes' }] },
   { label: 'Site e segurança', items: [{ id: 'site', label: 'Meu Site' }, { id: 'historico', label: 'Histórico' }, { id: 'acessos', label: 'Acessos' }] },
   { label: 'Conta', items: [{ id: 'turmas', label: 'Minhas Turmas' }, { id: 'perfil', label: 'Meu Perfil' }] }
@@ -193,7 +185,7 @@ function persist() {
     mirrorToSheet();
     scheduleCloudSave(state, authUser, (status) => {
       syncState = status;
-      if (status === 'conflict') toast('Outra pessoa mexeu na mesma venda ou pagamento. Sua última alteração não foi para a nuvem: recarregue a página, confira e refaça.');
+      if (status === 'conflict') toast('Outra pessoa salvou antes de você. Sua última alteração não foi para a nuvem: recarregue a página e refaça.');
       renderAuthBanner();
     });
   }
@@ -278,14 +270,24 @@ const navById = new Map(navItems.map(item => [item.id, item]));
 function readNavigation() {
   try {
     const saved = JSON.parse(localStorage.getItem('metralha_navigation') || '{}');
-    return { collapsed: !!saved?.collapsed };
+    const valid = list => Array.isArray(list) ? [...new Set(list.filter(id => navById.has(id)))] : [];
+    return { collapsed: !!saved?.collapsed, favorites: valid(saved?.favorites), recent: valid(saved?.recent).slice(0, 5) };
   } catch {
-    return { collapsed: false };
+    return { collapsed: false, favorites: [], recent: [] };
   }
 }
 const navigation = readNavigation();
 function saveNavigation() {
   try { localStorage.setItem('metralha_navigation', JSON.stringify(navigation)); } catch {}
+}
+function recordNavigation(allowed) {
+  if (!navById.has(currentRoute) || !allowed.has(currentRoute) || navigation.recent[0] === currentRoute) return;
+  navigation.recent = [currentRoute, ...navigation.recent.filter(id => id !== currentRoute)].slice(0, 5);
+  saveNavigation();
+}
+function navShortcut(id) {
+  const item = navById.get(id);
+  return `<button class="nav-shortcut" data-route="${id}" aria-label="Abrir atalho: ${esc(item.label)}">${ICONS[id]}<span>${esc(item.label)}</span></button>`;
 }
 function renderNavigationTools(allowed) {
   const header = document.querySelector('.sidebar-header');
@@ -305,6 +307,20 @@ function renderNavigationTools(allowed) {
   const search = document.getElementById('gsOpen');
   search?.setAttribute('aria-label', 'Buscar no painel');
   if (search) search.title = 'Buscar no painel (Ctrl ou ⌘ + K)';
+  let strip = document.getElementById('navigationContext');
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.id = 'navigationContext';
+    strip.className = 'navigation-context';
+    document.getElementById('mainContent').before(strip);
+  }
+  const item = navById.get(currentRoute);
+  strip.innerHTML = `<div class="context-inner"><span class="context-path">Diretoria <span aria-hidden="true">/</span> <strong>${esc(item?.label || 'Página')}</strong></span>${item && allowed.has(item.id) ? `<button class="context-favorite" aria-pressed="${navigation.favorites.includes(item.id)}" title="Salvar módulo nos favoritos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg><span>${navigation.favorites.includes(item.id) ? 'Favorito' : 'Favoritar'}</span></button>` : ''}</div>`;
+  strip.querySelector('.context-favorite')?.addEventListener('click', () => {
+    navigation.favorites = navigation.favorites.includes(item.id) ? navigation.favorites.filter(id => id !== item.id) : [...navigation.favorites, item.id];
+    saveNavigation(); renderSidebar();
+    strip.querySelector('.context-favorite')?.focus({ preventScroll: true });
+  });
 }
 
 function renderSidebar() {
@@ -315,8 +331,13 @@ function renderSidebar() {
   document.getElementById('sidebarUserRole').textContent = authUser ? authUser.email : demoRole(state);
   const nav = document.getElementById('sidebarNav');
   const allowed = allowedRoutes(state, sessionStorage.getItem('metralha_view_as') || '');
+  recordNavigation(allowed);
+  const favorites = navigation.favorites.filter(id => allowed.has(id));
+  const recent = navigation.recent.filter(id => allowed.has(id) && id !== currentRoute && !favorites.includes(id));
+  const shortcuts = (ids, label) => ids.length ? `<details class="nav-extra" ${label === 'Favoritos' ? 'open' : ''}><summary>${label}</summary>${ids.map(navShortcut).join('')}</details>` : '';
   const scrollTop = nav.scrollTop;
-  nav.innerHTML = NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id) && !(it.id === 'restituicoes' && allowed.has('viagens'))) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}" title="${esc(it.label)}" aria-label="${esc(it.label)}" ${currentRoute === it.id ? 'aria-current="page"' : ''}>${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
+  const extras = shortcuts(favorites, 'Favoritos') + shortcuts(recent, 'Recentes');
+  nav.innerHTML = extras + NAV_GROUPS.map(g => ({ ...g, items: g.items.filter(it => allowed.has(it.id) && !(it.id === 'restituicoes' && allowed.has('viagens'))) })).filter(g => g.items.length).map(g => `<div class="nav-section-label">${g.label}</div>${g.items.map(it => `<button class="nav-item ${currentRoute === it.id ? 'active' : ''}" data-route="${it.id}" title="${esc(it.label)}" aria-label="${esc(it.label)}" ${currentRoute === it.id ? 'aria-current="page"' : ''}>${ICONS[it.id] || ''}<span>${it.label}</span>${it.id === 'lojinha' && state.orders.filter(o => o.status === 'Pendente').length ? `<span class="nav-badge">${state.orders.filter(o => o.status === 'Pendente').length}</span>` : ''}${it.id === 'esportes' && (state.sportRequests || []).filter(r => r.status === 'Pendente').length ? `<span class="nav-badge">${state.sportRequests.filter(r => r.status === 'Pendente').length}</span>` : ''}</button>`).join('')}`).join('');
   nav.scrollTop = scrollTop;
   nav.querySelectorAll('[data-route]').forEach(btn => btn.addEventListener('click', () => { navigate(btn.dataset.route); closeMobileMenu(); }));
   renderAuthBanner();
@@ -329,12 +350,10 @@ function syncAdminDock() {
   const allowed=allowedRoutes(state, sessionStorage.getItem('metralha_view_as')||'');
   let n=1;
   dock.querySelectorAll('[data-dock-r]').forEach(b=>{
-    const r=b.dataset.dockR; b.hidden=!allowed.has(r)||n>=5||(b.classList.contains('dock-reserva')&&n>=4); if(!b.hidden)n++;
+    const r=b.dataset.dockR; b.hidden=!allowed.has(r);if(!b.hidden)n++;
     const active=r===currentRoute&&(r!=='eventos'||['porta','operacao'].includes(currentSubtab)); b.classList.toggle('active',active);
     if(active&&!b.hidden)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
-  const fila=allowed.has('conferir')?filaConferir(state,allowed).length:0;
-  const c=dock.querySelector('[data-dock-r="conferir"]'); if(c) c.dataset.n=fila||'';
   dock.style.gridTemplateColumns='repeat('+n+', minmax(0,1fr))';
 }
 function navigate(route, subtab = null) {
@@ -375,12 +394,9 @@ function render() {
     currentSubtab = AREAS.find(x => x[0] === area)[3].map(t => t[0]).find(t => !fora.includes(t)) || null;
     ctx.subtab = currentSubtab || undefined;
   }
-  const map = { conferir: renderConferir, acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
+  const map = { acessos: renderAcessos, dashboard: renderDashboard, agenda: renderAgenda, maquininha: renderMaquininha, pdv: renderMaquininha, lojinha: renderLojinha, eventos: renderEventos, viagens: renderViagens, restituicoes: renderRestituicoesPage, membros: renderMembros, financeiro: renderFinanceiro, esportes: renderEsportes, site: renderSite, historico: renderHistorico, turmas: renderTurmas, perfil: renderPerfil };
   const viewAs = sessionStorage.getItem('metralha_view_as') || '';
   const allowed = allowedRoutes(state, viewAs);
-  // Confirmar exige a permissão e edição na área da cobrança; senão o banco gravaria só metade.
-  ctx.allowed = allowed; ctx.podeConfirmar = area => !viewAs && !vendoComo && (!acessoNaTela() || (!!acessoNaTela().perms.chaves.confirmar && acessoNaTela().perms.areas[area] === 2));
-  document.body.classList.toggle('modo-festa', ['maquininha', 'pdv'].includes(currentRoute) && modoFesta());
   let view;
   if (!Object.hasOwn(map, currentRoute)) {
     view = {
@@ -525,18 +541,6 @@ async function initDirectorGate() {
 }
 const AREA_DADOS = { lojinha: ['products', 'orders', 'coupons', 'forms'], eventos: ['events'], viagens: ['trips'], membros: ['members', 'plans', 'partners'], financeiro: ['transactions', 'accounts', 'paymentLinks'], esportes: ['sports', 'athletes', 'sportCosts'], maquininha: ['pdvShifts', 'pdvCharges'], site: ['siteContent'] };
 
-/* Outra pessoa salvou primeiro: a nuvem já recebeu as duas mudanças juntas; aqui a tela acompanha. */
-quandoJuntar((enviado, junto, repetidos) => {
-  const agora = merge(enviado, JSON.parse(JSON.stringify(state)), junto);
-  const antes = JSON.parse(JSON.stringify(state));
-  aplicarNoLugar(state, agora);
-  if (!saveState(state)) { aplicarNoLugar(state, antes); return false; }
-  auditBaseline(state); checkpointSaved();
-  // Não redesenha por cima de quem está digitando.
-  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render();
-  if (repetidos.some(p => !/^\.(activeOrgId|activeEventId|user|_mig|audit|finSettings)(\.|$)/.test(p))) toast('Outra pessoa mudou a mesma informação antes de você. Ficou a dela: confira.');
-});
-
 /* ==================== BOOT SUPABASE CLOUD SYNC ==================== */
 async function initCloud() {
   const { data: cloudData, updatedAt, error: cloudError } = await fetchCloudWorkspace('org-metralha');
@@ -545,9 +549,8 @@ async function initCloud() {
   if (cloudData && typeof cloudData === 'object') {
     // Cópia filtrada substitui tudo: o que outra conta deixou no aparelho não fica.
     if (modoFiltrado()) { localStorage.removeItem('metralha_gestao_v4'); const vazio = loadState(); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, vazio); }
-    const lido = structuredClone(cloudData);
     Object.assign(state, cloudData); if (!cloudData._mig) state._mig = {}; migrateState(state);
-    if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt, lido);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
+    if(saveState(state)){auditBaseline(state);checkpointSaved();useCloudVersion(updatedAt);}else{restoreSavedState();toast("Não foi possível carregar a cópia da nuvem neste aparelho.");}
     if (state.storeConfig?.primaryColor) document.documentElement.style.setProperty('--accent', state.storeConfig.primaryColor);
     render();
   }
@@ -629,16 +632,13 @@ initDirectorGate();
     dock.id = 'adminMobileDock';
     dock.className = 'admin-mobile-dock';
     dock.setAttribute('aria-label', 'Acesso rápido mobile');
-    const item = (r, sub, nome, icone, extra = '') => `<button type="button" data-dock-r="${r}" data-dock-s="${sub}" class="${extra}"><span class="dock-ic" aria-hidden="true">${icone}</span><span>${nome}</span></button>`;
-    dock.innerHTML = item('dashboard', '', 'Início', ICONS.dashboard)
-      + item('conferir', '', 'Conferir', ICONS.conferir)
-      + item('maquininha', 'cobrar', 'Vender', ICONS.maquininha, 'dock-vender')
-      + item('eventos', 'porta', 'Portaria', ICONS.eventos)
-      // Quem não tem venda ou portaria recebe as próprias áreas no lugar.
-      + item('membros', '', 'Membros', ICONS.membros, 'dock-reserva')
-      + item('agenda', '', 'Agenda', ICONS.agenda, 'dock-reserva')
-      + item('lojinha', '', 'Lojinha', ICONS.lojinha, 'dock-reserva')
-      + `<button type="button" data-dock-menu="1"><span class="dock-ic" aria-hidden="true">${ICONS.mais}</span><span>Mais</span></button>`;
+    dock.innerHTML = `
+      <button type="button" data-dock-r="dashboard" data-dock-s=""><span class="dock-ic" aria-hidden="true">${ICONS.dashboard}</span><span>Início</span></button>
+      <button type="button" data-dock-r="maquininha" data-dock-s="cobrar"><span class="dock-ic" aria-hidden="true">${ICONS.maquininha}</span><span>PDV</span></button>
+      <button type="button" data-dock-r="eventos" data-dock-s="porta"><span class="dock-ic" aria-hidden="true">${ICONS.eventos}</span><span>Portaria</span></button>
+      <button type="button" data-dock-r="financeiro" data-dock-s="extrato"><span class="dock-ic" aria-hidden="true">${ICONS.financeiro}</span><span>Caixa</span></button>
+      <button type="button" data-dock-menu="1"><span class="dock-ic" aria-hidden="true">☰</span><span>Menu</span></button>
+    `;
     document.body.appendChild(dock);
     const syncDock = syncAdminDock;
     dock.addEventListener('click', (e) => {
@@ -707,11 +707,7 @@ initDirectorGate();
       if (!offline) hideT = setTimeout(() => pill.classList.remove('show'), 2800);
     };
     window.addEventListener('offline', () => showNet(true));
-    window.addEventListener('online', () => {
-      showNet(false);
-      // O que foi marcado sem internet (entradas na portaria, por exemplo) sobe agora.
-      if (authUser && !vendoComo) scheduleCloudSave(state, authUser, status => { syncState = status; renderAuthBanner(); });
-    });
+    window.addEventListener('online', () => showNet(false));
     if (!navigator.onLine) showNet(true);
   }
 

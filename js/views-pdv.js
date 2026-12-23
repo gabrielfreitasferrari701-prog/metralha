@@ -44,8 +44,6 @@ let pbChargeResult = null;
 let pbCatalogTab = 'maq'; // 'maq' | 'lojinha' | 'eventos'
 let pbCart = []; // [{ key, name, unit, qty }]
 
-// Venda abre em botões grandes (Festa); a vitrine com fotos é a segunda visão. A escolha fica no aparelho.
-export const modoFesta = () => { try { return localStorage.getItem('metralha_venda_visao') !== 'vitrine'; } catch { return true; } };
 function getMaqRates(state) { return { ...DEFAULT_RATES, ...(state.posConfig?.rates || {}) }; }
 function ensureMaqProducts(state) {
   if (!Array.isArray(state.posMachineProducts)) state.posMachineProducts = [];
@@ -66,11 +64,10 @@ export function renderMaquininha(ctx) {
   const v = views[subtab](ctx);
   const hero = `<div class="page-hero maq-hero">
     <div>
-      <h1>Vender</h1>
+      <h1>Caixa e maquininha</h1>
       <p>${esc(pdvActor(state).name)} · ${shift?'turno aberto em '+esc(shift.point):'sem turno aberto'} · <button type="button" class="link-btn" id="pbChangeOperator">trocar cobrador</button></p>
     </div>
     <div class="hero-actions">
-      <button class="btn btn-glass" id="pbFesta">${modoFesta()?'Ver vitrine':'Botões grandes'}</button>
       ${shift?'<button class="btn btn-glass" id="pbCashMove">Movimentar caixa</button><button class="btn btn-white" id="pbTopClose">Fechar turno</button>':'<button class="btn btn-white" id="pbTopOpen">Abrir turno</button>'}
     </div>
   </div>`;
@@ -82,8 +79,6 @@ export function renderMaquininha(ctx) {
     ${v.html}`,
     bind(root) {
       root.querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => navigate('maquininha', b.dataset.subtab)));
-      document.body.classList.toggle('modo-festa', modoFesta());
-      root.querySelector('#pbFesta')?.addEventListener('click', e => { const on = !modoFesta(); try { localStorage.setItem('metralha_venda_visao', on ? 'festa' : 'vitrine'); } catch {} document.body.classList.toggle('modo-festa', on); e.currentTarget.textContent = on ? 'Ver vitrine' : 'Botões grandes'; });
       root.querySelector('#pbTopClose')?.addEventListener('click', () => openMaqCloseModal(ctx));
       root.querySelector('#pbTopOpen')?.addEventListener('click',()=>openShiftModal(ctx));
       root.querySelector('#pbCashMove')?.addEventListener('click',()=>moveShiftModal(ctx));
@@ -734,14 +729,6 @@ function renderUnifiedPdv(ctx, opts = {}) {
         const opt = optEl ? optEl.value : (optionList(p)[0] || '');
         const pi = priceInfo(p);
         const unit=priceInfo(p,uPdv.isSocio).final,color=root.querySelector(`[data-u-shop-color="${prodId}"]`)?.value||p.colors?.[0]||'';const key=JSON.stringify(['shop',prodId,opt,color]);const count=sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===prodId&&i.option===opt&&(!hasVariantStock(p)||i.color===color)),i=>i.qty);if(Number(dStr)>0&&p.limitPerOrder&&sum(uPdv.items.filter(i=>i.kind==='shop'&&i.productId===prodId),i=>i.qty)>=p.limitPerOrder){toast('Limite por pedido atingido.');return;}if(Number(dStr)>0&&count>=stockOf(p,opt,hasVariantStock(p)?color:undefined)){toast('Variante sem estoque suficiente.');return;}addDelta({key,kind:'shop',productId:prodId,option:opt,color,name:p.name+(color?' · '+color:''),unit},Number(dStr));
-      }));
-
-      // Botões grandes: tocar em qualquer parte do produto soma 1, pelas mesmas travas do botão "+".
-      if (simple) root.querySelectorAll('.pdv-grid .pdv-tile').forEach(tile => tile.addEventListener('click', e => {
-        if (!modoFesta() || e.target.closest('button, select, input, label')) return;
-        const mais = tile.querySelector('[data-u-shop$="|1"], [data-u-maq$="|1"], [data-u-evl$="|1"], [data-u-evc$="|1"]');
-        if (mais?.disabled || !mais) return toast('Sem mais unidades deste item.');
-        mais.click();
       }));
 
       root.querySelectorAll('[data-u-maq]').forEach(b => b.addEventListener('click', () => {
